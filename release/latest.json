@@ -1,9 +1,9 @@
 {
-  "version": "0.2.0",
-  "server": "http://localhost:8080",
+  "version": "0.2.1",
+  "server": "http://64.177.44.187",
   "game": {
-    "url": "https://raw.githubusercontent.com/SmoughTech/Run-the-Block/main/release/game-0.2.0.zip",
-    "sha256": "9a87a4c0ab162a787044b09cf9b042206068c643d76e799d80ae1a4cd44c5e40",
+    "url": "https://raw.githubusercontent.com/SmoughTech/Run-the-Block/main/release/game-0.2.1.zip",
+    "sha256": "bf6b5c8dc171bc747d88fd3a097d820bcfc708f5888211b84c70e9b40b4c90ec",
     "size": 520663
   },
   "runtime": {

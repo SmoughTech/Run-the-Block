@@ -1,5 +1,5 @@
 {
-  "server": "http://localhost:8080",
+  "server": "http://64.177.44.187",
   "files": "https://raw.githubusercontent.com/SmoughTech/Run-the-Block/main/release/",
   "runtime": {
     "version": "45.8.2",
