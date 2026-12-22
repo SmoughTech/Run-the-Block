@@ -9,7 +9,7 @@ import { Store } from './store.js';
 import { attach } from './net.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), PORT = +(process.env.PORT || 8080), DATA = process.env.DATA_DIR || join(ROOT, 'data');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ogg': 'audio/ogg' };
 // only these folders are ever served
 const OPEN = [['/shared/', join(ROOT, 'shared')], ['/three/addons/', join(ROOT, 'node_modules/three/examples/jsm')], ['/three/', join(ROOT, 'node_modules/three/build')], ['/', join(ROOT, 'client')]];
 

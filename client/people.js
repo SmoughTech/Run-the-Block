@@ -2,7 +2,11 @@
 // shared/rig.js; this file dresses it, damages it and smooths it.
 import * as THREE from 'three';
 import { PARTS, PART_NAMES, FAC, WEAPONS, WEAPON_BY_ID, clamp, angDiff, rankName } from '../shared/config.js';
-import { buildSkeleton, pose, limbOK, GUN } from '../shared/rig.js';
+import { buildSkeleton, pose, limbOK, giveFeet, GUN } from '../shared/rig.js';
+import { ROLL_T, cameraAt, eyeHeight, CAR_EYE, CAR_FAR } from '../shared/move.js';
+import { cast3D } from '../shared/city.js';
+import { seatPos } from '../shared/car.js';
+import { live } from './cars.js';
 import { F } from '../shared/protocol.js';
 import { scene, lit, vcMat } from './world.js';
 import { loft, box, cyl, merge, rng, canvasTex, paint } from './geo.js';
@@ -10,7 +14,7 @@ import { rand, V, particle, spray, chunks, splat, gib, flash, COL } from './fx.j
 import { play } from './audio.js';
 
 // ---- flesh: bullet tunnels are cut out in the shader, so holes are real ----
-const HN = 12, RIM = 'vec3 rv = normalize(cameraPosition - vWP); outgoingLight += (diffuseColor.rgb * 0.5 + 0.02) * vec3(0.55, 0.68, 1.0) * pow(1.0 - max(dot(rv, wN), 0.0), 3.0) * 1.3;';
+const HN = 12, RIM = 'vec3 rv = normalize(cameraPosition - vWP); outgoingLight += (diffuseColor.rgb * 0.5 + 0.02) * vec3(0.55, 0.68, 1.0) * pow(1.0 - max(dot(rv, wN), 0.0), 3.0) * (1.3 - 0.7 * uDay);';
 // An unhurt body is one skinned mesh, so it costs one draw call instead of fourteen.
 // A part that is shot or torn off collapses to nothing in that mesh and its own
 // mesh takes over, because only that one can have holes in it.
@@ -67,6 +71,7 @@ function outfit(fac, variant) {
 }
 const vestGeo = merge([loft([[-0.19, 0.198, 0.152], [0, 0.216, 0.16], [0.09, 0.19, 0.15], [0.12, 0.13, 0.12]], 0x23271f, 12, 3.4), ...[-0.11, 0, 0.11].map((x) => box(0.075, 0.1, 0.045, x, -0.1, 0.155, 0x2f3429)), box(0.05, 0.12, 0.03, 0.13, 0.05, 0.155, 0x2f3429)]);
 const policeTag = new THREE.MeshLambertMaterial({ transparent: true, emissive: 0x555555, map: canvasTex(256, 64, (g) => { g.fillStyle = '#f4f4ee'; g.font = '700 56px Bahnschrift, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POLICE', 128, 35); }) }), tagGeo = new THREE.PlaneGeometry(0.26, 0.065).rotateY(Math.PI).translate(0, 0.02, -0.154);
+export const bagGeo = merge([loft([[-0.28, 0.1, 0.09], [-0.24, 0.15, 0.14], [0.24, 0.15, 0.14], [0.28, 0.1, 0.09]], 0x2f3a2c, 10, 2.4), ...[-0.12, 0.12].map((y) => loft([[y - 0.02, 0.158, 0.148], [y + 0.02, 0.158, 0.148]], 0x16181a, 10, 2.4)), box(0.06, 0.12, 0.09, 0.05, 0.05, 0.14, 0x7fae6a, 0.3), box(0.06, 0.12, 0.09, -0.04, -0.06, 0.14, 0x8fbe78, -0.2)]);
 const stumpGeo = merge([loft([[-0.03, 0.045, 0.048], [0.03, 0.056, 0.058]], 0x5a0808, 9), cyl(0.017, 0.02, 0.11, 0, -0.045, 0, 0xe6dfc9, 0.12, 0, 0.1, 6)]);
 // ---- guns ------------------------------------------------------------------
 const ST = 0x24272c, WD = 0x6b4226, BK = 0x141518, guns = {};
@@ -82,15 +87,17 @@ export function gunModel(type) {
 // ---- people far away are drawn all together with three meshes --------------
 const CROWD = 220, crowdMat = lit(new THREE.MeshLambertMaterial(), { key: 'crowd', out: RIM }), cIM = [loft([[0, 0.17, 0.11], [0.3, 0.21, 0.13], [0.5, 0.22, 0.13], [0.6, 0.08, 0.07], [0.62, 0.085, 0.1], [0.84, 0.08, 0.1]], 0xffffff, 8), loft([[-0.9, 0.055, 0.1], [0, 0.08, 0.085]], 0xffffff, 7), loft([[-0.9, 0.055, 0.1], [0, 0.08, 0.085]], 0xffffff, 7)].map((g) => { g.deleteAttribute('color'); const im = new THREE.InstancedMesh(g, crowdMat, CROWD); im.frustumCulled = false; im.setColorAt(0, new THREE.Color()); scene.add(im); return im; }); let cN = 0, cWas = 0; const _o = new THREE.Object3D(), _l = new THREE.Object3D(), _c = new THREE.Color(); _o.rotation.order = 'YXZ'; _o.add(_l);
 export function crowdStart() { cN = 0; } export function crowdEnd() { if (!cN && !cWas) return; cWas = cN; for (const im of cIM) { im.count = cN; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; } }
-const ringGeo = new THREE.RingGeometry(0.42, 0.5, 24).rotateX(-Math.PI / 2), ringMat = {}; for (const f in FAC) ringMat[f] = new THREE.MeshBasicMaterial({ color: FAC[f].color, transparent: true, opacity: 0.75, depthWrite: false }); const _w = V(), _w2 = V();
+const ringGeo = new THREE.RingGeometry(0.42, 0.5, 24).rotateX(-Math.PI / 2), ringMat = {}; for (const f in FAC) ringMat[f] = new THREE.MeshBasicMaterial({ color: FAC[f].color, transparent: true, opacity: 0.75, depthWrite: false }); const _w = V(), _w2 = V(), _s = { x: 0, z: 0 };
 function nameplate(p) { const t = canvasTex(256, 64, (g) => { g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 6; g.font = '600 30px Bahnschrift, Arial'; g.fillStyle = FAC[p.fac].css; g.fillText(p.name, 128, 28); g.font = '400 19px Bahnschrift, Arial'; g.fillStyle = '#d8dbe2'; g.fillText(rankName(p.fac, p.rank), 128, 52); }); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, sizeAttenuation: true })); s.scale.set(1.1, 0.275, 1); return s; }
 
+const _cam = {}, _dir = V(), seatX = (s) => (s % 2 ? -1 : 1);
 export class Person {
   constructor(d, isMe, myFac) {
-    Object.assign(this, { id: d.i, fac: d.f, name: d.n, rank: d.r, boss: d.b, me: isMe, buf: [], rig: buildSkeleton(), x: 0, z: 0, yaw: 0, pitch: 0, speed: 0, ph: 0, t: rand(0, 9), cap: d.d ? 'dead' : 'stand', flags: 0, wid: 0, weapon: null, ready: 0, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, clutch: null, hurtPart: null, emit: d.e.map(emitter), hb: 0, pool: 0, poolT: 0, stepPh: 0, stumps: [], shown: false, aimT: 0 });
+    Object.assign(this, { id: d.i, fac: d.f, name: d.n, rank: d.r, boss: d.b, me: isMe, buf: [], rig: buildSkeleton(), x: 0, z: 0, yaw: 0, pitch: 0, speed: 0, ph: 0, t: rand(0, 9), cap: d.d ? 'dead' : 'stand', flags: 0, wid: 0, weapon: null, ready: 0, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, clutch: null, hurtPart: null, emit: d.e.map(emitter), hb: 0, pool: 0, poolT: 0, stepPh: 0, stumps: [], shown: false, aimT: 0, y: 0, md: 0, cov: 0, ca: 0, sd: 1, rollK: -1, rolling: false, air: false, car: 0, seat: -1, carYaw: 0, wheel: 0, tilt: null, ch: 0, blind: false, aimAt: null, tps: !!d.n, eyeP: null, eyeT: 0, vx: 0, vz: 0, was: null });
     const O = (this.look = outfit(d.f, d.s % 14)), rig = this.rig; for (const n of PART_NAMES) { const m = new THREE.Mesh(O.geo[n], cleanMat); m.castShadow = true; Object.defineProperty(m.userData, 'person', { value: this }); /* hidden from clone(), which copies userData as JSON */ m.userData.part = n; m.visible = false; rig.parts[n].node.add(m); rig.parts[n].mesh = m; }
     this.bones = PART_NAMES.map((n) => rig.parts[n].node); this.body = new THREE.SkinnedMesh(O.body, cleanMat); this.body.boundingSphere = BOUNDS; this.body.castShadow = true; this.body.bind(new THREE.Skeleton(this.bones.slice(), NO_OFFSET), new THREE.Matrix4()); rig.root.add(this.body);
     if (d.f === 'P') rig.parts.chest.node.add(new THREE.Mesh(tagGeo, policeTag)); this.vest = new THREE.Mesh(vestGeo, vcMat); this.vest.visible = false; rig.parts.chest.node.add(this.vest);
+    this.sack = new THREE.Mesh(bagGeo, vcMat); this.sack.visible = false; this.sack.castShadow = true; this.sack.position.set(0, -0.06, -0.24); this.sack.rotation.z = 0.7; rig.parts.chest.node.add(this.sack);
     this.ring = new THREE.Mesh(ringGeo, ringMat[d.f]); this.ring.position.y = 0.1; this.ring.renderOrder = 3; this.ring.visible = d.f !== 'C'; rig.root.add(this.ring); if (d.n && !isMe && d.f === myFac) { this.plate = nameplate(this); rig.root.add(this.plate); }
     [...d.p].forEach((s, i) => { if (s !== '0') this.setPart(i, +s, 0, 0, true); }); if (d.d) { rig.height.p = 0.13; rig.pitch.p = Math.PI / 2; }
   }
@@ -99,23 +106,39 @@ export class Person {
   // position on the server clock, a little in the past so there is always a next sample to move toward
   interpolate(ms) {
     const b = this.buf; if (!b.length) return false; let i = b.length - 1; while (i > 0 && b[i - 1].ms > ms) i--; const B = b[i], A = b[Math.max(0, i - 1)], k = B.ms > A.ms ? clamp((ms - A.ms) / (B.ms - A.ms), 0, 1.25) : 1, N = k < 0.5 ? A : B;
-    this.x = A.x + (B.x - A.x) * k; this.z = A.z + (B.z - A.z) * k; if (Math.hypot(B.x - A.x, B.z - A.z) > 6) { this.x = B.x; this.z = B.z; } this.yaw = A.yaw + angDiff(B.yaw, A.yaw) * k; this.pitch = A.pitch + (B.pitch - A.pitch) * k; this.speed = A.speed + (B.speed - A.speed) * k; this.ph = A.ph + angDiff(B.ph, A.ph) * k; this.apply(N); return true;
+    this.x = A.x + (B.x - A.x) * k; this.z = A.z + (B.z - A.z) * k; if (Math.hypot(B.x - A.x, B.z - A.z) > 6) { this.x = B.x; this.z = B.z; } this.yaw = A.yaw + angDiff(B.yaw, A.yaw) * k; this.pitch = A.pitch + (B.pitch - A.pitch) * k; this.speed = A.speed + (B.speed - A.speed) * k; this.ph = A.ph + angDiff(B.ph, A.ph) * k; this.y = A.y + (B.y - A.y) * k; this.md = A.md + angDiff(B.md, A.md) * k; this.ca = A.ca + angDiff(B.ca, A.ca) * k; this.apply(N); return true;
   }
-  apply(N) { this.cap = N.cap; this.flags = N.flags; this.wid = N.wid; this.reloadK = N.reloadK; }
+  // into the seat of whatever they are riding in
+  ride() { const L = this.car ? live.get(this.car - 1) : null; if (!L) { this.seat = -1; return; } seatPos(L, this.seat, _s); this.x = _s.x; this.z = _s.z; this.y = 0; this.carYaw = L.yaw; this.wheel = L.st; this.tilt = L; /* its dip and roll */ this.speed = 0; if (this.weapon && this.ready > 0.3) { const u = seatX(this.seat), o = angDiff(this.yaw, L.yaw) * u; L.want[(u > 0 ? 0 : 2) + (this.seat > 1 ? 1 : 0)] = o > -0.35 || o < -2.9 ? 1 : 0; if (o <= -0.35 && o >= -2.9) L.want[(u > 0 ? 2 : 0) + (this.seat > 1 ? 1 : 0)] = 1; } }
+  // what they are aiming at: down the same line of sight that they have, to the first thing in the way
+  lookAlong(dt) {
+    if (this.me || !this.tps || !this.weapon || !this.shown || (this.ready < 0.4 && !this.blind)) { if (!this.me) this.aimAt = null; return; } const L = this.car ? live.get(this.car - 1) : null, x = L ? L.x : this.x, z = L ? L.z : this.z; this.eyeT -= dt;
+    if (this.eyeT <= 0 || !this.eyeP) { this.eyeT = 0.1; const c = L ? cameraAt(x, z, this.yaw, this.pitch, 1, CAR_EYE, _cam, 0.02, CAR_FAR) : cameraAt(x, z, this.yaw, this.pitch, 1, eyeHeight(this.cap, this.crouch, { y: 0, roll: 0, cov: this.cov, aim: 1 }) + this.y, _cam, this.cov && this.sd < 0 ? -1 : 1); this.eyeP = { x: c.px - x, y: c.py, z: c.pz - z, d: Math.max(1.4, Math.min(120, cast3D(c, _dir.set(c.dx, c.dy, c.dz), 120, L && L.m).t - c.dist)) }; }
+    const E = this.eyeP, c = Math.cos(this.pitch) * E.d; (this.aimAt ||= V()).set(x + E.x + Math.sin(this.yaw) * c, E.y + Math.sin(this.pitch) * E.d, z + E.z + Math.cos(this.yaw) * c);
+  }
+  apply(N) { this.cov = N.cov; this.sd = N.sd; this.air = N.air; this.ch = N.ch; this.blind = N.blind; this.rolling = N.rolling; this.car = N.car; this.seat = N.car ? N.seat : -1; this.cap = N.cap; this.flags = N.flags; this.wid = N.wid; this.reloadK = N.reloadK; }
   setGun(w) { if (w === this.weapon) return; const H = this.rig.holder; if (this.gun) H.remove(this.gun); this.weapon = w; this.gun = w ? gunModel(w) : null; if (this.gun) { this.gun.children[0].castShadow = true; H.add(this.gun); } }
-  muzzle(out) { if (!this.shown || !this.gun) return out.set(this.x + Math.sin(this.yaw) * 0.6, this.cap === 'stand' ? 1.4 : 0.4, this.z + Math.cos(this.yaw) * 0.6); return this.rig.holder.localToWorld(out.copy(GUN[this.weapon].muzzle)); }
+  muzzle(out) { if (!this.shown || !this.gun) return out.set(this.x + Math.sin(this.yaw) * 0.6, (this.cap === 'stand' ? 1.4 : 0.4) + this.y, this.z + Math.cos(this.yaw) * 0.6); return this.rig.holder.localToWorld(out.copy(GUN[this.weapon].muzzle)); }
   update(dt, dist) {
-    const f = this.flags, rig = this.rig; this.t += dt; this.shown = dist < 58 || this.me; rig.root.visible = !this.hide; if (this.shown !== !!rig.root.parent) this.shown ? scene.add(rig.root) : scene.remove(rig.root); // out of the scene, its joints cost nothing this.recoil *= 1 - Math.min(1, dt * 12); if (this.pumpK > 0) { this.pumpK += dt * 2; if (this.pumpK >= 1) this.pumpK = 0; }
-    if (!this.shown) { this.crowd(); return; }
+    const f = this.flags, rig = this.rig; this.t += dt; this.shown = dist < 58 || this.me; rig.root.visible = !this.hide; if (this.shown !== !!rig.root.parent) this.shown ? scene.add(rig.root) : scene.remove(rig.root); /* out of the scene, its joints cost nothing */ this.recoil *= 1 - Math.min(1, dt * 12); if (this.pumpK > 0) { this.pumpK += dt * 2; if (this.pumpK >= 1) this.pumpK = 0; }
+    if (!this.me) this.rollK = this.rolling ? Math.min(0.99, Math.max(0, this.rollK) + dt / ROLL_T) : -1;
+    if (!this.shown) { rig.gait = null; this.crowd(); return; }
+    if (!rig.gait || !this.was || Math.hypot(this.x - this.was.x, this.z - this.was.z) > 2) { giveFeet(rig, this.x, this.z, this.yaw); this.was = { x: this.x, z: this.z }; this.vx = this.vz = 0; }
+    { // how hard they are speeding up, in their own terms: the body leans into it
+      const h = this.yaw + this.md, vx = Math.sin(h) * this.speed, vz = Math.cos(h) * this.speed, k = Math.min(1, dt * 9), s = Math.sin(this.yaw), c = Math.cos(this.yaw), ax = clamp((vx - this.vx) / Math.max(dt, 0.004), -40, 40), az = clamp((vz - this.vz) / Math.max(dt, 0.004), -40, 40), on = this.seat < 0 && this.rollK < 0 && !this.air ? 1 : 0; this.vx = vx; this.vz = vz; this.was.x = this.x; this.was.z = this.z; rig.acc.x += ((ax * c - az * s) * on - rig.acc.x) * k; rig.acc.z += ((ax * s + az * c) * on - rig.acc.z) * k;
+    }
+    if (this.air) this.flew = Math.max(this.flew || 0, this.y); else if (this.flew) { if (this.cap === 'stand') { rig.height.v -= 1.6 + this.flew; if (dist < 30) play('land', this.me ? null : this, 0.8); } this.flew = 0; }
+    if (this.rollK >= 0 && !this.tumbled) { this.tumbled = true; if (dist < 30) play('roll', this.me ? null : this); } else if (this.rollK < 0) this.tumbled = false;
     this.setGun(WEAPON_BY_ID[this.wid]); const rt = f & F.READY ? 1 : f & F.HALF ? 0.5 : 0.05; if (!this.me) this.ready += (rt - this.ready) * Math.min(1, dt * 12);
-    this.crouch = !!(f & F.CROUCH); this.gut = !!(f & F.GUT); this.dazed = !!(f & F.DAZED); this.weak = !!(f & F.WEAK); this.lungs = f & F.LUNGS ? 1 : 0; this.panic = !!(f & F.PANIC); this.legsDead = !!(f & F.LEGSDEAD); this.floorDir = f & F.FACEDOWN ? 1 : -1; this.busy = !!(f & F.BUSY); this.leftOK = limbOK(rig.limbs.armL); this.rightOK = limbOK(rig.limbs.armR); this.vest.visible = !!(f & F.VEST);
+    this.crouch = !!(f & F.CROUCH); this.gut = !!(f & F.GUT); this.dazed = !!(f & F.DAZED); this.weak = !!(f & F.WEAK); this.lungs = f & F.LUNGS ? 1 : 0; this.panic = !!(f & F.PANIC); this.legsDead = !!(f & F.LEGSDEAD); this.floorDir = f & F.FACEDOWN ? 1 : -1; this.busy = !!(f & F.BUSY); this.leftOK = limbOK(rig.limbs.armL); this.rightOK = limbOK(rig.limbs.armR); this.vest.visible = !!(f & F.VEST); this.sack.visible = !!(f & F.CARRY);
     if (this.hurtPart && !this.weapon) { this.clutch = this.clutch || V(); this.clutch.copy(this.hurtPart.lp); this.hurtPart.node.localToWorld(this.clutch); rig.j.chest.g.worldToLocal(this.clutch); this.clutch.z += 0.03; } else this.clutch = null;
-    pose(this, rig, Math.min(dt, 1 / 30), false); if (this.gun) { if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
-    this.ring.visible = this.fac !== 'C' && this.cap !== 'dead' && !this.me; if (this.plate) { this.plate.visible = this.cap !== 'dead'; this.plate.position.y = rig.height.p + 1.18; }
-    if (this.cap === 'stand' && this.speed > 1.2) { const s = Math.floor(this.ph / Math.PI); if (s !== this.stepPh) { this.stepPh = s; if (dist < 26) play('step', this.me ? null : this, (this.crouch ? 0.25 : 1) * Math.min(1, this.speed / 5) * (this.me ? 0.55 : 1)); } } this.bleed(dt, dist);
+    this.lookAlong(dt); pose(this, rig, Math.min(dt, 1 / 30), false); if (this.gun) { this.gun.visible = this.seat < 0 || this.ready > 0.35; if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
+    this.ring.visible = this.fac !== 'C' && this.cap !== 'dead' && !this.me && this.seat < 0; this.ring.position.y = 0.1 - this.y; if (rig.gait.tap) { rig.gait.tap = false; if (dist < 12) play('step', this.me ? null : this, 0.16); }
+    if (this.plate) { this.plate.visible = this.cap !== 'dead'; this.plate.position.y = rig.height.p + 1.18; }
+    if (this.cap === 'stand' && this.speed > 1.2 && !this.air && this.seat < 0 && this.rollK < 0) { const s = Math.floor(this.ph / Math.PI); if (s !== this.stepPh) { this.stepPh = s; if (dist < 26) play('step', this.me ? null : this, (this.crouch ? 0.25 : 1) * Math.min(1.2, this.speed / 5) * (this.me ? 0.55 : 1)); } } this.bleed(dt, dist);
   }
   crowd() {
-    if (cN >= CROWD) return; const down = this.cap !== 'stand' && this.cap !== 'hop' && this.cap !== 'rising', A = clamp(this.speed / 4.8, 0, 1); _o.position.set(this.x, down ? 0.14 : this.flags & F.CROUCH ? 0.6 : 0.9, this.z); _o.rotation.set(down ? Math.PI / 2 : 0.08 * A, this.yaw, 0); _o.updateMatrixWorld(true); cIM[0].setMatrixAt(cN, _o.matrixWorld); cIM[0].setColorAt(cN, _c.set(this.look.top === 0x1c1b1e || this.look.top === 0x1b1f1d ? FAC[this.fac].color : this.look.top));
+    if (cN >= CROWD) return; const down = this.cap !== 'stand' && this.cap !== 'hop' && this.cap !== 'rising', A = clamp(this.speed / 4.8, 0, 1); _o.position.set(this.x, (down ? 0.14 : this.seat >= 0 ? 0.42 : this.flags & F.CROUCH || this.cov === 2 ? 0.6 : 0.9) + this.y, this.z); _o.rotation.set(down ? Math.PI / 2 : 0.08 * A, this.yaw, 0); _o.updateMatrixWorld(true); cIM[0].setMatrixAt(cN, _o.matrixWorld); cIM[0].setColorAt(cN, _c.set(this.look.top === 0x1c1b1e || this.look.top === 0x1b1f1d ? FAC[this.fac].color : this.look.top));
     for (const s of [0, 1]) { _l.position.set(s ? -0.095 : 0.095, 0, 0); _l.rotation.x = -Math.sin(this.ph + s * Math.PI) * 0.7 * A; _l.updateMatrixWorld(true); cIM[1 + s].setMatrixAt(cN, _l.matrixWorld); cIM[1 + s].setColorAt(cN, _c.set(this.look.pants)); } cN++;
   }
   // ---- wounds ----

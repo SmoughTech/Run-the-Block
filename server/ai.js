@@ -1,19 +1,22 @@
 // What everyone who is not a player does with their day.
 import { WEAPONS, FAC, angDiff, clamp } from '../shared/config.js';
-import { route, streetPoint, los2D, collide, HEX_R } from '../shared/city.js';
+import { route, streetPoint, los2D, collide, HEX_R, spot, roomSpot, roomOf, ROOM } from '../shared/city.js';
+import { phaseStep } from '../shared/rig.js';
+import { BASE_R } from '../shared/config.js';
 import { rand, pick, d2 } from './util.js';
 import { fighting, fit, bodyState, refreshCap, dropGun } from './actor.js';
 import { aiShoot } from './combat.js';
 
 const live = (map, m, t) => { const e = map.get(m); return e !== undefined && e > t; };
 const jitter = (x, z, r) => { const p = { x: x + rand(-r, r), z: z + rand(-r, r) }; collide(p, 0.6); return p; };
-export function setOrder(n, type, tile) { n.order = { type, tile, t: 0 }; n.arrived = false; n.dest = jitter(tile.capX, tile.capZ, type === 'patrol' ? 10 : 5.5); if (type === 'retreat') { n.tgt = null; n.lastPos = null; } }
+export function setOrder(n, type, tile) { n.order = { type, tile, t: 0 }; n.arrived = false; n.lane.hn = 0; n.dest = tile.kind === 'hq' || type === 'patrol' ? jitter(tile.outX, tile.outZ, type === 'patrol' ? 9 : 5.5) : type === 'collect' ? spot(tile, ...ROOM.DROP) : roomSpot(tile); if (type === 'retreat') { n.tgt = null; n.lastPos = null; } }
 export function leaveSquad(g, n, why) {
   const b = n.boss; if (!b) return; n.boss = null; const s = b.human && b.human.squad, i = s ? s.indexOf(n) : -1; if (i >= 0) s.splice(i, 1);
   if (b.human) { b.human.dirty = true; if (why) g.feed(b.human, FAC[n.fac].one + ' ' + why, 'dead'); } if (!n.dead) setOrder(n, 'patrol', g.hq[n.fac]); g.near(n, ['bs', n.id, 0]);
 }
 // Nobody is out looking for a fight. Rivals shoot over something contested,
 // police shoot at whoever has just fired, and a crew backs its boss.
+export { roomOf, BASE_R };
 export function willShoot(g, n, m, d) {
   if (m.fac === n.fac || m.fac === 'C' || !fighting(m) || m.shield > 0) return false;
   const B = n.boss; if (B && (live(B.threats, m, g.time) || live(B.marks, m, g.time) || m.tgt === B)) return true;
@@ -28,8 +31,8 @@ export function willShoot(g, n, m, d) {
 function pickTarget(g, n) {
   let best = null, bd = 1e9;
   for (const m of g.actors) {
-    const dx = m.x - n.x, dz = m.z - n.z; if (m === n || dx > 38 || dx < -38 || dz > 38 || dz < -38) continue; const d = Math.hypot(dx, dz); if (d > 38 || !willShoot(g, n, m, d)) continue;
-    const sc = d * (m === n.tgt ? 0.7 : 1) * (m === n.lastHitBy ? 0.6 : 1); if (sc < bd && los2D(n.x, n.z, m.x, m.z)) { bd = sc; best = m; }
+    const dx = m.x - n.x, dz = m.z - n.z; if (m === n || dx > 38 || dx < -38 || dz > 38 || dz < -38) continue; const d = Math.hypot(dx, dz); if (d > 38 || !willShoot(g, n, m, d)) continue; const lh = m.car || n.car ? 1.5 : 0;
+    const sc = d * (m === n.tgt ? 0.7 : 1) * (m === n.lastHitBy ? 0.6 : 1); if (sc < bd && los2D(n.x, n.z, m.x, m.z, lh)) { bd = sc; best = m; }
   }
   return best;
 }
@@ -55,8 +58,10 @@ export function updateAI(g, n, dt) {
   if (n.dead) return; n.order.t += dt;
   if (n.downT <= 0) { if (n.riseT > 0) { n.riseT -= dt; if (n.riseT <= 0) { n.onFloor = false; n.floorMode = null; } } else if (n.onFloor || !bodyState(n).canStand) { n.decT -= dt; if (n.decT <= 0) { n.decT = rand(0.6, 1.1); decideOnFloor(n); } } }
   const cap = refreshCap(n); if (n.weapon && (cap === 'helpless' || cap === 'out' || (cap === 'crawl' && (n.w.lungs > 0 || n.blood < 25 || !n.rightOK)))) dropGun(g, n);
-  const upright = cap === 'stand' || cap === 'hop', ground = cap === 'groundfire', canScan = !!n.weapon && cap !== 'out' && cap !== 'helpless' && n.downT <= 0, canShoot = !!n.weapon && (upright || ground), canAct = upright || cap === 'crawl';
+  const upright = cap === 'stand' || cap === 'hop', ground = cap === 'groundfire', riding = !!n.car, canScan = !!n.weapon && cap !== 'out' && cap !== 'helpless' && n.downT <= 0, canShoot = !!n.weapon && (upright || ground), canAct = !riding && (upright || cap === 'crawl');
   const go = (p) => route(n.x, n.z, p.x, p.z, n.lane, _w), O = n.order, home = { x: g.hq[n.fac === 'C' ? 'P' : n.fac].capX, z: g.hq[n.fac === 'C' ? 'P' : n.fac].capZ };
+  if (n.boss && n.boss.car && !riding && upright && d2(n, n.boss.car) < 4) { const c = n.boss.car, s = c.seats.findIndex((p, i) => i && !p); if (s > 0 && Math.hypot(c.vx, c.vz) < 6) { g.cars.sit(n, c, s); return; } }
+  if (riding && (!n.boss || n.boss.car !== n.car)) { g.cars.leave(n); return; }
   let want = null, face = null, ready = 0, top = 3.4, t = null, td = 0;
   if (n.fac === 'C') {
     if (n.panic) { n.calmT -= dt; if (n.calmT <= 0 && n.bleed < 0.3) { n.panic = false; n.fleeTo = null; n.dest = null; } }
@@ -76,27 +81,29 @@ export function updateAI(g, n, dt) {
     }
     t = n.tgt; if (t && (!canScan || !fighting(t))) t = n.tgt = null;
     if (canAct) {
-      const hurt = !n.weapon || cap === 'crawl'; if (hurt && n.boss) leaveSquad(g, n, 'is out of the fight and falls back');
+      const hurt = !n.weapon || cap === 'crawl'; if (hurt) n.guard = null; if (n.bag) g.bankBag(n); if (hurt && n.boss) leaveSquad(g, n, 'is out of the fight and falls back');
       if (hurt && n.order.type !== 'retreat' && n.order.type !== 'hold') setOrder(n, 'retreat', g.hq[n.fac]);
       if (hurt && n.order.type === 'retreat' && d2(n, home) < 8) setOrder(n, 'hold', g.hq[n.fac]);
-      if (hurt) { want = go(home); top = 4.2; if (!n.weapon && upright && n.rightOK && n.blood > 55 && !n.w.gut) { const p = g.pickupNear(n.x, n.z, 1.3); if (p) { g.takePickup(p); n.weapon = p.type; n.mag = WEAPONS[p.type].emag; } } }
-      else if (t && n.order.type !== 'retreat') {
+      if (hurt) { want = go(home); top = 4.2; if (!n.weapon && upright && n.rightOK && n.blood > 55 && !n.w.gut) { const p = g.pickupNear(n.x, n.z, 1.3, 'gun'); if (p) { g.takePickup(p); n.weapon = p.type; n.mag = WEAPONS[p.type].emag; } } }
+      else if (t && n.order.type !== 'retreat' && !(n.order.type === 'deliver' && d2(t, n) > 9)) {
         const dx = t.x - n.x, dz = t.z - n.z; td = Math.hypot(dx, dz) || 1; face = Math.atan2(dx, dz); ready = 1; n.react -= dt; n.seenT = 0; n.lastPos = { x: t.x, z: t.z };
         const pref = WEAPONS[n.weapon].pref; n.strafeT -= dt; if (n.strafeT <= 0) { n.strafeT = rand(1, 2.6); n.strafe = pick([-1, 0, 0, 1]); }
         const set = (x, z, s) => { _w.x = x; _w.z = z; want = _w; top = s; };
-        if (n.boss && d2(n, n.boss) > 28) { want = go(n.boss); top = 4.6; face = null; } else if (n.react > 0) { if (td > pref) set(dx / td, dz / td, 1.1); } else if (td > pref) set(dx / td, dz / td, 2.6); else if (td < pref * 0.35) set(-dx / td, -dz / td, 1.8); else if (n.strafe) set(dz / td * n.strafe, -dx / td * n.strafe, 1.5);
+        if (n.guard && d2(n, n.guard) > 5) { want = go(n.guard); top = 3; face = null; } else if (n.guard) { if (n.strafe) set(dz / td * n.strafe, -dx / td * n.strafe, 1); } else if (n.boss && d2(n, n.boss) > 28) { want = go(n.boss); top = 4.6; face = null; } else if (n.react > 0) { if (td > pref) set(dx / td, dz / td, 1.1); } else if (td > pref) set(dx / td, dz / td, 2.6); else if (td < pref * 0.35) set(-dx / td, -dz / td, 1.8); else if (n.strafe) set(dz / td * n.strafe, -dx / td * n.strafe, 1.5);
       } else if (n.boss) {
         const B = n.boss, i = B.human.squad.indexOf(n), a = B.yaw + Math.PI + (i % 2 ? 1 : -1) * (0.55 + (i >> 1) * 0.4), r = 2.6 + (i >> 1) * 1.5; n.dest = { x: B.x + Math.sin(a) * r, z: B.z + Math.cos(a) * r }; const dd = d2(n, n.dest);
+        if (B.car) n.dest = { x: B.car.x, z: B.car.z };
         if (dd > 1.5) { want = go(n.dest); top = dd > 16 ? 6.8 : dd > 4.5 ? 5 : 2.4; } else face = n.yaw + angDiff(B.yaw, n.yaw) * Math.min(1, dt * 4); ready = B.ready > 0.75 ? 0.9 : 0.25;
       } else {
         if (t) { td = d2(t, n) || 1; ready = 1; n.react -= dt; } n.seenT += dt;
         if (n.lastPos && n.seenT < 5 && (O.type === 'capture' || O.type === 'defend' || O.type === 'respond') && Math.hypot(n.lastPos.x - O.tile.capX, n.lastPos.z - O.tile.capZ) < 40) { want = go(n.lastPos); ready = 0.5; top = 2.8; if (!want) n.lastPos = null; }
         else {
-          const T = n.order.type; want = go(n.dest); top = (T === 'retreat' || T === 'defend') ? 4.6 : T === 'respond' ? 5.4 : T === 'capture' ? 4.4 : 1.6; if (!t) ready = (T === 'defend' || T === 'respond') ? 0.4 : 0.08;
+          const T = n.order.type; if (n.guard) n.dest = n.guard; want = go(n.dest); top = (T === 'retreat' || T === 'defend') ? 4.6 : T === 'respond' ? 5.4 : T === 'capture' ? 4.6 : T === 'collect' || T === 'deliver' ? 5.4 : T === 'guard' ? 3 : 1.6; if (!t) ready = (T === 'defend' || T === 'respond') ? 0.4 : 0.08;
           if (!want) {
             if (!n.arrived) { n.arrived = true; n.waitT = rand(5, 12); if (T === 'retreat') { setOrder(n, 'hold', g.hq[n.fac]); n.holdT = rand(8, 15); n.arrived = true; } }
             if (n.order.type === 'patrol') { n.waitT -= dt; if (n.waitT <= 0) { const o = n.order.tile, beat = n.fac !== 'P' ? g.tiles.filter((k) => k.owner === n.fac && d2(k, o) < HEX_R * 2.9) : g.hq.P.near.map((i) => g.tiles[i]).concat(g.hq.P); setOrder(n, 'patrol', pick(beat) || g.hq[n.fac]); } }
-            if (!t) face = n.yaw + Math.sin(n.t * 0.7 + n.seed) * dt * 0.9;
+            if (T === 'collect') { const p = g.pickupNear(n.x, n.z, 2.6, 'cash'); if (p) g.takeBag(n, p); if (n.bag) setOrder(n, 'deliver', g.hq[n.fac]); else setOrder(n, 'patrol', O.tile); } else if (T === 'deliver' && !n.bag) setOrder(n, 'patrol', g.hq[n.fac]);
+            if (!t && n.guard) face = n.guard.yaw + Math.sin(n.t * 0.5 + n.seed) * 0.6; else if (!t) face = n.yaw + Math.sin(n.t * 0.7 + n.seed) * dt * 0.9;
           }
         }
       }
@@ -109,11 +116,11 @@ export function updateAI(g, n, dt) {
   if (want && n.dodgeT > 0) { n.dodgeT -= dt; const x = want.x; _w.x = want.z * n.dodge + x * 0.2; _w.z = -x * n.dodge + want.z * 0.2; want = _w; }
   const weak = n.blood < 70 ? 0.7 : 1, stunK = n.stun > 0 ? 0.35 : 1; let v = 0;
   if (want) v = cap === 'crawl' ? 0.9 * (0.4 + 0.6 * Math.abs(Math.sin(n.ph))) * weak * (n.w.lungs ? 0.4 : 1) : cap === 'hop' ? 2.9 * Math.max(0, Math.sin(n.ph)) * weak : (n.w.gut || n.w.heart ? Math.min(top, 1.4) : top) * weak * stunK;
-  n.speed = cap === 'stand' ? n.speed + (v - n.speed) * Math.min(1, dt * 6) : v; n.ph += dt * (cap === 'hop' ? (want ? 8.5 * weak : 0) : cap === 'crawl' ? (want ? 4.6 * weak : 0) : 3 + n.speed * 2);
+  n.speed = cap === 'stand' ? n.speed + (v - n.speed) * Math.min(1, dt * 6) : v; n.ph += dt * (cap === 'hop' ? (want ? 8.5 * weak : 0) : cap === 'crawl' ? (want ? 4.6 * weak : 0) : 0) + (cap === 'stand' && !riding ? phaseStep(n.speed, dt) : 0);
   const strafing = face !== null && want; if (want && face === null) face = Math.atan2(want.x, want.z); if (n.dazed > 0 && want) face += Math.sin(n.t * 1.9) * 0.7;
   let dy = 0; if (face !== null && cap !== 'floored' && cap !== 'out') { dy = angDiff(face, n.yaw); const turn = cap === 'stand' ? 7 : cap === 'hop' ? 3.2 : 2; n.yaw += clamp(dy, -turn * dt, turn * dt); }
-  const ox = n.x, oz = n.z; if (strafing) { n.x += want.x * n.speed * dt; n.z += want.z * n.speed * dt; } else if (want) { const al = Math.max(0, Math.cos(dy)); n.x += Math.sin(n.yaw) * n.speed * al * dt; n.z += Math.cos(n.yaw) * n.speed * al * dt; }
-  n.x += n.kx * dt; n.z += n.kz * dt; const f = Math.max(0, 1 - dt * 7); n.kx *= f; n.kz *= f; collide(n, 0.36);
+  const ox = n.x, oz = n.z; if (riding) { n.speed = 0; } else if (strafing) { n.x += want.x * n.speed * dt; n.z += want.z * n.speed * dt; } else if (want) { const al = Math.max(0, Math.cos(dy)); n.x += Math.sin(n.yaw) * n.speed * al * dt; n.z += Math.cos(n.yaw) * n.speed * al * dt; }
+  if (!riding) { n.x += n.kx * dt; n.z += n.kz * dt; const f = Math.max(0, 1 - dt * 7); n.kx *= f; n.kz *= f; collide(n, 0.36); n.vx = (n.x - ox) / dt; n.vz = (n.z - oz) / dt; if (n.speed > 0.2 && Math.hypot(n.vx, n.vz) > 0.3) n.md = Math.atan2(n.vx, n.vz) - n.yaw; }
   if (want && v > 1 && Math.abs(dy) < 0.5 && n.dodgeT <= 0) { n.stuckT = Math.hypot(n.x - ox, n.z - oz) < v * dt * 0.25 ? n.stuckT + dt : 0; if (n.stuckT > 0.6) { n.stuckT = 0; n.dodgeT = 0.8; n.dodge = pick([-1, 1]); } }
   // ---- trigger
   if (canShoot && t && n.react <= 0 && n.reloadT <= 0 && n.ready > 0.85 && n.stun <= 0 && Math.abs(angDiff(Math.atan2(t.x - n.x, t.z - n.z), n.yaw)) < 0.35) {

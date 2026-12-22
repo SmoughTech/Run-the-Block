@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..'), arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const SERVER = arg('server') || 'http://localhost:8080', DATA = arg('data');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 app.setName('Run the Block'); app.setAppUserModelId('RunTheBlock.Game'); if (DATA) app.setPath('userData', path.resolve(DATA));
 app.commandLine.appendSwitch('force_high_performance_gpu');
 protocol.registerSchemesAsPrivileged([{ scheme: 'rtb', privileges: { standard: true, supportFetchAPI: true } }]);

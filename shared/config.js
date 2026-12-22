@@ -1,20 +1,23 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-export const VERSION = '0.2.1'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.3.0'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
 
 // ---- the war ---------------------------------------------------------------
+export const CREW_MIN = 10;        // AI crew, besides its guards, that a gang always has or is getting back; replacing these is free
 export const WIN_SHARE = 0.65;     // share of the businesses a gang must hold...
 export const WIN_HOLD = 15 * 60;   // ...without a break, for this many seconds, to win the city
 export const INTERMISSION = 60;
-export const CAP_RADIUS = 14, LOCK_TIME = 40;
+export const LOCK_TIME = 40;
+export const BAG_EVERY = 60, BAG_CAP = 300, BAG_CUT = 0.3; // a business's takings become a bag in its back room this often (seconds), holding at most this many seconds of income; the share its carrier keeps
+export const BASE_R = 13; // how close to your headquarters counts as home
 
 // ---- people ----------------------------------------------------------------
 export const RESPAWN = 6, SPAWN_SHIELD = 3, AID_TIME = 3.5, BANDAGE_TIME = 2.6, MAX_BANDAGES = 5, VEST_HP = 160;
-export const SPEED = { run: 4.3, sprint: 6.6, aim: 2.0, crouch: 1.9, hop: 2.1, crawl: 0.8 };
+export const SPEED = { run: 5.0, sprint: 7.7, gun: 6.6, aim: 2.6, crouch: 2.5, hop: 2.3, crawl: 0.9, cover: 2.9 };
 
-export const BTN = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, AIM: 32, FIRE: 64, CROUCH: 128, USE: 256, BANDAGE: 512, GIVEUP: 1024 };
+export const BTN = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, AIM: 32, FIRE: 64, CROUCH: 128, USE: 256, BANDAGE: 512, GIVEUP: 1024, JUMP: 2048, COVER: 4096 };
 export const CAPS = ['stand', 'hop', 'kneel', 'floored', 'groundfire', 'rising', 'crawl', 'helpless', 'out', 'dead'];
 export const capIdx = Object.fromEntries(CAPS.map((c, i) => [c, i]));
 
@@ -22,10 +25,19 @@ export const WEAPONS = {
   pistol:  { id: 1, name: 'Pistol',  slot: 1, dmg: 26, pellets: 1, mag: 12, reserve: 60,  rate: 0.17, auto: false, spread: 0.004, bloom: 0.004, pen: 1, hole: 0.03,  recoil: 0.014, reload: 1.2, knock: 0.6, long: false, burst: [1, 2], gap: [0.5, 1.0], emag: 9,  price: 100, pref: 13 },
   smg:     { id: 2, name: 'SMG',     slot: 2, dmg: 17, pellets: 1, mag: 28, reserve: 140, rate: 0.07, auto: true,  spread: 0.013, bloom: 0.004, pen: 1, hole: 0.026, recoil: 0.009, reload: 1.6, knock: 0.35, long: false, burst: [4, 7], gap: [0.7, 1.2], emag: 24, price: 220, pref: 11 },
   shotgun: { id: 3, name: 'Shotgun', slot: 3, dmg: 13, pellets: 9, mag: 6,  reserve: 30,  rate: 0.9,  auto: false, spread: 0.05,  bloom: 0,     pen: 1, hole: 0.024, recoil: 0.06,  reload: 2.2, knock: 0.9, long: true,  burst: [1, 1], gap: [1.3, 1.9], emag: 5,  price: 250, pref: 8 },
-  ak47:    { id: 4, name: 'AK-47',   slot: 4, dmg: 24, pellets: 1, mag: 30, reserve: 120, rate: 0.1,  auto: true,  spread: 0.006, bloom: 0.005, pen: 2, hole: 0.03,  recoil: 0.013, reload: 1.9, knock: 0.5, long: true,  burst: [3, 5], gap: [0.8, 1.4], emag: 24, price: 400, pref: 19 },
+  ak47:    { id: 4, name: 'AK-47',   slot: 4, dmg: 24, pellets: 1, mag: 30, reserve: 120, rate: 0.1,  auto: true,  spread: 0.006, bloom: 0.005, pen: 2, pierce: true, hole: 0.03,  recoil: 0.013, reload: 1.9, knock: 0.5, long: true,  burst: [3, 5], gap: [0.8, 1.4], emag: 24, price: 400, pref: 19 },
 };
 export const WEAPON_BY_ID = [null, ...Object.keys(WEAPONS)];
 export const PRICE = { vest: 300, bandage: 25, ammo: 40, patch: 60 };
+// bought once with your own money and yours until the war ends
+export const UPGRADES = {
+  shoes:  { name: 'Running shoes', about: 'Move 8% faster', price: 350 },
+  mags:   { name: 'Extended mags', about: 'Half as many rounds again', price: 450 },
+  hands:  { name: 'Quick hands', about: 'Reload a third faster', price: 400 },
+  grip:   { name: 'Steady grip', about: 'A third less spread and kick', price: 500 },
+  medic:  { name: 'Medic kit', about: 'Bandage and patch up twice as fast', price: 300 },
+};
+export const magOf = (w, up) => Math.round(WEAPONS[w].mag * (up?.mags ? 1.5 : 1));
 
 export const FAC = {
   A: { name: 'REDS',   one: 'Red',      color: 0xe8402f, css: '#ff6a55', spread: 0.058 },

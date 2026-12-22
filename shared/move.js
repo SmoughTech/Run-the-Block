@@ -1,40 +1,99 @@
 // Movement and camera maths run identically on the server and in the player's
-// own browser, so walking feels instant and the two agree afterwards.
+// own browser, so moving feels instant and the two agree afterwards. Everything
+// that decides the next step lives in the state s, which the server sends back.
 import { BTN, SPEED, WEAPONS, clamp } from './config.js';
-import { collide, castBoxes } from './city.js';
+import { collide, castBoxes, castCover, cast3D, groundAt, roomOf } from './city.js';
+import { ROOF } from './carshape.js';
 
-// s: { x, z, vx, vz, aim }  c: { b, yaw }  body: { cap, slow, armed }
+export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.62, ROLL_REST = 0.3, DOUBLE_TAP = 0.32, HUG = 0.43, PEEK = 0.8;
+const GRAB = 3.4, SLIDE = 9;
+// cov: 0 none, 1 tall cover, 2 low cover. ca: the way the cover faces. cs: -1/1 at its end on that side.
+// et: how long you have been trying to leave. pk: how far you are leaning out. roll > 0 rolling, < 0 getting over it.
+export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, ch: 0 });
+export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, ch: s.ch });
+export const isSprint = (b) => !!(b & BTN.SPRINT) && !!(b & BTN.FWD) && !(b & (BTN.AIM | BTN.CROUCH | BTN.BANDAGE | BTN.USE | BTN.FIRE));
+export const airborne = (s) => s.vy !== 0 || s.y > groundAt(s.x, s.z, s.y) + 0.02;
+
+// c: { b, yaw }  body: { cap, slow, armed, busy }
 export function stepMove(s, c, body, dt) {
-  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), rx = -fz, rz = fx, b = c.b;
+  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), b = c.b, cap = body.cap, stand = cap === 'stand', pressed = b & ~s.pb; s.pb = b;
   let mx = 0, mz = 0;
   if (b & BTN.FWD) { mx += fx; mz += fz; } if (b & BTN.BACK) { mx -= fx; mz -= fz; }
-  if (b & BTN.RIGHT) { mx += rx; mz += rz; } if (b & BTN.LEFT) { mx -= rx; mz -= rz; }
-  const l = Math.hypot(mx, mz), aiming = !!(b & BTN.AIM) && body.armed, cap = body.cap;
+  if (b & BTN.RIGHT) { mx -= fz; mz += fx; } if (b & BTN.LEFT) { mx += fz; mz -= fx; }
+  const l = Math.hypot(mx, mz); if (l > 0) { mx /= l; mz /= l; }
+  const floor = groundAt(s.x, s.z, s.y), ground = s.vy <= 0 && s.y <= floor + 0.02, able = stand && ground && !body.busy;
+  s.tap = Math.max(0, s.tap - dt); if (s.roll < 0) s.roll = Math.min(0, s.roll + dt);
+  if (!stand) { s.cov = 0; s.pk = 0; s.roll = Math.min(0, s.roll); }
+  // ---- cover and rolling share a key: once to take cover or leave it, twice to roll
+  if ((pressed & BTN.COVER) && able && s.roll <= 0) {
+    if (s.tap > 0 && s.roll === 0) { s.ra = l > 0 ? Math.atan2(mx, mz) : s.cov ? s.ca : c.yaw; s.roll = ROLL_T; s.cov = 0; s.pk = 0; s.tap = 0; }
+    else {
+      s.tap = DOUBLE_TAP;
+      if (s.cov) { s.cov = 0; s.pk = 0; }
+      else { const h = castCover(s.x, s.z, fx, fz, GRAB) || (l > 0 && castCover(s.x, s.z, mx, mz, GRAB)); if (h) { s.cov = h.low ? 2 : 1; s.ch = h.h; s.ca = Math.atan2(h.nx, h.nz); s.cs = 0; s.et = -0.35; s.pk = 0; } }
+    }
+  }
+  if ((pressed & BTN.JUMP) && s.roll <= 0 && ground && !body.busy && (stand || cap === 'hop')) { s.vy = JUMP_V * (stand ? 1 : 0.6) * Math.min(1, 0.4 + 0.6 * body.slow); s.cov = 0; s.pk = 0; }
+  const aiming = !!(b & BTN.AIM) && body.armed && s.roll <= 0;
   let top = 0;
-  if (cap === 'stand') top = (b & BTN.CROUCH) ? SPEED.crouch : aiming ? SPEED.aim : isSprint(b) ? SPEED.sprint : SPEED.run;
+  if (stand) top = (b & BTN.CROUCH) ? SPEED.crouch : aiming ? SPEED.aim : isSprint(b) ? SPEED.sprint : (b & BTN.SPRINT) && (b & BTN.FWD) && (b & BTN.FIRE) ? SPEED.gun : SPEED.run; // only aiming down the sights slows you; firing from the hip does not
   else if (cap === 'hop') top = SPEED.hop; else if (cap === 'crawl') top = SPEED.crawl;
-  top *= body.slow; if (l > 0) { mx = mx / l * top; mz = mz / l * top; }
-  const k = Math.min(1, dt * 11); s.vx += (mx - s.vx) * k; s.vz += (mz - s.vz) * k;
+  top *= body.slow;
+  if (s.roll > 0) {
+    s.roll = s.roll - dt; const v = 7.6 * Math.min(1, 0.35 + s.roll / ROLL_T * 1.4) * Math.max(0.6, body.slow); s.vx = Math.sin(s.ra) * v; s.vz = Math.cos(s.ra) * v; if (s.roll <= 0) s.roll = -ROLL_REST;
+  } else if (s.cov) hug(s, mx, mz, l > 0, aiming, body.slow, dt);
+  else { const k = Math.min(1, dt * (ground ? (l > 0 ? 9.5 : 12) : 2.2)); s.vx += (mx * top - s.vx) * k; s.vz += (mz * top - s.vz) * k; }
   s.x += s.vx * dt; s.z += s.vz * dt; collide(s, 0.38);
+  if (!ground || s.vy > 0) { s.vy -= GRAVITY * dt; s.y += s.vy * dt; }
+  const g = groundAt(s.x, s.z, s.y); if (s.vy <= 0 && s.y <= g + 0.02) { s.y = g; s.vy = 0; } else if (s.vy === 0) s.vy = -0.01;
   s.aim += ((aiming ? 1 : 0) - s.aim) * Math.min(1, dt * 11);
+  s.sh += ((s.cov && s.sd < 0 ? -1 : 1) - s.sh) * Math.min(1, dt * 9);
 }
-export const isSprint = (b) => !!(b & BTN.SPRINT) && !!(b & BTN.FWD) && !(b & (BTN.AIM | BTN.CROUCH | BTN.BANDAGE | BTN.USE | BTN.FIRE));
+// Held against something solid. n points out of it, t runs along it to the right of somebody facing it.
+function hug(s, mx, mz, moving, aiming, slow, dt) {
+  const nx = Math.sin(s.ca), nz = Math.cos(s.ca), tx = nz, tz = -nx, out = s.pk * PEEK * s.cs, bx = s.x - tx * out, bz = s.z - tz * out;
+  const h = castCover(bx, bz, -nx, -nz, s.et < 0 ? GRAB + 0.6 : 1.2); if (!h) { s.cov = 0; s.pk = 0; return; }
+  s.ca = Math.atan2(h.nx, h.nz); s.cov = h.low ? 2 : 1; s.ch = h.h;
+  const gap = h.t - HUG, near = Math.abs(gap) < 0.12, push = clamp(gap / dt, -SLIDE, SLIDE); if (near && s.et < 0) s.et = 0;
+  let along = near && moving ? mx * tx + mz * tz : 0; const away = moving ? mx * nx + mz * nz : 0, side = Math.abs(along) > 0.3 ? Math.sign(along) : 0;
+  if (side) s.sd = side;
+  // is there any more of it that way?
+  const more = (k) => { const q = castCover(bx + tx * k * 0.44, bz + tz * k * 0.44, -nx, -nz, 1.1); return q && Math.abs(q.t - h.t) < 0.5; };
+  s.cs = near ? (!more(s.sd) ? s.sd : !more(-s.sd) ? -s.sd : 0) : 0; if (s.cs && !side) s.sd = s.cs;
+  const lean = aiming && s.cov === 1 && s.cs && near ? 1 : 0, pk = lean ? Math.min(1, s.pk + dt * 5.5) : Math.max(0, s.pk - dt * 6), shift = (pk - s.pk) * PEEK * (s.cs || s.sd); s.pk = pk;
+  const slip = aiming && s.cov === 1 && near && !s.cs && !side && !(more(s.sd * 2) && more(s.sd * 3) && more(s.sd * 4)); if (slip) along = s.sd; // the corner is a step or two away: aiming takes him to it
+  const stuck = side && s.cs === side; if (stuck) along = 0;
+  if (near && !aiming && (away > 0.55 || stuck)) { s.et += dt; if (s.et > (stuck ? 0.18 : 0.1)) { s.cov = 0; s.pk = 0; s.et = 0; return; } } else if (s.et > 0) s.et = 0;
+  const v = SPEED.cover * slow * (aiming && !slip ? 0.55 : 1); s.vx = tx * along * v - nx * push; s.vz = tz * along * v - nz * push; s.x += tx * shift; s.z += tz * shift;
+}
 
-// over-the-shoulder camera: where it sits and which way it looks
-export function cameraAt(x, z, yaw, pitch, aim, eye, out) {
-  const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx, cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const off = Math.max(0.1, Math.min(0.78 - 0.06 * aim, castBoxes(x, z, rx, rz, 1.05, 2) - 0.25));
-  const px = x + rx * off, pz = z + rz * off; let d = 3.1 - 1.25 * aim;
+// over-the-shoulder camera: where it sits and which way it looks. sh: 1 right shoulder, -1 left
+export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1) {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), sg = sh < 0 ? -1 : 1, rx = -fz * sg, rz = fx * sg, cp = Math.cos(pitch), sp = Math.sin(pitch), room = roomOf(x, z);
+  const off = Math.min((0.78 - 0.06 * aim) * Math.abs(sh), Math.max(0.1, castBoxes(x, z, rx, rz, 1.05, 2) - 0.25));
+  const px = x + rx * off, pz = z + rz * off; let d = far - 1.25 * aim;
   const back = castBoxes(px, pz, -fx, -fz, d * cp + 0.25, 2); d = Math.max(0.35, Math.min(d, (back - 0.25) / Math.max(cp, 0.2)));
+  if (room && sp < -0.01) d = Math.max(0.35, Math.min(d, (2.85 - eye) / -sp)); // under the ceiling, and under the top of the door
   out.dx = fx * cp; out.dy = sp; out.dz = fz * cp; out.px = px; out.py = eye; out.pz = pz; out.dist = d;
   out.x = px - out.dx * d; out.y = Math.max(0.25, eye - out.dy * d); out.z = pz - out.dz * d;
   return out;
 }
-export const eyeHeight = (cap, crouch) => (cap === 'stand' || cap === 'hop' ? (crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62);
-export const gunHeight = (cap, crouch) => (cap === 'stand' || cap === 'hop' ? (crouch ? 1.2 : 1.42) : 0.4);
-export function shotSpread(W, aim, speed, bloom, crouch, oneHand) {
-  return W.spread * (1 - 0.4 * aim) + bloom + (1 - aim) * (0.02 + speed * 0.004) * (crouch ? 0.7 : 1) + (oneHand ? 0.02 : 0);
+const up = (cap) => cap === 'stand' || cap === 'hop';
+export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.cov === 2 ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
+export const gunHeight = (cap, crouch, s) => (up(cap) ? (s && s.cov === 2 ? 1.56 : crouch ? 1.2 : 1.42) : 0.4) + (s ? s.y : 0);
+export function shotSpread(W, aim, speed, bloom, crouch, oneHand, s, grip) {
+  const blind = s && s.cov ? (1 - aim) * 0.03 : 0, air = s && s.vy ? 0.04 : 0;
+  return (W.spread * (1 - 0.4 * aim) + bloom + (1 - aim) * (0.02 + speed * 0.003) * (crouch || (s && s.cov) ? 0.7 : 1) + (oneHand ? 0.02 : 0) + blind + air) * (grip ? 0.67 : 1);
 }
-export const canUseGun = (cap) => cap === 'stand' || cap === 'hop' || cap === 'groundfire';
+// Firing from cover without aiming: 0 an ordinary shot (he faces away from it), 1 blind, over the top or round the end, -1 nothing but wall in front
+export const blindMode = (s, yaw) => (!s.cov || Math.sin(yaw) * Math.sin(s.ca) + Math.cos(yaw) * Math.cos(s.ca) > 0.1 ? 0 : s.cov === 2 || s.cs ? 1 : -1);
+// where the gun is held out while firing blind, from the feet
+// how high the gun has to go to clear the cover: beside the cabin of a car that is over its roof, not into its windows
+const _bg = {}, _bd = { x: 0, y: 0, z: 0 };
+export function blindTop(s) { if (s.cov !== 2) return s.ch; const p = blindGun(2, s.ch, s.ca, s.sd, _bg); p.x += s.x; p.y += s.y || 0; p.z += s.z; _bd.x = -Math.sin(s.ca); _bd.z = -Math.cos(s.ca); return cast3D(p, _bd, 1.3).shell ? ROOF : s.ch; }
+export function blindGun(cov, ch, ca, sd, out) { const nx = Math.sin(ca), nz = Math.cos(ca), t = cov === 2 ? 0 : sd * 0.62; out.x = nz * t - nx * (cov === 2 ? 0.12 : 0.02); out.z = -nx * t - nz * (cov === 2 ? 0.12 : 0.02); out.y = cov === 2 ? ch + 0.16 : 1.4; return out; }
+export const BLIND_SPREAD = 0.13;
+export const canUseGun = (cap, s) => (cap === 'stand' || cap === 'hop' || cap === 'groundfire') && !(s && s.roll > 0);
 export const clampPitch = (p) => clamp(p, -1.1, 1.15);
+export const CAR_EYE = 1.9, CAR_FAR = 6.2; // the view from inside a car sits behind and above it
 export { WEAPONS };

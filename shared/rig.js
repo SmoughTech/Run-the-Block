@@ -3,12 +3,15 @@
 // tests the bullet against the body parts.
 import { Group, Object3D, Vector3, Quaternion, Euler, Matrix4 } from 'three';
 import { PARTS, WEAPONS, clamp } from './config.js';
+import { SEATS, HIP, FLOOR, WHEEL, seatGun } from './carshape.js';
+import { blindGun, eyeHeight, CAR_EYE } from './move.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), ZERO = V(), DOWN = V(0, -1, 0);
 const A_UP = 0.3, A_LO = 0.31;
+export const THIGH = 0.45, SHIN = 0.375, ANKLE = 0.075;
 
 export function buildSkeleton() {
   const root = new Group(), body = new Group(); root.add(body);
-  const rig = { root, body, parts: {}, j: {}, limbs: {}, ikUsed: { L: false, R: false }, pitch: { p: 0, v: 0 }, height: { p: 0.9, v: 0 }, lean: { p: 0, v: 0 }, holder: new Group() };
+  const rig = { root, body, parts: {}, j: {}, limbs: {}, ikUsed: { L: false, R: false }, pitch: { p: 0, v: 0 }, height: { p: 0.9, v: 0 }, lean: { p: 0, v: 0 }, holder: new Group(), task: '', foot: {}, gait: null, acc: { x: 0, z: 0 } };
   const joint = (name, parent, x, y, z) => { const g = new Group(); g.position.set(x, y, z); parent.add(g); rig.j[name] = { g, p: V(), v: V(), t: V(), k: 180, c: 22, kink: V(), mode: 's', sm: 0 }; return g; };
   const part = (name, parent, y, z = 0) => { const node = new Object3D(); node.position.set(0, y, z); parent.add(node); return (rig.parts[name] = { name, node, state: 'ok', limb: PARTS[name].limb, upper: PARTS[name].upper }); };
   part('pelvis', body, 0.05);
@@ -20,7 +23,7 @@ export function buildSkeleton() {
     const el = joint('el' + s, sh, 0, -0.3, 0), lo = part('arm' + s + 'L', el, -0.17);
     rig.limbs['arm' + s] = { upper: up, lower: lo, j1: rig.j['sh' + s], j2: rig.j['el' + s], side: sx };
     const hip = joint('hip' + s, body, sx * 0.095, 0, 0), th = part('leg' + s + 'U', hip, -0.225);
-    const kn = joint('kn' + s, hip, 0, -0.45, 0), shn = part('leg' + s + 'L', kn, -0.225, 0.005);
+    const kn = joint('kn' + s, hip, 0, -0.45, 0), shn = part('leg' + s + 'L', kn, -0.225, 0.005), ank = new Group(); ank.position.set(0, -SHIN, 0); kn.add(ank); rig.foot[s] = ank;
     rig.limbs['leg' + s] = { upper: th, lower: shn, j1: rig.j['hip' + s], j2: rig.j['kn' + s], side: sx };
   }
   return rig;
@@ -53,53 +56,145 @@ export const GUN = {
   shotgun: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.36), mag: V(0, -0.03, 0.1), butt: V(0, 0.01, -0.36), muzzle: V(0, 0.045, 0.77) },
 };
 const _qc = new Quaternion(), _qi = new Quaternion(), _dl = V(), _upl = V(), _t1 = V(), _t2 = V(), _m4 = new Matrix4();
-const POLE_R = V(-0.55, -0.8, -0.15), POLE_L = V(0.55, -0.8, -0.05), LOW = V(0.2, -0.78, 0.58), RELOAD_DIR = V(0.28, 0.2, 0.94), BELT = V(0.14, -0.12, 0.12);
-function holdGun(a, rig, dt, snap) {
+const SILL_R = V(-0.4, 0.8, -0.5), SILL_L = V(0.4, 0.8, -0.5), OVER_R = V(-0.9, 0.1, 0.3), OVER_L = V(0.9, 0.1, 0.3), POLE_R = V(-0.55, -0.8, -0.15), POLE_L = V(0.55, -0.8, -0.05), LOW = V(0.2, -0.78, 0.58), UPRIGHT = V(0.12, 0.95, 0.22), RELOAD_DIR = V(0.28, 0.2, 0.94), BELT = V(0.14, -0.12, 0.12);
+// Where he is aiming, in the world. The client works out the very point under the crosshair (a.aimAt); without it, a point some way down the same line of sight.
+const _aim = V(), _hp = V(), _hold = V(), _bl = {};
+function aimPoint(a) {
+  if (a.aimAt) return _aim.copy(a.aimAt); const cp = Math.cos(a.pitch), s = Math.sin(a.yaw), c = Math.cos(a.yaw), r = a.tps && !(a.seat >= 0) ? 0.72 : 0, y = !a.tps ? 1.4 : a.seat >= 0 ? CAR_EYE : eyeHeight(a.cap, a.crouch, { y: 0, roll: 0, cov: a.cov, aim: 1 });
+  return _aim.set(a.x - c * r + s * cp * 14, (a.y || 0) + y + Math.sin(a.pitch) * 14, a.z + s * r + c * cp * 14);
+}
+// at: a place to hold the gun (in the root's space) when it is not at the shoulder; one: the only hand on it
+function holdGun(a, rig, dt, snap, gunUp = 0, at = null, one = null) {
   const W = WEAPONS[a.weapon], G = GUN[a.weapon], H = rig.holder;
   rig.root.updateMatrixWorld(true); rig.j.chest.g.getWorldQuaternion(_qc); _qi.copy(_qc).invert();
-  const cp = Math.cos(a.pitch); _dl.set(Math.sin(a.yaw) * cp, Math.sin(a.pitch), Math.cos(a.yaw) * cp).applyQuaternion(_qi); _upl.set(0, 1, 0).applyQuaternion(_qi);
-  const rdy = a.ready, rk = a.reloadK, env = rk >= 0 ? Math.min(1, 5 * Math.min(rk, 1 - rk)) : 0;
-  _dl.lerp(LOW, 1 - rdy); if (env > 0) _dl.lerp(RELOAD_DIR, 0.8 * env); _dl.y += a.recoil * 0.5; _dl.normalize();
-  _m4.lookAt(_dl, ZERO, _upl); H.quaternion.setFromRotationMatrix(_m4);
-  if (W.long) H.position.copy(G.butt).applyQuaternion(H.quaternion).multiplyScalar(-1).add(_t1.set(-0.19, 0.28 - 0.12 * (1 - rdy), 0.07)).addScaledVector(_dl, -a.recoil * 0.06);
-  else if (a.leftOK && a.rightOK) H.position.set(-0.03, 0.31, 0.06).addScaledVector(_dl, 0.47 - a.recoil * 0.06 - 0.14 * (1 - rdy));
-  else H.position.set(a.rightOK ? -0.2 : 0.2, 0.29, 0.03).addScaledVector(_dl, 0.5 - a.recoil * 0.06 - 0.14 * (1 - rdy));
+  _upl.set(0, 1, 0).applyQuaternion(_qi); rig.j.chest.g.worldToLocal(aimPoint(a)); if (at) rig.j.chest.g.worldToLocal(rig.root.localToWorld(_hold.copy(at)));
+  const rdy = at ? 1 : a.ready, rk = a.reloadK, env = rk >= 0 ? Math.min(1, 5 * Math.min(rk, 1 - rk)) : 0;
+  const place = () => { // the gun for the way it is pointing now
+    _m4.lookAt(_dl, ZERO, _upl); H.quaternion.setFromRotationMatrix(_m4);
+    if (at) H.position.copy(_hold).addScaledVector(_dl, -a.recoil * 0.08);
+    else if (W.long) H.position.copy(G.butt).applyQuaternion(H.quaternion).multiplyScalar(-1).add(_t1.set(-0.19, 0.28 - 0.12 * (1 - rdy), 0.07)).addScaledVector(_dl, -a.recoil * 0.06);
+    else if (a.leftOK && a.rightOK) H.position.set(-0.03, 0.31, 0.06).addScaledVector(_dl, 0.47 - a.recoil * 0.06 - 0.14 * (1 - rdy));
+    else H.position.set(a.rightOK ? -0.2 : 0.2, 0.29, 0.03).addScaledVector(_dl, 0.5 - a.recoil * 0.06 - 0.14 * (1 - rdy));
+  };
+  // turn the barrel, not just the gun, onto the target: the line out of the muzzle has to pass through it
+  _dl.copy(_aim).sub(_hp.set(-0.1, 0.3, 0.1)).normalize(); for (let i = 0; i < 4; i++) { place(); _hp.set(0, G.muzzle.y, 0).applyQuaternion(H.quaternion).add(H.position); _dl.copy(_aim).sub(_hp).normalize(); }
+  _dl.lerp(LOW, 1 - rdy); if (gunUp) _dl.lerp(UPRIGHT, gunUp); if (env > 0) _dl.lerp(RELOAD_DIR, 0.8 * env); _dl.y += a.recoil * (a.blind ? 0.9 : 0.5); if (a.speed > 1 && rdy < 0.6 && !gunUp) { _dl.x += Math.sin(a.ph) * 0.1; _dl.y += Math.cos(a.ph * 2) * 0.05; } _dl.normalize(); place();
   _t1.copy(G.grip).applyQuaternion(H.quaternion).add(H.position);
-  if (a.rightOK) armIK(rig, 'R', _t1, POLE_R, dt, snap); else if (a.leftOK) { armIK(rig, 'L', _t1, POLE_L, dt, snap); return; }
+  const PR = a.seat >= 0 ? SILL_R : a.blind ? OVER_R : POLE_R, PL = a.seat >= 0 ? SILL_L : a.blind ? OVER_L : POLE_L; if (one && a[one === 'L' ? 'leftOK' : 'rightOK']) { armIK(rig, one, _t1, one === 'L' ? PL : PR, dt, snap); if (one === 'R') return; if (!at || !W.long) return; }
+  else if (a.rightOK) armIK(rig, 'R', _t1, PR, dt, snap); else if (a.leftOK) { armIK(rig, 'L', _t1, PL, dt, snap); return; }
   const pump = a.pumpK > 0 ? Math.sin(Math.PI * a.pumpK) * 0.1 : 0;
   if (a.leftOK) {
-    _t1.copy(G.fore); _t1.z -= pump; _t1.applyQuaternion(H.quaternion).add(H.position);
+    _t1.copy(G.fore); _t1.z -= pump; if (at) _t1.z *= 0.72; _t1.applyQuaternion(H.quaternion).add(H.position);
     if (rk >= 0) {
       _t2.copy(G.mag).applyQuaternion(H.quaternion).add(H.position);
       if (rk < 0.3) _t1.lerp(_t2, rk / 0.3); else if (rk < 0.5) _t1.copy(_t2).lerp(BELT, (rk - 0.3) / 0.2); else if (rk < 0.7) _t1.copy(BELT).lerp(_t2, (rk - 0.5) / 0.2); else _t1.lerpVectors(_t2, _t1, (rk - 0.7) / 0.3);
     }
-    armIK(rig, 'L', _t1, POLE_L, dt, snap);
+    armIK(rig, 'L', _t1, PL, dt, snap);
   }
 }
 
-// a: x, z, yaw, pitch, cap, speed, ph, t, crouch, floorDir, gut, dazed, weak, lungs, legsDead, panic,
-//    weapon, ready, reloadK, recoil, pumpK, leftOK, rightOK, clutch (point in chest space or null), busy
+// ---- walking and running -----------------------------------------------------
+// One clock, driven by distance covered, runs both legs. A foot on the ground travels
+// backward exactly as fast as the body goes forward, so it never slides; then it peels off
+// the toe, swings through and drops on the heel. (The stride is worked out as in Sunder.)
+export const strideOf = (v) => 1.2 + 0.34 * v;
+export const phaseStep = (v, dt) => (v > 0.08 ? Math.PI * 2 * v / strideOf(v) * dt : 0);
+const smooth = (a, b, x) => { const f = clamp((x - a) / (b - a), 0, 1); return f * f * (3 - 2 * f); }, wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const _hip = V(), _T = V(), _kn = V(), _pole = V(), _qh = new Quaternion(), _qk = new Quaternion(), _qb = new Quaternion(), _qf = new Quaternion(), _qt = new Quaternion(), _X = V(1, 0, 0), _Y = V(0, 1, 0);
+// two-bone leg. T: ankle, in the root's space. pitch: the foot's own tilt; toe: which way it points
+function legIK(rig, s, T, toe, pitch, bend) {
+  const jh = rig.j['hip' + s], jk = rig.j['kn' + s], B = rig.body, sx = s === 'L' ? 1 : -1; _qb.copy(B.quaternion).invert();
+  _hip.copy(jh.g.position); _T.copy(T).sub(B.position).applyQuaternion(_qb).sub(_hip); let len = _T.length(); _T.multiplyScalar(1 / (len || 1)); len = clamp(len, 0.2, THIGH + SHIN - 0.003);
+  const cosA = clamp((THIGH * THIGH + len * len - SHIN * SHIN) / (2 * THIGH * len), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  _pole.set(Math.sin(toe) + sx * bend, 0.12, Math.cos(toe)).applyQuaternion(_qb); _pole.addScaledVector(_T, -_pole.dot(_T)).normalize();
+  _kn.copy(_T).multiplyScalar(cosA).addScaledVector(_pole, sinA); _u2.copy(_T).multiplyScalar(len).addScaledVector(_kn, -THIGH).normalize();
+  // turn the thigh so the knee's hinge faces the pole, then hang the shin off it
+  _qh.setFromUnitVectors(DOWN, _kn); _pp.set(0, 0, 1).applyQuaternion(_qh); _d.copy(_pole).addScaledVector(_kn, -_pole.dot(_kn)).normalize(); _qt.setFromAxisAngle(_kn, Math.atan2(_t1.crossVectors(_pp, _d).dot(_kn), _pp.dot(_d))); _qh.premultiply(_qt);
+  _u2.applyQuaternion(_qt.copy(_qh).invert()); _qk.setFromUnitVectors(DOWN, _u2); jh.g.quaternion.copy(_qh); jk.g.quaternion.copy(_qk); for (const j of [jh, jk]) { j.p.set(j.g.rotation.x, j.g.rotation.y, j.g.rotation.z); j.v.set(0, 0, 0); }
+  _qf.setFromAxisAngle(_Y, toe).multiply(_qt.setFromAxisAngle(_X, pitch)); rig.foot[s].quaternion.copy(B.quaternion).multiply(_qh).multiply(_qk).invert().multiply(_qf);
+}
+const FT = { L: V(), R: V() }, FP = { L: 0, R: 0 }, FY = { L: 0.14, R: -0.14 };
+function gaitFeet(a, dir, run, power) { // where both ankles are at this moment of the stride
+  const st = strideOf(a.speed), half = 0.3 - 0.13 * run, dx = Math.sin(dir), dz = Math.cos(dir);
+  for (const [s, o, sx] of [['L', 0, 1], ['R', 0.5, -1]]) {
+    let p = (a.ph / (Math.PI * 2) + o) % 1; if (p < 0) p += 1; const t = st * (smooth(half, 1 - half, p) - p) * power, sw = smooth(0.7 * half, 0.36, p) * (1 - smooth(0.36, 1 - half, p)), reach = smooth(0.52, 0.74, p) * (1 - smooth(0.78, 0.97, p)), roll = smooth(0.45 * half, half + 0.06, p) * (1 - smooth(half + 0.08, 0.66, p));
+    let x = sx * (0.1 - 0.035 * run) + t * dx; if (Math.abs(dx) > 0.3) x = sx * Math.max(0.045, sx * x * 1) + (sx * x < 0.045 ? t * dx * 0.25 : 0); // sideways steps do not cross through the other leg
+    FT[s].set(x, ANKLE + power * ((0.075 + 0.27 * run) * sw + 0.05 * roll + 0.05 * run * reach), t * dz + 0.01); FP[s] = power * ((0.55 + 0.55 * run) * roll - (0.24 - 0.1 * run) * reach) * (dz < -0.3 ? -0.5 : 1);
+  }
+}
+// ---- standing still, on the client: feet stay where they were put. When the body has
+// turned or drifted too far from them they step after it, one at a time.
+function plantedFeet(a, rig, yaw, dt, wide) {
+  const G = rig.gait, c = Math.cos(yaw), s = Math.sin(yaw); let worst = null, far = 0;
+  for (const k of ['L', 'R']) {
+    const f = G[k], sx = k === 'L' ? 1 : -1, hx = sx * wide, hz = k === 'L' ? 0.05 : -0.05; f.hx = a.x + hx * c + hz * s; f.hz = a.z - hx * s + hz * c; f.hy = yaw + sx * 0.16;
+    if (f.t < 1) continue; const e = Math.hypot(f.hx - f.x, f.hz - f.z) / 0.11 + Math.abs(wrapA(f.hy - f.yaw)) / 0.42; if (e > 1 && e > far) { far = e; worst = f; }
+  }
+  const quick = 1 + Math.min(1.2, far * 0.25); if (worst && G.L.t >= 1 && G.R.t >= 1) { worst.t = 0; worst.x0 = worst.x; worst.z0 = worst.z; worst.y0 = worst.yaw; worst.k = quick; }
+  for (const k of ['L', 'R']) {
+    const f = G[k]; let up = 0; if (f.t < 1) { f.t = Math.min(1, f.t + dt * 4.6 * f.k); const e = smooth(0, 1, f.t); f.x = f.x0 + (f.hx - f.x0) * e; f.z = f.z0 + (f.hz - f.z0) * e; f.yaw = f.y0 + wrapA(f.hy - f.y0) * e; up = Math.sin(Math.PI * f.t); if (f.t >= 1) { rig.height.v -= 0.14; G.tap = true; } }
+    const dx = f.x - a.x, dz = f.z - a.z; f.y += (0 - f.y) * Math.min(1, dt * 14); FT[k].set(dx * c - dz * s, ANKLE + up * 0.075 + f.y, dx * s + dz * c); FP[k] = up * 0.35; FY[k] = wrapA(f.yaw - yaw);
+  }
+  return (G.L.t < 1 ? -1 : 0) + (G.R.t < 1 ? 1 : 0); // which foot carries the weight
+}
+const LEGS = (rig) => limbOK(rig.limbs.legL) && limbOK(rig.limbs.legR);
+
+const _hold2 = V(), task = (rig, t) => { if (rig.task !== t) { rig.task = t; for (const k of ['shL', 'shR', 'elL', 'elR']) rig.j[k].sm = 0.22; } }; // changing what the hands are doing takes a moment
+// a: x, y, z, yaw, pitch, cap, speed, ph, t, crouch, floorDir, gut, dazed, weak, lungs, legsDead, panic, weapon, ready, reloadK, recoil, pumpK,
+//    leftOK, rightOK, clutch (point in chest space or null), busy; md (heading from yaw), cov, ca, sd, rollK (0..1 or -1), air, seat (-1 on foot), carYaw, wheel (steering), tilt (sway of the car), ch (height of the cover), blind, aimAt, tps (a player: aims over his shoulder)
 export function pose(a, rig, dt, snap = false) {
-  const j = rig.j, L = rig.limbs, cap = a.cap; let pitchT = 0, heightT = 0.9, leanT = 0;
-  for (const k in j) { j[k].t.set(0, 0, 0); j[k].k = 180; j[k].c = 22; } rig.ikUsed.L = rig.ikUsed.R = false;
-  if (cap === 'stand') {
-    const A = clamp(a.speed / 4.8, 0, 1.15);
-    for (const [s, o] of [['L', 0], ['R', Math.PI]]) {
-      const p = a.ph + o; j['hip' + s].t.x = -Math.sin(p) * 0.92 * A; j['kn' + s].t.x = Math.max(0, Math.cos(p)) * 1.45 * A + 0.08;
-      j['sh' + s].t.x = Math.sin(p) * 0.9 * A; j['sh' + s].t.z = (s === 'L' ? 1 : -1) * 0.07; j['el' + s].t.x = -1.1 * A - 0.15;
+  const j = rig.j, L = rig.limbs, cap = a.cap; let pitchT = 0, heightT = 0.9, leanT = 0, yaw = a.yaw, feet = false, shiftX = 0, gunUp = 0, bend = 0.12;
+  for (const k in j) { j[k].t.set(0, 0, 0); j[k].k = 180; j[k].c = 22; } rig.ikUsed.L = rig.ikUsed.R = false; for (const s of ['L', 'R']) FY[s] = s === 'L' ? 0.14 : -0.14;
+  const G = rig.gait, rolling = cap === 'stand' && a.rollK >= 0, sitting = a.seat >= 0;
+  if (sitting) {
+    yaw = a.carYaw; const S = SEATS[a.seat], side = Math.sign(S[0]), rel = wrapA(a.yaw - yaw), up = a.weapon ? clamp(a.ready, 0, 1) : 0, out = rel * side > -0.35 || rel * side < -2.9; heightT = HIP; pitchT = S[2];
+    // knees up in front, feet on the floor of the car; the body turns to a window to shoot out of it
+    const tw = clamp(rel * side < -2.9 ? -rel : rel, -1.75, 1.75) * (up * (a.seat ? 1 : 0.7) + (1 - up) * (a.seat ? 0.25 : 0)); j.spine.t.y = tw * 0.32; j.chest.t.y = tw * 0.5; j.neck.t.y = clamp(rel - tw * 0.82, -1, 1) * (a.seat ? 1 : 0.8); j.neck.t.x = -S[2] * 0.8 - a.pitch * 0.3; if (out) leanT = -side * 0.13 * up;
+    for (const [s, sx] of [['L', 1], ['R', -1]]) { FT[s].set(sx * (a.seat > 1 ? 0.15 : 0.12), FLOOR, S[3] + (a.seat === 0 && s === 'L' ? -0.08 : 0)); FY[s] = sx * 0.12; FP[s] = a.seat > 1 ? 0 : -0.35; } bend = 0.25; feet = LEGS(rig);
+  } else if (rolling) { // over the shoulder and up again
+    const k = a.rollK, e = smooth(0.02, 0.92, k), tuck = Math.sin(Math.PI * clamp(k * 1.08, 0, 1)); yaw = a.yaw + a.md; pitchT = e * Math.PI * 2; heightT = 0.86 - 0.52 * smooth(0, 0.22, k) + 0.46 * smooth(0.68, 1, k);
+    j.hipL.t.x = -2.05 * tuck - 0.2; j.hipR.t.x = -1.8 * tuck; j.knL.t.x = 2.1 * tuck + 0.15; j.knR.t.x = 1.9 * tuck + 0.1; j.spine.t.x = 0.75 * tuck; j.chest.t.x = 0.5 * tuck; j.neck.t.x = 0.6 * tuck; j.shL.t.x = j.shR.t.x = -1.1 * tuck; j.elL.t.x = j.elR.t.x = -1.5 * tuck; leanT = 0.25 * tuck; for (const n in j) j[n].k = 260;
+  } else if (cap === 'stand') {
+    const v = a.speed, run = smooth(3.4, 7, v), go = smooth(0.15, 1.6, v), S = Math.sin(a.ph), C2 = Math.cos(a.ph * 2), hide = a.cov && (a.ready < 0.8 || a.blind), low = hide && a.cov === 2;
+    // hips turn part of the way toward where he is going; the chest stays on what he is looking at
+    let dir = wrapA(a.md); const back = Math.abs(dir) > 1.75, off = go * clamp(back ? wrapA(dir - Math.PI) : dir, -1, 1) * 0.62; let want = a.yaw + off; if (hide) want = a.ca + a.sd * (0.75 + 0.6 * go); // sd: 1 is to the right of somebody facing the cover, and he looks the way he is going
+    if (snap || !G) yaw = want;
+    else {
+      const d = wrapA(want - G.yaw); if (go > 0.3 || a.cov || a.air) { G.yaw += d * Math.min(1, dt * (a.cov ? 9 : 11)); G.turn = false; } // moving: the body follows at once
+      else { if (Math.abs(d) > 0.62) G.turn = true; if (G.turn) { const r = clamp(d * 6.5, -7.5, 7.5) * dt; G.yaw += Math.abs(r) > Math.abs(d) ? d : r; if (Math.abs(d) < 0.06) G.turn = false; } const e = wrapA(a.yaw - G.yaw); if (Math.abs(e) > 1.25) G.yaw = a.yaw - Math.sign(e) * 1.25; }
+      yaw = G.yaw;
     }
-    j.spine.t.x = 0.09 * A; j.chest.t.x = 0.09 * A; j.chest.t.y = Math.sin(a.ph) * 0.1 * A;
-    heightT = 0.9 - 0.05 * A + Math.abs(Math.sin(a.ph)) * 0.055 * A;
-    if (A < 0.1) { j.chest.t.x += Math.sin(a.t * 1.7) * 0.012; j.spine.t.y += Math.sin(a.t * 0.6) * 0.03; }
-    if (a.crouch) {
-      heightT = 0.56 + Math.abs(Math.sin(a.ph)) * 0.03 * A;
-      j.hipL.t.x = -1.28 - Math.sin(a.ph) * 0.45 * A; j.knL.t.x = 1.55; j.hipR.t.x = -0.5 + Math.sin(a.ph) * 0.45 * A; j.knR.t.x = 1.75; j.spine.t.x = 0.24; j.chest.t.x = 0.12; j.neck.t.x = -0.22;
+    dir = a.yaw + a.md - yaw; const tw = hide ? clamp(wrapA(a.yaw - yaw), -0.9, 0.9) * 0.4 : wrapA(a.yaw - yaw); feet = LEGS(rig) && !a.air;
+    j.spine.t.y = tw * 0.42; j.chest.t.y = tw * 0.46; j.neck.t.y = tw * 0.12;
+    for (const [s, sg] of [['L', 1], ['R', -1]]) { j['sh' + s].t.x = -S * sg * (0.42 + 0.5 * run) * go - 0.12 * run * go; j['sh' + s].t.z = sg * (0.09 + 0.05 * run); j['el' + s].t.x = -0.2 - (0.25 + 1.15 * run) * go - Math.max(0, S * sg) * 0.25 * go; }
+    j.spine.t.x = 0.03 + (0.03 + 0.12 * run) * go * (back ? -0.4 : 1); j.chest.t.x = 0.02 + 0.09 * run * go; j.chest.t.y += -S * (0.07 + 0.09 * run) * go; j.neck.t.x = -0.12 * run * go; leanT = -S * 0.028 * go;
+    heightT = 0.888 - (0.022 + 0.052 * run) * go + C2 * go * (0.017 - 0.052 * run);
+    if (go < 0.1) { j.chest.t.x += Math.sin(a.t * 1.7) * 0.014; j.spine.t.y += Math.sin(a.t * 0.6) * 0.03; heightT += Math.sin(a.t * 1.7) * 0.003; }
+    if (a.crouch && !a.cov) { heightT = 0.57 + C2 * 0.012 * go; j.spine.t.x += 0.34; j.chest.t.x += 0.14; j.neck.t.x -= 0.36; bend = 0.3; }
+    if (low) { const d = clamp((1.25 - (a.ch || 1.05)) / 0.42, 0, 1); heightT = 0.3 - 0.14 * d + (a.blind && a.ch > 1.4 ? 0.16 : 0) + C2 * 0.006 * go; j.spine.t.x = 0.42 + 0.3 * d; j.chest.t.x = 0.34 + 0.3 * d; j.neck.t.x = -0.1 + 0.15 * d; gunUp = a.blind ? 0 : 0.35; bend = 0.5; pitchT = 0; }
+    else if (hide) { heightT = 0.85; j.spine.t.x = -0.06; j.chest.t.x = -0.04; j.neck.t.y += a.sd * 0.5; pitchT = -0.06; gunUp = 1; }
+    else if (a.cov === 1) leanT += a.sd * 0.2 * smooth(0.8, 1, a.ready); // leaning out past the corner to aim
+    if (a.air) { j.hipL.t.x = -0.95; j.knL.t.x = 1.25; j.hipR.t.x = -0.2; j.knR.t.x = 0.75; j.shL.t.z = 0.6; j.shR.t.z = -0.6; j.spine.t.x += 0.12; }
+    if (!snap) { // weight: he leans into a start, back against a stop, and round corners
+      pitchT += clamp(rig.acc.z * 0.016, -0.17, 0.17); leanT += clamp(-rig.acc.x * 0.016, -0.17, 0.17); if (G) shiftX = G.shift || 0;
     }
-    if (a.gut) { j.spine.t.x += 0.42; j.chest.t.x += 0.3; j.neck.t.x -= 0.3; heightT -= 0.05; j.knL.t.x += 0.25; j.knR.t.x += 0.25; j.hipL.t.x -= 0.2; j.hipR.t.x -= 0.2; }
-    if (a.dazed) { leanT = Math.sin(a.t * 2.3) * 0.16; j.spine.t.z = Math.sin(a.t * 1.7) * 0.15; j.neck.t.z = Math.sin(a.t * 2.9) * 0.3; j.neck.t.x += 0.25; }
+    if (a.gut) { j.spine.t.x += 0.42; j.chest.t.x += 0.3; j.neck.t.x -= 0.3; heightT -= 0.06; }
+    if (a.dazed) { leanT += Math.sin(a.t * 2.3) * 0.16; j.spine.t.z = Math.sin(a.t * 1.7) * 0.15; j.neck.t.z = Math.sin(a.t * 2.9) * 0.3; j.neck.t.x += 0.25; }
     if (a.weak) { j.neck.t.x += 0.2; leanT += Math.sin(a.t * 1.3) * 0.06; }
-    if (a.panic && A > 0.5) { j.shL.t.z = 0.5; j.shR.t.z = -0.5; j.neck.t.y = Math.sin(a.t * 2.2) * 0.6; }
-    if (a.weapon) { j.spine.t.x -= a.pitch * 0.2; j.neck.t.x -= a.pitch * 0.4; if (WEAPONS[a.weapon].long) { j.spine.t.y -= 0.2; j.chest.t.y -= 0.28; j.neck.t.y += 0.42; j.neck.t.z -= 0.1 * a.ready; } }
+    if (a.panic && go > 0.5) { j.shL.t.z = 0.5; j.shR.t.z = -0.5; j.neck.t.y = Math.sin(a.t * 2.2) * 0.6; }
+    if (a.weapon && !hide) { j.spine.t.x -= a.pitch * 0.2; j.neck.t.x -= a.pitch * 0.4; if (WEAPONS[a.weapon].long) { j.spine.t.y -= 0.2; j.chest.t.y -= 0.28; j.neck.t.y += 0.42; j.neck.t.z -= 0.1 * a.ready; } }
+    // ---- feet
+    if (feet) {
+      if (snap || !G) { gaitFeet(a, dir, run, go); if (go < 0.05) { FT.L.set(0.12, ANKLE, 0.05); FT.R.set(-0.12, ANKLE, -0.05); } }
+      else if (go > 0.3) {
+        gaitFeet(a, dir, run, Math.min(1, 0.35 + go)); const c = Math.cos(yaw), s = Math.sin(yaw); G.blend = Math.min(1, G.blend + dt * 7);
+        for (const k of ['L', 'R']) { // out of a standstill the feet leave from where they stood
+          const f = G[k], T = FT[k]; if (G.blend < 1) { const dx = f.x - a.x, dz = f.z - a.z; _t1.set(dx * c - dz * s, ANKLE, dx * s + dz * c); if (_t1.distanceTo(T) < 1.2) T.lerpVectors(_t1, T, smooth(0, 1, G.blend)); }
+          if (G.blend >= 1) { f.x = a.x + T.x * c + T.z * s; f.z = a.z - T.x * s + T.z * c; } f.y = Math.max(0, T.y - ANKLE); f.yaw = yaw + FY[k]; f.t = 1;
+        }
+        G.shift = (G.shift || 0) * (1 - Math.min(1, dt * 8));
+      } else { G.blend = 0; const w = plantedFeet(a, rig, yaw, dt, low ? 0.17 : a.crouch ? 0.15 : 0.12); G.shift = (G.shift || 0) + (w * 0.045 - (G.shift || 0)) * Math.min(1, dt * 9); if (w) heightT -= 0.014; leanT -= (G.shift || 0) * 0.5; }
+    } else if (G && !snap) { const c = Math.cos(yaw), s = Math.sin(yaw); for (const [k, sx] of [['L', 0.12], ['R', -0.12]]) { const f = G[k]; f.x = a.x + sx * c; f.z = a.z - sx * s; f.y = 0; f.yaw = yaw; f.t = 1; } }
   } else if (cap === 'kneel') {
     heightT = 0.47; j.knL.t.x = j.knR.t.x = 1.62; j.hipL.t.x = j.hipR.t.x = -0.2; j.spine.t.x = 0.58 + Math.sin(a.t * 33) * 0.015; j.chest.t.x = 0.4; j.neck.t.x = 0.6;
   } else if (cap === 'hop') {
@@ -142,13 +237,27 @@ export function pose(a, rig, dt, snap = false) {
     if (snap || (k !== 'shL' && k !== 'shR' && k !== 'elL' && k !== 'elR')) o.g.rotation.set(o.p.x, o.p.y, o.p.z);
   }
   const spr = (o, t, k, c) => { if (snap) { o.p = t; return; } o.v += (k * (t - o.p) - c * o.v) * dt; o.p += o.v * dt; };
-  spr(rig.pitch, pitchT, 70, 10); spr(rig.height, heightT, 120, 14); spr(rig.lean, leanT, 90, 12); rig.height.p = Math.max(0.11, rig.height.p);
-  rig.body.position.y = rig.height.p; rig.body.rotation.set(rig.pitch.p, 0, rig.lean.p);
-  rig.root.position.set(a.x, 0, a.z); rig.root.rotation.y = a.yaw;
+  if (rolling) { rig.pitch.p = pitchT; rig.pitch.v = 0; } else { if (rig.pitch.p > Math.PI * 1.2) rig.pitch.p -= Math.PI * 2; spr(rig.pitch, pitchT, 70, 10); }
+  spr(rig.height, heightT, 170, 17); spr(rig.lean, leanT, 90, 12); rig.height.p = Math.max(0.11, rig.height.p);
+  rig.body.position.set(shiftX, rig.height.p, 0); rig.body.rotation.set(rig.pitch.p, 0, rig.lean.p);
+  rig.root.position.set(a.x, a.y || 0, a.z); rig.root.rotation.set(0, yaw, 0);
+  if (sitting && a.tilt) { const S = SEATS[a.seat]; _qf.setFromEuler(_e.set(a.tilt.dip, 0, -a.tilt.roll)); _qt.setFromAxisAngle(_Y, yaw); _t1.set(S[0], 0, S[1]).applyQuaternion(_qf); _t1.x -= S[0]; _t1.z -= S[1]; rig.root.position.add(_t1.applyQuaternion(_qt)); rig.root.quaternion.copy(_qt).multiply(_qf); } // sway with the car if (G && !(cap === 'stand' && !sitting && !rolling)) G.yaw = yaw;
+  if (feet) for (const s of ['L', 'R']) legIK(rig, s, FT[s], FY[s], FP[s], bend); else for (const s of ['L', 'R']) rig.foot[s].rotation.set(cap === 'stand' ? 0.3 : lying || pitchT > 1 ? 0.9 : 0, 0, 0);
   if (cap === 'kneel') { if (a.leftOK) armIK(rig, 'L', _t1.set(0.09, 0.5, -0.1), _t2.set(1, 0.15, -0.35), dt, snap); if (a.rightOK) armIK(rig, 'R', _t1.set(-0.09, 0.5, -0.1), _t2.set(-1, 0.15, -0.35), dt, snap); }
   else if (a.busy && !lying) { // working on a wound, his own or somebody else's
     const w = Math.sin(a.t * 9) * 0.05; if (a.leftOK) armIK(rig, 'L', _t1.set(0.08 + w, 0.02, 0.3), POLE_L, dt, snap); if (a.rightOK) armIK(rig, 'R', _t1.set(-0.08 + w, 0.0, 0.3), POLE_R, dt, snap);
-  } else if (a.weapon && !lying) holdGun(a, rig, dt, snap);
+  } else if (sitting) {
+    const S = SEATS[a.seat], side = S[0] > 0 ? 'L' : 'R', gun = a.weapon && a.ready > 0.35, W = gun && WEAPONS[a.weapon], two = W && W.long; task(rig, gun ? 'gun' : 'sit');
+    if (gun) { seatGun(a.seat, wrapA(a.yaw - yaw), two, _hold); holdGun(a, rig, dt, snap, 0, _hold2.copy(_hold), two ? null : side); }
+    if (a.seat === 0) { // hands on the rim: they go round with it as far as arms can, then let it slip through
+      const turn = -(a.wheel || 0) * WHEEL.turns, go = 1.05 * Math.tanh(turn / 1.05); rig.root.updateMatrixWorld(true);
+      for (const [s, sx] of [['L', 1], ['R', -1]]) { if (!a[s === 'L' ? 'leftOK' : 'rightOK'] || (gun && s === side)) continue; const th = (sx > 0 ? 0.25 : Math.PI - 0.25) + go, u = Math.cos(th) * WHEEL.r, v = Math.sin(th) * WHEEL.r; _t1.set(WHEEL.x - S[0] + u, WHEEL.y + v * Math.cos(WHEEL.tilt), WHEEL.z - S[1] + v * Math.sin(WHEEL.tilt) - 0.05); rig.j.chest.g.worldToLocal(rig.root.localToWorld(_t1)); armIK(rig, s, _t1, _t2.set(sx * 0.5, -0.9, -0.1), dt, snap); }
+    } else for (const [s, sx] of [['L', 1], ['R', -1]]) if (a[s === 'L' ? 'leftOK' : 'rightOK'] && !(gun && (two || s === side))) { _t1.set(sx * 0.12, HIP + 0.17, 0.26); rig.root.updateMatrixWorld(true); rig.j.chest.g.worldToLocal(rig.root.localToWorld(_t1)); armIK(rig, s, _t1, _t2.set(sx * 0.6, -0.8, -0.3), dt, snap); } // hands on the knees
+  } else if (a.weapon && !lying && !rolling && a.blind) { // held out over the top, or round the end, and nobody looking
+    task(rig, 'blind'); const p = blindGun(a.cov, a.ch || 1.05, a.ca, a.sd, _bl), c = Math.cos(yaw), s = Math.sin(yaw); _hold2.set(p.x * c - p.z * s, p.y - 0.03, p.x * s + p.z * c); holdGun(a, rig, dt, snap, 0, _hold2, WEAPONS[a.weapon].long ? null : 'R');
+  } else if (a.weapon && !lying && !rolling) { task(rig, ''); holdGun(a, rig, dt, snap, gunUp); }
   else if (a.clutch && cap === 'stand') { const s = a.leftOK ? 'L' : a.rightOK ? 'R' : null; if (s && a.clutch.distanceTo(j['sh' + s].g.position) < 0.6) armIK(rig, s, a.clutch, _t2.set(s === 'L' ? 0.7 : -0.7, -0.6, -0.3), dt, snap); }
   if (!snap) for (const s of ['L', 'R']) if (!rig.ikUsed[s]) for (const k of ['sh' + s, 'el' + s]) setJointQ(j[k], _q0.setFromEuler(_e.set(j[k].p.x, j[k].p.y, j[k].p.z)), 's', dt, false);
 }
+// the client gives a skeleton its own feet to stand on; the server's stays without
+export function giveFeet(rig, x, z, yaw) { const f = (sx) => ({ x: x + sx * Math.cos(yaw), z: z - sx * Math.sin(yaw), y: 0, yaw, t: 1, k: 1, x0: 0, z0: 0, y0: 0, hx: 0, hz: 0, hy: 0 }); rig.gait = { yaw, L: f(0.12), R: f(-0.12), turn: false, shift: 0, blend: 1, tap: false }; }

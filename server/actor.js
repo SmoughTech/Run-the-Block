@@ -2,12 +2,13 @@
 import { PARTS, PART_NAMES, partIdx, WEAPONS, FAC, clamp } from '../shared/config.js';
 import { F } from '../shared/protocol.js';
 import { newLane } from '../shared/city.js';
+import { newMove, ROLL_T } from '../shared/move.js';
 import { rand, pick, r2, r3 } from './util.js';
 
 const freshParts = () => Object.fromEntries(PART_NAMES.map((n) => [n, { name: n, hp: PARTS[n].hp, max: PARTS[n].hp, state: 0 }])); // 0 ok, 1 broken, 2 gone
 export function makeActor(g, fac, pos, weapon, human = null) {
   const a = {
-    id: g.nextId(), fac, human, x: pos.x, z: pos.z, yaw: rand(0, 6.28), pitch: 0, vx: 0, vz: 0, aim: 0, speed: 0, ph: rand(0, 6), t: rand(0, 10), cap: 'stand', crouch: false,
+    ...newMove(pos.x, pos.z), id: g.nextId(), fac, human, yaw: rand(0, 6.28), pitch: 0, speed: 0, md: 0, car: null, seat: -1, bag: 0, guard: null, ph: rand(0, 6), t: rand(0, 10), cap: 'stand', crouch: false,
     seed: (Math.random() * 1e6) | 0, parts: freshParts(), blood: 100, bleed: 0, internal: 0, w: { lungs: 0 }, emit: [], pelvisBroken: false, dazed: 0, stun: 0, shock: 0, downT: 0, onFloor: false, floorMode: null, floorDir: 1, riseT: 0, riseDur: 1, decT: 0,
     dead: false, deadT: 0, gone: false, weapon: null, ready: 0, reloadT: 0, reloadK: -1, vest: 0, shield: 0, busy: false, leftOK: true, rightOK: true, kx: 0, kz: 0, hist: [],
     hotT: 0, crimT: 0, wantedT: 0, shotFac: null, lastHitBy: null, lastHitT: -99, assists: new Map(), tgt: null, copHitT: 0,
@@ -39,7 +40,7 @@ export const fit = (m) => fighting(m) && (m.cap === 'stand' || m.cap === 'hop');
 
 export function flagsOf(a) {
   return (a.ready > 0.75 ? F.READY : a.ready > 0.35 ? F.HALF : 0) | (a.crouch ? F.CROUCH : 0) | (a.dazed > 0 ? F.DAZED : 0) | (a.w.gut || a.w.heart ? F.GUT : 0) | (a.panic ? F.PANIC : 0) | (a.w.lungs ? F.LUNGS : 0) | (a.blood < 70 ? F.WEAK : 0)
-    | (a.floorDir > 0 ? F.FACEDOWN : 0) | (a.w.spine || a.pelvisBroken ? F.LEGSDEAD : 0) | (a.vest > 0 ? F.VEST : 0) | (a.busy ? F.BUSY : 0) | (a.shield > 0 ? F.SHIELD : 0) | (a.bleed > 0.6 ? F.BLEED : 0);
+    | (a.floorDir > 0 ? F.FACEDOWN : 0) | (a.w.spine || a.pelvisBroken ? F.LEGSDEAD : 0) | (a.vest > 0 ? F.VEST : 0) | (a.busy ? F.BUSY : 0) | (a.shield > 0 ? F.SHIELD : 0) | (a.bleed > 0.6 ? F.BLEED : 0) | (a.bag ? F.CARRY : 0);
 }
 // everything a client needs when it first meets this person
 export function describe(a) {
@@ -52,15 +53,16 @@ export function addBleed(g, a, rate, part, lp, ld, spurt, internal) {
   const e = [partIdx[part], r3(lp.x), r3(lp.y), r3(lp.z), r2(-ld.x), r2(-ld.y), r2(-ld.z), r2(rate), spurt ? 1 : 0]; if (a.emit.length < 10) { a.emit.push(e); g.near(a, ['em', a.id, e]); }
 }
 export function dropGun(g, a) { if (!a.weapon) return; g.addPickup(a.weapon, a.x, a.z); if (a.human) a.human.lostGun(a.weapon); a.weapon = null; a.reloadT = 0; }
+export const rollK = (a) => (a.roll > 0 ? 1 - a.roll / ROLL_T : -1);
 export function knockdown(a, t, dir) {
-  if (a.dead || a.cap === 'crawl' || a.cap === 'helpless' || a.cap === 'out') return;
+  if (a.car || a.dead || a.cap === 'crawl' || a.cap === 'helpless' || a.cap === 'out') return;
   if (a.human) { if (a.t < (a.noKnock || 0)) return; t *= 0.5; a.noKnock = a.t + t + 4; } // players are not chain-stunned
-  a.riseT = 0; a.floorMode = 'stun'; a.decT = 0;
+  a.cov = a.pk = 0; a.roll = Math.min(0, a.roll); a.riseT = 0; a.floorMode = 'stun'; a.decT = 0;
   if (!a.onFloor) { a.onFloor = true; a.floorDir = dir && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) > 0 ? 1 : -1; }
   a.downT = Math.max(a.downT, t); a.cap = 'floored';
 }
 export function kill(g, a, dir, why) {
-  if (a.dead) return; a.dead = true; dropGun(g, a);
+  if (a.dead) return; if (a.car) g.cars.leave(a); a.dead = true; a.y = 0; a.cov = a.roll = 0; dropGun(g, a); g.dropBag(a);
   if (a.cap === 'stand' || a.cap === 'hop' || a.cap === 'kneel' || a.cap === 'rising') a.floorDir = dir && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) > 0 ? 1 : -1;
   a.cap = 'dead'; a.tgt = null; g.near(a, ['die', a.id]); g.onDeath(a, why);
 }

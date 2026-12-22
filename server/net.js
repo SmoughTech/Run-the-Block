@@ -1,9 +1,12 @@
 // Sockets. Clients send intentions; nothing they say about results is believed.
 import { WebSocketServer } from 'ws';
 import { VERSION, MAX_PLAYERS, SNAP_EVERY, VIEW_IN, VIEW_OUT, WEAPONS } from '../shared/config.js';
-import { M_CMD, M_SNAP, ENT_BYTES, SELF_BYTES, readCmd, writeEnt, writeSelf } from '../shared/protocol.js';
+import { M_CMD, M_SNAP, ENT_BYTES, SELF_BYTES, CAR_BYTES, readCmd, writeEnt, writeSelf, writeCar } from '../shared/protocol.js';
 import { describe, flagsOf } from './actor.js';
 import { Human } from './player.js';
+import { newMove } from '../shared/move.js';
+import { carSpeed, CAR } from '../shared/car.js';
+const REST = newMove();
 const clean = (s, n) => String(s ?? '').replace(/[\p{C}<>&]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 export function attach(server, game, store) {
@@ -25,11 +28,11 @@ export function attach(server, game, store) {
         const { key, profile } = store.profile(m.key), old = game.humans.get(key); if (old) { game.removeHuman(old); old.conn.json({ t: 'no', why: 'You joined from another window.' }); old.conn.ws.close(); }
         if (game.humans.size >= MAX_PLAYERS) return conn.json({ t: 'no', why: 'The city is full (64 players). Try again in a minute.' });
         let name = clean(m.name, 16) || 'Nobody'; const names = new Set([...game.humans.values()].map((x) => x.name)); if (names.has(name)) { let i = 2; while (names.has(`${name.slice(0, 13)} ${i}`)) i++; name = `${name.slice(0, 13)} ${i}`; }
-        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => ['pk', p.id, WEAPONS[p.type].id, p.x, p.z])); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
+        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => game.pickupEvent(p)), ['cs', [...game.cars.live.keys()]]); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
       }
       if (!h) return;
       switch (m.t) {
-        case 'side': h.join(m.f); break; case 'go': h.deploy(m.i | 0); break; case 'eq': if (Object.hasOwn(WEAPONS, m.w)) h.equip(m.w); break; case 'rl': h.reload(); break; case 'tk': h.take(); break;
+        case 'side': h.join(m.f); break; case 'go': h.deploy(m.i | 0); break; case 'eq': if (Object.hasOwn(WEAPONS, m.w)) h.equip(m.w); break; case 'rl': h.reload(); break; case 'tk': h.take(); break; case 'car': h.car(); break;
         case 'buy': if (typeof m.i === 'string') h.buy(m.i); break; case 'rc': h.recruit(m.i | 0); break; case 'pi': conn.json({ t: 'po', c: +m.c || 0 }); conn.ping = Math.min(999, Math.max(0, m.p | 0)); break;
         case 'vote': { const t = game.tiles[m.i | 0]; h.vote = t && t.kind !== 'hq' && h.vote !== t.i ? t.i : -1; h.dirty = true; game.tallyVotes(); break; }
         case 'mark': if (h.fac && Number.isFinite(m.x) && Number.isFinite(m.z) && now - (h.markAt || 0) > 800) { h.markAt = now; game.team(h.fac, ['mark', h.name, Math.max(-500, Math.min(500, m.x)), Math.max(-500, Math.min(500, m.z))]); } break;
@@ -37,11 +40,11 @@ export function attach(server, game, store) {
       }
     });
   });
-  const buf = new DataView(new ArrayBuffer(16 + SELF_BYTES + ENT_BYTES * 400)); let snapN = 0, slowN = 0;
+  const buf = new DataView(new ArrayBuffer(16 + SELF_BYTES + ENT_BYTES * 400 + CAR_BYTES * 60)); let snapN = 0, slowN = 0;
   function broadcast() {
     if (game.tickN % SNAP_EVERY) return; snapN++; const ev = game.events; game.events = []; const second = snapN % 15 === 0, maps = {}; let world = null, roster = null;
     if (game.worldDirty) { game.worldDirty = false; world = JSON.stringify(game.world()); } if (second && ++slowN % 2 === 0) roster = JSON.stringify(game.roster());
-    const recs = new Map(), rec = (a) => { let r = recs.get(a); if (!r) recs.set(a, (r = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, speed: a.speed, ph: a.ph, cap: a.cap, wid: a.weapon ? WEAPONS[a.weapon].id : 0, flags: flagsOf(a), reloadK: a.reloadK })); return r; };
+    const recs = new Map(), rec = (a) => { let r = recs.get(a); if (!r) recs.set(a, (r = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, speed: a.speed, ph: a.ph, cap: a.cap, wid: a.weapon ? WEAPONS[a.weapon].id : 0, flags: flagsOf(a), reloadK: a.reloadK, y: a.y, md: a.md, ch: a.blind && a.top || a.ch, blind: a.blind, cov: a.cov, sd: a.sd, roll: a.roll, air: a.vy !== 0, ca: a.ca, car: a.car ? a.car.i + 1 : 0, seat: a.car ? a.seat : 0 })); return r; };
     for (const h of game.humans.values()) {
       const ws = h.conn.ws; if (ws.readyState !== 1) continue; const send = (d) => { stats.bytes += d.length ?? d.byteLength; ws.send(d); }, me = h.actor, eye = me || (h.fac ? { x: game.hq[h.fac].capX, z: game.hq[h.fac].capZ } : { x: 0, z: 0 });
       if (ws.bufferedAmount > 4e6) { ws.close(); continue; } const slow = ws.bufferedAmount > 200000; // a drowning connection gets no more pictures until it catches up
@@ -52,9 +55,10 @@ export function attach(server, game, store) {
       if (add.length || drop.length || E.length) send(JSON.stringify({ t: 'e', a: add, d: drop, e: E })); if (h.dirty) { h.dirty = false; h.conn.json(h.mine()); } if (world) send(world); if (roster) send(roster);
       if (second && h.fac) send(maps[h.fac] ||= JSON.stringify(game.mapFor(h.fac)));
       if (slow) continue; let o = 0, n = 0; buf.setUint8(0, M_SNAP); buf.setUint32(1, game.ms); buf.setUint16(5, me ? me.id : 0); const gun = me && h.owned[me.weapon];
-      writeSelf(buf, 7, { ack: h.ack, x: me ? me.x : eye.x, z: me ? me.z : eye.z, vx: me ? me.vx : 0, vz: me ? me.vz : 0, aim: me ? me.aim : 0, blood: me ? me.blood : 0, bleed: me ? me.bleed : 0, act: Math.min(1, h.act), ammo: gun ? gun.mag : 0, reserve: gun ? gun.res : 0, vest: me ? me.vest : 0, wait: h.wait, slow: me && !me.dead ? h.slow() : 1 });
+      if (!me) { REST.x = eye.x; REST.z = eye.z; } writeSelf(buf, 7, { ack: h.ack, m: me || REST, drive: me && me.seat === 0 ? me.car : null, car: me && me.car ? me.car.i + 1 : 0, seat: me && me.car ? me.seat : 0, bag: me ? me.bag : 0, carHp: me && me.car ? me.car.hp / CAR.hp : 0, blood: me ? me.blood : 0, bleed: me ? me.bleed : 0, act: Math.min(1, h.act), ammo: gun ? gun.mag : 0, reserve: gun ? gun.res : 0, vest: me ? me.vest : 0, wait: h.wait, slow: me && !me.dead ? h.slow() : 1 });
       o = 7 + SELF_BYTES + 2; for (let i = 0; i < seen.length && n < 400; i += 2) { const a = seen[i], d = seen[i + 1]; if (d > 70 && a !== me && !fresh.has(a.id) && (a.id + snapN) % 3) continue; writeEnt(buf, o, rec(a)); o += ENT_BYTES; n++; } // far people update a third as often
-      buf.setUint16(7 + SELF_BYTES, n); send(new Uint8Array(buf.buffer, 0, o).slice());
+      buf.setUint16(7 + SELF_BYTES, n); let cn = 0; const co = o; o += 1; for (const c of game.cars.live.values()) if (Math.hypot(c.x - eye.x, c.z - eye.z) < VIEW_OUT + 20) { writeCar(buf, o, c, carSpeed(c)); o += CAR_BYTES; cn++; } buf.setUint8(co, cn);
+      send(new Uint8Array(buf.buffer, 0, o).slice());
     }
   }
   return { broadcast, stats, wss };

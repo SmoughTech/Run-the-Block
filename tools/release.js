@@ -21,7 +21,8 @@ while (queue.length) {
   const p = queue.pop(); if (seen.has(p)) continue; seen.add(p); add(PACK(p), MAP(p));
   for (const [, , s] of files.get(PACK(p)).toString().matchAll(/^\s*(import|export|\})[^'"\n;]*?(?:from\s*)?['"]([^'"\n]+)['"]\s*;/gm)) { if (s === 'three') queue.push('/three/three.module.js'); else if (s.startsWith('three/addons/')) queue.push('/' + s); else if (s.startsWith('.')) queue.push(posix.join(posix.dirname(p), s)); }
 }
-for (const f of readdirSync(at('client'))) if (!f.endsWith('.js')) add('client/' + f, 'client/' + f);
+for (const f of readdirSync(at('client'), { withFileTypes: true })) if (f.isFile() && !f.name.endsWith('.js')) add('client/' + f.name, 'client/' + f.name);
+for (const f of readdirSync(at('client/sounds'))) add('client/sounds/' + f, 'client/sounds/' + f);
 for (const f of readdirSync(at('desktop'))) add('desktop/' + f, 'desktop/' + f);
 add('three/LICENSE', 'node_modules/three/LICENSE');
 

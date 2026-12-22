@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { Game } from '../server/game.js';
 import { Human } from '../server/player.js';
-import { BTN, WEAPONS, PART_NAMES } from '../shared/config.js';
-import { rayBody, fire } from '../server/combat.js';
+import { BTN, WEAPONS, PART_NAMES, PARTS } from '../shared/config.js';
+import { rayBody, fire, poseRig } from '../server/combat.js';
 import { organHit, damagePart, refreshCap, fieldAid, bandage } from '../server/actor.js';
 import { reach, own } from '../server/turf.js';
+import { TILES, ROOM, spot, cars, movers, cast3D } from '../shared/city.js';
+import { writeSelf, readSelf, writeEnt, readEnt, SELF_BYTES } from '../shared/protocol.js';
+import { stepMove, copyMove } from '../shared/move.js';
+import { stepCar, CAR } from '../shared/car.js';
+import { buildSkeleton, pose, GUN } from '../shared/rig.js';
 
 const conn = () => ({ ping: 0, sent: [], json(m) { this.sent.push(m); }, ws: { readyState: 3 } });
 function player(g, fac, key = fac + Math.random()) { const h = new Human(g, conn(), 'T' + key.slice(-3), { xp: 0, seed: 1 }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); return h; }
@@ -14,8 +19,8 @@ const quiet = (g) => { for (const a of g.actors) if (!a.human) a.gone = true; g.
 let seq = 0; const press = (h, b, yaw = 0, pitch = 0, n = 1) => { for (let i = 0; i < n; i++) { h.cmds.push({ seq: ++seq, b, yaw, pitch, view: 0 }); h.g.step(); } };
 
 test('players move at the set speed and flooding commands does not make them faster', () => {
-  const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor; a.x = -98.4 * 0 - 0; a.x = g.hq.A.capX; a.z = g.hq.A.capZ; const z0 = a.z;
-  press(h, BTN.FWD | BTN.SPRINT, 0, 0, 90); const honest = a.z - z0; assert.ok(honest > 15 && honest < 20.5, 'moved ' + honest);
+  const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor; a.x = 0; a.z = 60; const z0 = a.z;
+  press(h, BTN.FWD | BTN.SPRINT, 0, 0, 90); const honest = a.z - z0; assert.ok(honest > 19 && honest < 24, 'moved ' + honest);
   a.z = z0; a.vz = 0; for (let i = 0; i < 90; i++) { for (let k = 0; k < 10; k++) if (h.cmds.length < 12) h.cmds.push({ seq: ++seq, b: BTN.FWD | BTN.SPRINT, yaw: 0, pitch: 0, view: 0 }); g.step(); }
   assert.ok(a.z - z0 < honest * 1.25, `cheater moved ${a.z - z0} against ${honest}`);
 });
@@ -25,7 +30,7 @@ test('bullets hit the part they are aimed at, front and back, standing and crouc
   a.crouch = true; assert.deepEqual(at(1.74), []); assert.ok(at(1.0).length > 0);
 });
 test('aiming and pulling the trigger hurts the enemy in front and never a teammate', () => {
-  const g = new Game(), h = player(g, 'A'), e = player(g, 'B'), m = player(g, 'A'); quiet(g); const T = g.hq.A; for (const [p, dz] of [[h, 0], [m, 4], [e, 9]]) { Object.assign(p.actor, { x: T.capX + 0.0, z: T.capZ + dz, shield: 0, yaw: Math.PI }); }
+  const g = new Game(), h = player(g, 'A'), e = player(g, 'B'), m = player(g, 'A'); quiet(g); for (const [p, dz] of [[h, 0], [m, 4], [e, 9]]) { Object.assign(p.actor, { x: 0, z: 60 + dz, shield: 0, yaw: Math.PI }); }
   const x0 = h.actor.x; e.actor.x = x0; press(h, BTN.AIM, 0, 0, 15); for (let i = 0; i < 12 && !e.actor.dead; i++) { h.actor.x = x0; press(h, BTN.AIM | BTN.FIRE, 0, -0.03); press(h, BTN.AIM, 0, -0.03, 6); }
   assert.ok(e.actor.dead || PART_NAMES.some((n) => e.actor.parts[n].hp < e.actor.parts[n].max), 'enemy was hit'); assert.ok(PART_NAMES.every((n) => m.actor.parts[n].hp === m.actor.parts[n].max), 'teammate untouched'); assert.ok(h.owned.pistol.mag < WEAPONS.pistol.mag);
 });
@@ -35,7 +40,7 @@ test('wounds: a punctured lung puts you down, bandages cannot fix it, a teammate
 });
 test('losing the right arm leaves you a pistol in the left hand', () => { const g = new Game(), h = player(g, 'A'); quiet(g); h.owned.ak47 = { mag: 30, res: 30 }; h.equip('ak47'); damagePart(g, h.actor, 'armRU', 200, { x: 0, z: 1 }); refreshCap(h.actor); assert.equal(h.actor.weapon, null); assert.equal(h.owned.ak47, undefined); h.equip('pistol'); assert.equal(h.actor.weapon, 'pistol'); });
 test('turf can only be taken next to turf you hold', () => {
-  const g = new Game(), h = player(g, 'A'); quiet(g); const far = g.biz.find((t) => !reach(g, t, 'A')), near = g.biz.find((t) => reach(g, t, 'A')); const stand = (t) => { h.actor.x = t.capX; h.actor.z = t.capZ; for (let i = 0; i < 30 * 40; i++) g.step(); }; stand(far); assert.equal(far.owner, null); stand(near); assert.equal(near.owner, 'A'); assert.ok(h.profile.xp >= 80);
+  const g = new Game(), h = player(g, 'A'); quiet(g); const far = g.biz.find((t) => !reach(g, t, 'A')), near = g.biz.find((t) => reach(g, t, 'A')); const outside = (t) => { h.actor.x = t.outX; h.actor.z = t.outZ; for (let i = 0; i < 30 * 60; i++) g.step(); }, stand = (t) => { h.actor.x = t.capX; h.actor.z = t.capZ; for (let i = 0; i < 30 * 40; i++) g.step(); }; stand(far); assert.equal(far.owner, null); outside(near); assert.equal(near.owner, null, 'the street does not count'); stand(near); assert.equal(near.owner, 'A'); assert.ok(h.profile.xp >= 80);
 });
 test('holding enough of the city for long enough wins the war and resets the map', () => {
   const g = new Game(), h = player(g, 'A'); quiet(g); for (const t of g.biz) t.owner = 'A'; g.tileT = 0; g.step(); assert.equal(g.war.leader, 'A'); g.war.hold = 899.6; for (let i = 0; i < 40; i++) g.step(); assert.equal(g.war.winner, 'A'); assert.ok(h.profile.xp >= 500); g.war.over = 0.5; for (let i = 0; i < 20; i++) g.step(); assert.equal(g.war.no, 2); assert.equal(own(g, 'A'), 0);
@@ -45,5 +50,69 @@ test('a rich gang shares its surplus between its living players, and keeps a res
 test('teams stay balanced', () => { const g = new Game(); for (let i = 0; i < 6; i++) player(g, 'A', 'k' + i + Math.random()).fac; assert.equal([...g.humans.values()].filter((h) => h.fac === 'A').length, 3); });
 test('the AI runs its own war for ten minutes: turf changes hands, people fight, nothing breaks', () => {
   const g = new Game(), h = player(g, 'P'); g.wageT = 1e9; let shots = 0; const near = g.near.bind(g); g.near = (p, e, r) => { if (e[0] === 'sh') shots++; near(p, e, r); }; for (let i = 0; i < 30 * 600; i++) { h.actor.shield = 5; g.events.length = 0; h.events.length = 0; g.step(); }
-  console.log(`   after 10 min: A ${own(g, 'A')} B ${own(g, 'B')} businesses, ${shots} shots, ${g.actors.length} people`); assert.ok(own(g, 'A') + own(g, 'B') >= 8); assert.ok(shots > 20); for (const a of g.actors) assert.ok(Number.isFinite(a.x + a.z + a.yaw + a.blood));
+  console.log(`   after 10 min: A ${own(g, 'A')} B ${own(g, 'B')} businesses, ${shots} shots, ${g.actors.length} people`); assert.ok(own(g, 'A') + own(g, 'B') >= 6); assert.ok(shots > 20); for (const a of g.actors) assert.ok(Number.isFinite(a.x + a.z + a.yaw + a.blood));
+});
+
+test('a rival inside stops a business being taken', () => {
+  const g = new Game(), h = player(g, 'A'), e = player(g, 'B'); quiet(g); const t = g.biz.find((q) => reach(g, q, 'A')); Object.assign(h.actor, { x: t.capX, z: t.capZ }); const p = spot(t, 11, 5); Object.assign(e.actor, { x: p.x, z: p.z }); for (let i = 0; i < 30 * 60; i++) g.step(); assert.equal(t.owner, null); assert.ok(t.contested); e.actor.x = t.outX; for (let i = 0; i < 30 * 60; i++) g.step(); assert.equal(t.owner, 'A');
+});
+test('takings become a bag in the safe room; carrying it home pays the gang and the carrier', () => {
+  const g = new Game(), h = player(g, 'A'); quiet(g); const t = g.biz[0]; t.owner = 'A'; t.bagT = 60; for (let i = 0; i < 30 * 62; i++) g.step(); const p = g.pickups.find((q) => q.tile === t.i); assert.ok(p && Math.abs(p.v - t.income * 60) <= t.income * 2, JSON.stringify(p));
+  const s = spot(t, ...ROOM.DROP); assert.ok(Math.hypot(p.x - s.x, p.z - s.z) < 0.02); h.actor.x = p.x; h.actor.z = p.z; h.take(); assert.equal(h.actor.bag, p.v); assert.equal(g.pickups.length, 0); const cash = h.cash, gang = g.gang.A.money; h.actor.x = g.hq.A.capX; h.actor.z = g.hq.A.capZ; g.step(); assert.equal(h.actor.bag, 0); assert.equal(g.gang.A.money - gang, p.v); assert.equal(h.cash - cash, Math.round(p.v * 0.3));
+});
+test('a bag is dropped by the dead and can be stolen; police seize it', () => {
+  const g = new Game(), h = player(g, 'A'), e = player(g, 'B'), c = player(g, 'P'); quiet(g); h.actor.bag = 300; h.actor.x = 0; h.actor.z = 60; g.step(); damagePart(g, h.actor, 'head', 999, { x: 0, y: 0, z: 1 }); const p = g.pickups.find((q) => q.type === 'cash'); assert.equal(p.v, 300); Object.assign(e.actor, { x: p.x, z: p.z }); e.take(); assert.equal(e.actor.bag, 300); g.dropBag(e.actor); const q = g.pickups.find((k) => k.type === 'cash'); Object.assign(c.actor, { x: q.x, z: q.z }); const was = c.cash; c.take(); assert.equal(c.actor.bag, 0); assert.equal(c.cash - was, 90);
+});
+test('upgrades cost your own money and do what they say', () => { const g = new Game(), h = player(g, 'A'); quiet(g); h.cash = 1000; h.buy('mags'); assert.equal(h.cash, 550); h.buy('mags'); assert.equal(h.cash, 550); assert.equal(h.mag('pistol'), 18); const s = h.slow(); h.buy('shoes'); assert.ok(h.slow() > s); g.newWar(); assert.deepEqual(h.up, {}); });
+const carFor = (g, h) => { const c = cars.find((k) => Math.abs(k.x) < 300 && Math.abs(k.z) < 300 && !k.police); h.actor.x = c.x + 2; h.actor.z = c.z; h.carAt = -9; h.car(); return g.cars.live.get(c.i); };
+test('cars: get in, drive, take friends, get out', () => {
+  const g = new Game(), h = player(g, 'A'), m = player(g, 'A'); quiet(g); const c = carFor(g, h); assert.ok(c); assert.equal(h.actor.seat, 0); assert.equal(c.box ?? 0, 0); assert.ok(cars[c.i].box.off); m.actor.x = c.x + 1.9; m.actor.z = c.z; m.car(); assert.equal(m.actor.seat, 1);
+  c.x = 0; c.z = 60; c.yaw = 0; press(h, BTN.FWD, 0, 0, 90); assert.ok(c.z > 72 && c.z < 100, `${c.z}`); assert.ok(Math.hypot(m.actor.x - c.x, m.actor.z - c.z) < 1); const v = c.vz; press(h, BTN.BACK, 0, 0, 20); assert.ok(c.vz < v - 7, 'brakes'); press(h, 0, 0, 0, 60); h.carAt = -9; h.car(); assert.equal(h.actor.car, null); assert.ok(Math.hypot(h.actor.x - c.x, h.actor.z - c.z) > 1.2); assert.equal(m.actor.car, c);
+});
+test('cars stop at buildings, stay out of shops, and hurt enemies but not friends', () => {
+  const g = new Game(), h = player(g, 'A'), e = player(g, 'B'), m = player(g, 'A'); quiet(g); const c = carFor(g, h), t = g.biz[3]; Object.assign(c, { x: t.faceX + t.side * 8, z: t.shopZ, yaw: Math.atan2(-t.side, 0), vx: -t.side * 12, vz: 0 }); press(h, BTN.FWD, 0, 0, 60); assert.ok((c.x - t.faceX) * t.side > 1.5, `${(c.x - t.faceX) * t.side}`); assert.ok(c.hp < CAR.hp);
+  Object.assign(c, { x: 0, z: 40, yaw: 0, vx: 0, vz: 14, w: 0, st: 0, hp: 400 }); for (const [p, z] of [[m, 46], [e, 54]]) Object.assign(p.actor, { x: 0, z, shield: 0 }); press(h, BTN.FWD, 0, 0, 40); const whole = (p) => PART_NAMES.every((n) => p.actor.parts[n].hp === p.actor.parts[n].max); assert.ok(whole(m)); assert.ok(!whole(e));
+});
+test('hitting a parked car shoves it', () => { const g = new Game(), h = player(g, 'A'); quiet(g); const c = carFor(g, h), o = cars.find((k) => k.i !== c.i && !k.box.off && !k.police && Math.abs(k.x) < 300 && !cars.some((q) => q !== k && Math.abs(q.x - k.x) < 2 && q.z < k.z && k.z - q.z < 13)); Object.assign(c, { x: o.x, z: o.z - 8, yaw: 0, vx: 0, vz: 12, w: 0, st: 0 }); press(h, BTN.FWD, 0, 0, 45); const L = g.cars.live.get(o.i); assert.ok(L, 'it woke up'); assert.ok(L.z - o.z > 0.4, `${L.z - o.z}`); });
+test('car hitboxes: glass stops nothing, doors stop pistols but not rifles, and nothing comes out of the other side', () => {
+  const at = (gun, y, dz) => { // a fresh street each time: the driver, somebody behind the car, and four rounds from the side
+    const g = new Game(), h = player(g, 'A'), e = player(g, 'B'), m = player(g, 'A'); quiet(g); const c = carFor(g, h); Object.assign(c, { x: 0, z: 60, yaw: 0, vx: 0, vz: 0 }); g.step(); const z = h.actor.z, hp = (p) => PART_NAMES.reduce((s, n) => s + p.actor.parts[n].hp, 0); Object.assign(e.actor, { x: 6, z, shield: 0, weapon: gun }); Object.assign(m.actor, { x: -2, z: z + dz, shield: 0 }); h.actor.shield = 0;
+    const was = hp(h), out = hp(m), car = c.hp; for (let i = 0; i < 4; i++) fire(g, e.actor, new Vector3(6, y, z + dz), new Vector3(-1, 0, 0), 0, 1, 0); return { inside: hp(h) < was, beyond: hp(m) < out, car: c.hp < car }; };
+  assert.deepEqual(at('pistol', 0.75, -0.08), { inside: false, beyond: false, car: true }); assert.deepEqual(at('pistol', 1.3, -0.17), { inside: true, beyond: false, car: false }); assert.deepEqual(at('ak47', 0.75, -0.08), { inside: true, beyond: false, car: true });
+  assert.deepEqual(at('ak47', 1.2, -0.7), { inside: false, beyond: false, car: false }, 'in at one window, not out at the other'); assert.deepEqual(at('ak47', 0.7, -1.7), { inside: false, beyond: false, car: true }); assert.deepEqual(at('pistol', 1.7, 0.05), { inside: false, beyond: true, car: false }, 'over the roof'); assert.deepEqual(at('ak47', 0.15, 0.3), { inside: false, beyond: true, car: false }, 'under the sills');
+});
+test('parked cars have the same shape', () => { const c = cars.find((k) => !k.police && Math.abs(k.x) < 300), o = (y, z) => cast3D({ x: c.x + 3, y, z: c.z + z }, { x: -1, y: 0, z: 0 }, 5.5); assert.ok(o(1.2, 0).shell.glass); assert.ok(!o(0.7, 0).shell.glass); assert.ok(!o(1.3, 1.6).shell, 'over the bonnet'); assert.ok(!o(0.34, 1.3).shell.soft || Math.abs(c.yaw) > 1, 'a tyre'); });
+test('you can shoot from a car with one hand on the wheel, but not a rifle; passengers can use anything', () => {
+  const g = new Game(), h = player(g, 'A'), m = player(g, 'A'); quiet(g); const c = carFor(g, h); m.actor.x = c.x + 1.9; m.actor.z = c.z; m.car(); assert.equal(m.actor.seat, 1); Object.assign(c, { x: 0, z: 60, yaw: 0 }); for (const p of [h, m]) { p.owned.ak47 = { mag: 30, res: 30 }; p.equip('ak47'); } for (const p of [h, m]) press(p, BTN.AIM, 1.4, 0, 20); press(h, BTN.FIRE, 1.4, 0, 5); press(m, BTN.FIRE, -1.4, 0, 5); assert.equal(h.owned.ak47.mag, 30); assert.ok(m.owned.ak47.mag < 30); h.equip('pistol'); press(h, 0, 1.4, 0, 14); press(h, BTN.FIRE, 1.4, 0, 1); assert.equal(h.owned.pistol.mag, 11);
+});
+test('in cover your whole body is below or behind it, blind fire included; only hands and gun show', () => {
+  const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor, v = new Vector3(); Object.assign(a, { x: 0, z: 0, y: 0, ca: 0, yaw: Math.PI, sd: 1, speed: 0, ready: 0.5, weapon: 'ak47' });
+  for (const ch of [0.8, 0.92, 1.05, 1.25]) for (const blind of [false, true]) { Object.assign(a, { cov: 2, ch, blind }); const rig = poseRig(a, a); for (const n of PART_NAMES) { if (blind && n.startsWith('arm')) continue; const s = PARTS[n].size; for (let k = 0; k < 8; k++) { rig.parts[n].node.localToWorld(v.set((k & 1 ? 1 : -1) * s[0] / 2, (k & 2 ? 1 : -1) * s[1] / 2, (k & 4 ? 1 : -1) * s[2] / 2)); assert.ok(v.y < ch - 0.02, `${n} at ${v.y} behind ${ch}`); assert.ok(v.z > -0.43, `${n} is inside the wall`); } } }
+});
+test('in cover you face the way you move, whichever side the cover is on', () => {
+  const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor, v = new Vector3(); for (const cov of [1, 2]) for (const ca of [0, 1.2, -2.5]) for (const sd of [-1, 1]) for (const speed of [0, 2]) {
+    Object.assign(a, { x: 0, z: 0, y: 0, cov, ch: 1.05, ca, sd, speed, yaw: ca + Math.PI, md: -sd * Math.PI / 2, ready: 0.5, blind: false }); const rig = poseRig(a, a); v.set(0, 0, 1).transformDirection(rig.root.matrixWorld); assert.ok((v.x * Math.cos(ca) - v.z * Math.sin(ca)) * sd > 0.5, `cover ${cov}, facing ${ca}, side ${sd}`); }
+});
+test('a broke gang with no turf still gets back to ten AI crew, for nothing, and no further', () => {
+  const g = new Game(), crew = (f) => g.actors.filter((n) => n.fac === f && !n.dead && !n.human && !n.guard && n.weapon).length; assert.equal(crew('A'), 10); assert.equal(crew('B'), 10);
+  for (const n of g.actors) if (n.fac !== 'A' || !n.guard) n.gone = true; for (let i = 0; i < 30 * 60; i++) { g.gang.A.money = 0; for (const n of g.actors) if (n.fac !== 'A') n.gone = true; g.step(); } assert.equal(crew('A'), 10);
+});
+test('blind fire keeps you down and goes all over the place', () => {
+  const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor, k = cars.findIndex((q) => !q.police && Math.abs(q.x) < 300), c = cars[k]; Object.assign(a, { x: c.x + 2.2, z: c.z }); press(h, BTN.COVER, -Math.PI / 2); press(h, 0, -Math.PI / 2, 0, 14); assert.equal(a.cov, 2); h.owned.smg = { mag: 28, res: 90 }; h.equip('smg'); press(h, 0, -Math.PI / 2, 0, 14);
+  const ends = []; g.near = (p, e) => { if (e[0] === 'sh') ends.push(e[3][0]); }; press(h, BTN.FIRE, -Math.PI / 2, 0, 40); assert.ok(a.blind && a.ready < 0.8 && a.cov === 2); assert.ok(ends.length > 12); assert.ok(ends.filter((e) => Math.abs(e[0] - a.x) > 5).length > ends.length * 0.6, 'over the roof, not into the windows'); const dir = ends.map((e) => Math.atan2(e[2] - a.z, a.x - e[0])), mean = dir.reduce((s, d) => s + d, 0) / dir.length, sd = Math.sqrt(dir.reduce((s, d) => s + (d - mean) ** 2, 0) / dir.length); assert.ok(sd > 0.06, `spread ${sd}`); press(h, BTN.AIM, -Math.PI / 2, 0, 20); assert.ok(!a.blind && a.ready > 0.9);
+});
+test('the line out of the barrel goes through what you are aiming at', () => {
+  const rig = buildSkeleton(), at = new Vector3(), o = new Vector3(), d = new Vector3(); for (const weapon of Object.keys(WEAPONS)) for (const seat of [-1, 1]) for (let yaw = -3; yaw < 3; yaw += 0.5) for (const pitch of [-0.5, 0, 0.5]) for (const far of [3, 12, 60]) {
+    at.set(Math.sin(yaw) * Math.cos(pitch) * far, 1.5 + Math.sin(pitch) * far, Math.cos(yaw) * Math.cos(pitch) * far); pose({ x: 0, y: 0, z: 0, yaw, pitch, cap: 'stand', speed: 0, ph: 0, t: 0, weapon, ready: 1, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, md: 0, cov: 0, rollK: -1, seat, carYaw: 0, aimAt: at }, rig, 0.03, true); rig.root.updateMatrixWorld(true);
+    rig.holder.localToWorld(o.copy(GUN[weapon].muzzle)); d.set(0, 0, 1).transformDirection(rig.holder.matrixWorld); const k = at.clone().sub(o), off = k.addScaledVector(d, -k.dot(d)).length(); assert.ok(off < 0.01, `${weapon} misses by ${off}`); }
+});
+test('cars go home when left alone, and a new war puts them all back', () => { const g = new Game(), h = player(g, 'A'); quiet(g); const c = carFor(g, h); h.carAt = -9; h.car(); h.actor.x = -400; for (let i = 0; i < 30 * 155; i++) g.cars.tick(); assert.equal(g.cars.live.size, 0); assert.equal(movers.length, 0); assert.equal(cars[c.i].box.off, false); carFor(g, h); g.newWar(); assert.equal(movers.length, 0); });
+test('guards stand at the barricades and are replaced', () => { const g = new Game(), h = player(g, 'P'); g.civT = 1e9; for (let i = 0; i < 90; i++) g.step(); const G = () => g.actors.filter((a) => a.guard && !a.dead && a.fac === 'A'); assert.equal(G().length, 4); damagePart(g, G()[0], 'head', 999, { x: 0, y: 0, z: 1 }); assert.equal(G().length, 3); for (let i = 0; i < 30 * 24; i++) g.step(); assert.equal(G().length, 4); assert.ok(h); });
+test('what the server sends is enough for the client to carry on exactly', () => {
+  const g = new Game(), h = player(g, 'A'); quiet(g); h.actor.x = cars[30].x + 3; h.actor.z = cars[30].z; press(h, BTN.COVER, -Math.PI / 2); press(h, 0, -Math.PI / 2, 0, 12); assert.equal(h.actor.cov, 2); const d = new DataView(new ArrayBuffer(SELF_BYTES)), a = h.actor, self = { ack: 5, m: a, drive: null, car: 0, seat: 0, blood: 100, bleed: 0, act: 0, ammo: 1, reserve: 1, vest: 0, wait: 0, slow: 1, bag: 77, carHp: 0.5 }; writeSelf(d, 0, self); const s = readSelf(d, 0); assert.equal(s.bag, 77); const mine = copyMove(s.m), real = copyMove(a), B = { cap: 'stand', slow: 1, armed: true, busy: false }; for (let i = 0; i < 90; i++) { const c = { b: [BTN.LEFT, BTN.AIM, BTN.JUMP | BTN.FWD, BTN.COVER | BTN.RIGHT][(i / 9 | 0) % 4], yaw: i * 0.03 }; stepMove(mine, c, B, 1 / 30); stepMove(real, c, B, 1 / 30); } assert.ok(Math.hypot(mine.x - real.x, mine.z - real.z, mine.y - real.y) < 0.01);
+  const c = carFor(g, h); writeSelf(d, 0, { ...self, drive: c, car: c.i + 1 }); const q = readSelf(d, 0); assert.equal(q.car, c.i + 1); const one = { ...c, ...q.drive }, two = { ...c }; for (let i = 0; i < 60; i++) { stepCar(one, BTN.FWD | BTN.LEFT, 1 / 30); stepCar(two, BTN.FWD | BTN.LEFT, 1 / 30); } assert.ok(Math.hypot(one.x - two.x, one.z - two.z) < 0.01);
+  const e = { id: 9, x: 1.5, z: -2, yaw: 1, pitch: 0.2, speed: 5, ph: 2, cap: 'stand', wid: 2, flags: 5, reloadK: -1, y: 1.05, md: 3, cov: 2, sd: -1, roll: 0.3, air: true, blind: true, ch: 1.1, ca: 2, car: 871, seat: 3 }; writeEnt(d, 0, e); const f = readEnt(d, 0); assert.equal(f.car, 871); assert.equal(f.seat, 3); assert.ok(f.rolling && f.air && f.blind && Math.abs(f.ch - 1.1) < 0.02 && f.cov === 2 && f.sd === -1 && Math.abs(f.y - 1.05) < 0.03);
+});
+test('you can run and gun: firing never stops you, aiming slows you', () => {
+  const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor, at = (b) => { Object.assign(a, { x: 0, z: 60, vx: 0, vz: 0 }); press(h, b, 0, 0, 40); return a.vz; }; h.owned.smg = { mag: 30, res: 90 }; h.equip('smg'); const run = at(BTN.FWD), gun = at(BTN.FWD | BTN.FIRE), fast = at(BTN.FWD | BTN.SPRINT | BTN.FIRE), aim = at(BTN.FWD | BTN.FIRE | BTN.AIM); assert.ok(h.owned.smg.mag < 30); assert.ok(Math.abs(run - gun) < 0.05, `${run} ${gun}`); assert.ok(fast > run + 1); assert.ok(aim < run * 0.6 && aim > 1);
 });

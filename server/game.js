@@ -1,17 +1,19 @@
 // The simulation: one city, everyone in it, thirty steps a second.
-import { DT, WEAPONS, FAC, rivalOf, WIN_HOLD, rankOf, rankName } from '../shared/config.js';
-import { TILES, tileAt, streetPoint } from '../shared/city.js';
+import { DT, WEAPONS, FAC, CREW_MIN, rivalOf, WIN_HOLD, rankOf, rankName, BASE_R, BAG_CUT } from '../shared/config.js';
+import { TILES, tileAt, streetPoint, roomOf } from '../shared/city.js';
 import { rand, d2, r2 } from './util.js';
 import { makeActor, hurtTimers, refreshCap, fighting, fit } from './actor.js';
 import { snapshotPose } from './combat.js';
 import { updateAI, setOrder, leaveSquad } from './ai.js';
 import { tileTick, gangCommander, policeCommander, jit, own, needToWin, setOwner } from './turf.js';
 
+import { Cars } from './cars.js';
+
 export class Game {
   constructor(store) {
     this.store = store; this.time = 0; this.tickN = 0; this.id = 0; this.actors = []; this.byId = new Map(); this.humans = new Map(); this.pickups = []; this.pid = 0; this.events = []; this.shotT = -99; this.shotX = this.shotZ = 0; this.focus = { A: -1, B: -1, P: -1 }; this.worldDirty = true;
     this.tiles = TILES.map((t) => ({ ...t })); this.hq = {}; for (const t of this.tiles) if (t.kind === 'hq') this.hq[t.fac] = t; this.biz = this.tiles.filter((t) => t.kind !== 'hq');
-    this.war = { no: 1, leader: null, hold: 0, over: 0, winner: null, started: Date.now(), last: null }; this.reset(); if (store && store.war) this.restore(store.war);
+    this.cars = new Cars(this); this.war = { no: 1, leader: null, hold: 0, over: 0, winner: null, started: Date.now(), last: null }; this.reset(); if (store && store.war) this.restore(store.war);
   }
   get ms() { return Math.round(this.time * 1000); }
   nextId() { do { this.id = (this.id % 65000) + 1; } while (this.byId.has(this.id)); return this.id; }
@@ -27,9 +29,22 @@ export class Game {
   // ---- people ----
   addActor(fac, pos, weapon, human) { const a = makeActor(this, fac, pos, weapon, human); a.order = { type: 'hold', tile: this.hq[fac] || this.tiles[0], t: 0 }; this.actors.push(a); this.byId.set(a.id, a); return a; }
   spawnAI(fac, pos, weapon) { return this.addActor(fac, pos, weapon, null); }
-  addPickup(type, x, z) { const p = { id: ++this.pid, type, x: r2(x), z: r2(z), t: this.time }; this.pickups.push(p); this.all(['pk', p.id, WEAPONS[type].id, p.x, p.z]); if (this.pickups.length > 40) this.takePickup(this.pickups[0]); }
+  addPickup(type, x, z, v = 0, tile = -1) { const p = { id: ++this.pid, type, x: r2(x), z: r2(z), t: this.time, v, tile }; this.pickups.push(p); this.all(this.pickupEvent(p)); const guns = this.pickups.filter((k) => k.type !== 'cash'); if (guns.length > 40) this.takePickup(guns[0]); }
+  pickupEvent(p) { return ['pk', p.id, p.type === 'cash' ? 9 : WEAPONS[p.type].id, p.x, p.z, p.v, p.tile]; }
+  // ---- cash: a bag is worth its full value to the gang that gets it home, and a cut to whoever carries it
+  takeBag(a, p) {
+    const h = a.human, t = this.tiles[p.tile]; this.takePickup(p);
+    if (a.fac === 'P') { if (h) this.award(h, 20, Math.round(p.v * BAG_CUT), 'Dirty money seized'); return; }
+    a.bag += p.v; if (h) { h.dirty = true; h.say(`You are carrying $${a.bag}. Get it to your headquarters`, 'warn'); if (this.time - (h.bagXp || -99) > 1) { h.bagXp = this.time; } }
+    if (t && t.owner && t.owner !== a.fac) { this.team(t.owner, ['fd', `The takings from the ${t.name} have been stolen`, 'gone']); if (h) this.award(h, 25, 0, 'Takings stolen'); }
+  }
+  dropBag(a) { if (a.bag) { this.addPickup('cash', a.x, a.z, a.bag); a.bag = 0; if (a.human) a.human.dirty = true; } }
+  bankBag(a) {
+    const hq = this.hq[a.fac]; if (!a.bag || a.fac === 'P' || (Math.hypot(a.x - hq.capX, a.z - hq.capZ) > BASE_R && roomOf(a.x, a.z)?.i !== hq.i)) return; const v = a.bag; a.bag = 0; this.gang[a.fac].money += v; this.worldDirty = true;
+    if (a.human) { const h = a.human, cut = Math.max(20, Math.round(v * BAG_CUT)); h.stats.runs = (h.stats.runs || 0) + 1; this.award(h, 40 + Math.min(60, v >> 4), cut, `Delivered $${v}`); }
+  }
   takePickup(p) { const i = this.pickups.indexOf(p); if (i >= 0) this.pickups.splice(i, 1); this.all(['pg', p.id]); }
-  pickupNear(x, z, r) { let b = null; for (const p of this.pickups) { const d = Math.hypot(p.x - x, p.z - z); if (d < r) { r = d; b = p; } } return b; }
+  pickupNear(x, z, r, type) { let b = null; for (const p of this.pickups) { if (type && (p.type === 'cash') !== (type === 'cash')) continue; const d = Math.hypot(p.x - x, p.z - z); if (d < r) { r = d; b = p; } } return b; }
   noise(x, z) {
     this.shotT = this.time; this.shotX = x; this.shotZ = z; const t = this.tiles[tileAt(x, z)]; if (t.kind !== 'hq') t.heat = Math.min(40, t.heat + 0.7);
     for (const n of this.actors) { if (n.dead || n.human) continue; const d = Math.hypot(n.x - x, n.z - z); if (d > 60) continue; if (n.fac === 'C') { if (d < 45) { if (!n.panic) { n.panic = true; n.fleeTo = null; if (Math.random() < 0.4) n.cowerT = rand(1.5, 5); } n.calmT = rand(14, 22); } } else if (d < 40 && n.tgt && n.react > 0.4) n.react = rand(0.05, 0.4); }
@@ -47,15 +62,15 @@ export class Game {
     if (a.human) { const h = a.human; h.stats.deaths++; h.release(); h.wait = 6; h.cash = Math.floor(h.cash * 0.8); h.dirty = true; h.act = 0; h.actKind = null; h.conn.json({ t: 'dead', by: k ? (kh ? kh.name : FAC[k.fac].one) : null, f: k ? k.fac : null, why }); }
     if (a.human || kh) this.all(['kl', kh ? kh.name : k ? FAC[k.fac].one : '', k ? k.fac : '', a.human ? a.human.name : FAC[a.fac].one, a.fac, k && k.weapon ? WEAPONS[k.weapon].name : why]);
   }
-  removeHuman(h) { h.release(); if (h.actor) h.actor.gone = true; this.humans.delete(h.key); this.tallyVotes(); this.worldDirty = true; }
+  removeHuman(h) { h.release(); if (h.actor) { if (h.actor.car) this.cars.leave(h.actor); this.dropBag(h.actor); h.actor.gone = true; } this.humans.delete(h.key); this.tallyVotes(); this.worldDirty = true; }
   tallyVotes() { for (const f of ['A', 'B', 'P']) { const c = new Map(); for (const h of this.humans.values()) if (h.fac === f && h.vote >= 0) c.set(h.vote, (c.get(h.vote) || 0) + 1); let best = -1, n = 0; for (const [t, k] of c) if (k > n) { n = k; best = t; } if (best !== this.focus[f]) { this.focus[f] = best; if (best >= 0) this.team(f, ['fd', `Target called: the ${this.tiles[best].name}`, 'warn']); } } }
   // ---- wars ----
   reset() {
-    for (const a of this.actors) a.gone = true; this.actors.length = 0; this.byId.clear(); for (const p of [...this.pickups]) this.takePickup(p); this.gang = { A: { money: 150, last: -99, lastBuy: -99, taken: 0 }, B: { money: 150, last: -99, lastBuy: -99, taken: 0 } }; this.lastCop = -99; this.tileT = 0; this.cmdT = 1; this.civT = 0; this.wageT = 60;
-    for (const t of this.biz) { Object.assign(t, { prog: 0, lockT: 0, heat: 0, calmT: 0, called: false, warned: false, contested: false, present: null, men: null }); setOwner(this, t, null); } for (const f of ['A', 'B', 'P']) Object.assign(this.hq[f], { owner: f, lockT: 0, heat: 0, prog: 0 });
-    for (const f of ['A', 'B']) for (let i = 0; i < 4; i++) setOrder(this.spawnAI(f, jit(this.hq[f], 6), 'pistol'), 'patrol', this.hq[f]); for (let i = 0; i < 6; i++) setOrder(this.spawnAI('P', jit(this.hq.P, 6), i < 5 ? 'pistol' : 'shotgun'), 'patrol', this.hq.P);
+    this.cars.reset(); for (const a of this.actors) a.gone = true; this.actors.length = 0; this.byId.clear(); for (const p of [...this.pickups]) this.takePickup(p); this.gang = { A: { money: 150, last: -99, lastBuy: -99, taken: 0 }, B: { money: 150, last: -99, lastBuy: -99, taken: 0 } }; this.lastCop = -99; this.tileT = 0; this.cmdT = 1; this.civT = 0; this.wageT = 60;
+    for (const t of this.biz) { Object.assign(t, { prog: 0, lockT: 0, heat: 0, calmT: 0, called: false, warned: false, contested: false, present: null, men: null, safe: 0, bagT: rand(20, 60) }); setOwner(this, t, null); } for (const f of ['A', 'B', 'P']) Object.assign(this.hq[f], { owner: f, lockT: 0, heat: 0, prog: 0 });
+    for (const f of ['A', 'B']) for (let i = 0; i < CREW_MIN; i++) setOrder(this.spawnAI(f, jit(this.hq[f], 6), 'pistol'), 'patrol', this.hq[f]); for (let i = 0; i < 6; i++) setOrder(this.spawnAI('P', jit(this.hq.P, 6), i < 5 ? 'pistol' : 'shotgun'), 'patrol', this.hq.P);
   }
-  newWar() { const w = this.war; for (const h of this.humans.values()) { h.release(); h.actor = null; h.wait = 0; h.cash = 200; h.vote = -1; h.stats = { kills: 0, deaths: 0, caps: 0, aids: 0 }; h.dirty = true; h.conn.json({ t: 'war', no: w.no + 1 }); } this.reset(); this.tallyVotes(); this.war = { no: w.no + 1, leader: null, hold: 0, over: 0, winner: null, started: Date.now(), last: w.winner }; this.saveSoon(); }
+  newWar() { const w = this.war; for (const h of this.humans.values()) { h.release(); h.actor = null; h.wait = 0; h.cash = 200; h.up = {}; h.vote = -1; h.stats = { kills: 0, deaths: 0, caps: 0, aids: 0 }; h.dirty = true; h.conn.json({ t: 'war', no: w.no + 1 }); } this.reset(); this.tallyVotes(); this.war = { no: w.no + 1, leader: null, hold: 0, over: 0, winner: null, started: Date.now(), last: w.winner }; this.saveSoon(); }
   restore(s) { try { Object.assign(this.war, { no: s.no, started: s.started, last: s.last }); s.owners.forEach((f, i) => { const t = this.tiles[i]; if (t && t.kind !== 'hq' && (f === 'A' || f === 'B')) t.owner = f; }); for (const f of ['A', 'B']) this.gang[f].money = s.money[f] || 150; } catch { /* an unreadable save just means a fresh war */ } }
   save() { return { no: this.war.no, started: this.war.started, last: this.war.last, owners: this.tiles.map((t) => t.owner), money: { A: Math.floor(this.gang.A.money), B: Math.floor(this.gang.B.money) } }; }
   saveSoon() { this.store?.touch(); }
@@ -63,15 +78,15 @@ export class Game {
   step() {
     this.time += DT; this.tickN++; const A = this.actors; for (const h of this.humans.values()) h.tick();
     for (const a of A) { hurtTimers(this, a, DT); if (!a.human) updateAI(this, a, DT); else refreshCap(a); }
-    for (let i = 0; i < A.length; i++) { const a = A[i]; if (a.dead || a.cap === 'crawl') continue; for (let k = i + 1; k < A.length; k++) { const b = A[k], dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.7 || dx < -0.7 || dz > 0.7 || dz < -0.7 || b.dead) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 0.001) { const s = (0.7 - d) / d * 0.5; if (!a.human) { a.x -= dx * s; a.z -= dz * s; } if (!b.human) { b.x += dx * s; b.z += dz * s; } } } }
-    this.director();
-    for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.gone) { if (a.boss) leaveSquad(this, a); A.splice(i, 1); this.byId.delete(a.id); continue; } const s = snapshotPose(a); s.ms = this.ms; a.hist.push(s); if (a.hist.length > 18) a.hist.shift(); }
+    for (let i = 0; i < A.length; i++) { const a = A[i]; if (a.dead || a.car || a.y > 0.5 || a.cap === 'crawl') continue; for (let k = i + 1; k < A.length; k++) { const b = A[k], dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.7 || dx < -0.7 || dz > 0.7 || dz < -0.7 || b.dead || b.car || b.y > 0.5) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 0.001) { const s = (0.7 - d) / d * 0.5; if (!a.human) { a.x -= dx * s; a.z -= dz * s; } if (!b.human) { b.x += dx * s; b.z += dz * s; } } } }
+    this.cars.tick(); this.director();
+    for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.gone) { if (a.car) this.cars.leave(a); if (a.bag) this.dropBag(a); if (a.boss) leaveSquad(this, a); A.splice(i, 1); this.byId.delete(a.id); continue; } const s = snapshotPose(a); s.ms = this.ms; a.hist.push(s); if (a.hist.length > 18) a.hist.shift(); }
   }
   director() {
-    this.tileT -= DT; this.cmdT -= DT; this.civT -= DT; this.wageT -= DT; if (this.tileT <= 0) { this.tileT = 0.5; tileTick(this); this.worldDirty = true; } if (this.war.over > 0) return;
+    this.tileT -= DT; this.cmdT -= DT; this.civT -= DT; this.wageT -= DT; if (this.tileT <= 0) { this.tileT += 0.5; tileTick(this); this.worldDirty = true; } if (this.war.over > 0) return;
     if (this.cmdT <= 0) {
       this.cmdT = 2; gangCommander(this, 'A'); gangCommander(this, 'B'); policeCommander(this); for (const h of this.humans.values()) { const a = h.actor; if (a) for (const m of [a.threats, a.marks]) for (const [k, t] of m) if (t < this.time || k.dead) m.delete(k); if (h.squad.length) h.dirty = true; }
-      let dead = this.actors.filter((n) => n.dead); for (const n of dead) if (n.deadT > 45 || (dead.length > 40 && n.deadT > 15)) n.gone = true; for (const p of [...this.pickups]) if (this.time - p.t > 120) this.takePickup(p);
+      let dead = this.actors.filter((n) => n.dead); for (const n of dead) if (n.deadT > 45 || (dead.length > 40 && n.deadT > 15)) n.gone = true; for (const p of [...this.pickups]) if (p.tile < 0 && this.time - p.t > (p.type === 'cash' ? 240 : 120)) this.takePickup(p);
     }
     if (this.wageT <= 0) { this.wageT = 60; for (const h of this.humans.values()) if (h.actor && !h.actor.dead) this.award(h, 5, h.fac === 'P' ? 60 : 20 + own(this, h.fac) * 5, 'Wages'); this.shareTake(); }
     if (this.civT <= 0) { // bystanders live near players: about a dozen each, sixty in all
@@ -84,7 +99,7 @@ export class Game {
     return { t: 'w', tiles: this.tiles.map((t) => [t.owner || 0, Math.floor(t.prog || 0), t.progFac || 0, Math.ceil(t.lockT || 0), t.heat >= 6 ? 1 : 0, t.contested ? 1 : 0]), g: Object.fromEntries(['A', 'B'].map((f) => [f, { m: Math.floor(this.gang[f].money), i: inc(f), n: cnt(f), h: own(this, f) }])), p: cnt('P'), war: { no: this.war.no, lead: this.war.leader, left: Math.ceil(WIN_HOLD - this.war.hold), over: Math.ceil(this.war.over), win: this.war.winner, need: needToWin(this), last: this.war.last }, focus: this.focus };
   }
   roster() { return { t: 'ro', p: [...this.humans.values()].map((h) => [h.name, h.fac, h.rank, h.stats.kills, h.stats.deaths, h.stats.caps, h.stats.aids, h.conn.ping | 0]) }; }
-  mapFor(f) { const u = []; for (const n of this.actors) { if (n.dead || n.fac === 'C') continue; const mine = n.fac === f; if (!mine && n.hotT <= 0) continue; u.push([Math.round(n.x), Math.round(n.z), n.fac, n.human ? 1 : 0, mine && n.human && !bodyOK(n) ? 1 : 0]); } return { t: 'mp', u }; }
+  mapFor(f) { const u = []; for (const n of this.actors) { if (n.dead || n.fac === 'C') continue; const mine = n.fac === f; if (!mine && n.hotT <= 0 && !n.bag) continue; /* whoever has the money is known to everyone */ u.push([Math.round(n.x), Math.round(n.z), n.fac, n.human ? 1 : 0, mine && n.human && !bodyOK(n) ? 1 : n.bag ? 2 : 0]); } return { t: 'mp', u }; }
 }
 const bodyOK = (a) => fit(a) || a.cap === 'stand' || a.cap === 'hop';
 export { rivalOf, rankOf };

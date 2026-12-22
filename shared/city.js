@@ -1,6 +1,7 @@
 // The city as plain data, generated from a fixed seed, so the server and every
 // client build exactly the same one. No rendering in here.
 import { clamp } from './config.js';
+import { rayCar } from './carshape.js';
 export const MAP = 500, HEX_R = 100, AVE_W = 16, ST_W = 12, NX = 10, NZ = 16, SW = 3.5;
 export const BW = (1000 - (NX + 1) * AVE_W) / NX, BD = (1000 - (NZ + 1) * ST_W) / NZ, PX = BW + AVE_W, PZ = BD + ST_W;
 export const aveX = (i) => -MAP + AVE_W / 2 + i * PX, stZ = (j) => -MAP + ST_W / 2 + j * PZ;
@@ -13,18 +14,23 @@ let seed = 23; const sr = () => { seed = (seed * 16807) % 2147483647; return see
 const HC = 25, HN = 46, HOFF = 575, hash = Array.from({ length: HN * HN }, () => []); let stamp = 0;
 const hcell = (v) => clamp(Math.floor((v + HOFF) / HC), 0, HN - 1), cellAt = (x, z) => hash[hcell(z) * HN + hcell(x)];
 export const boxes = [];
-function collider(x0, x1, z0, z1, h, surf = 'concrete', low = false) {
-  const b = { minX: x0, maxX: x1, minZ: z0, maxZ: z1, h, surf, low, stamp: 0 }; boxes.push(b);
+// cars that have been driven: turned boxes that move. The server and each client keep this list up to date.
+export const movers = [];
+// y0 > 0 is something overhead (a ceiling, the top of a door): only bullets care
+function collider(x0, x1, z0, z1, h, surf = 'concrete', low = false, y0 = 0) {
+  const b = { minX: x0, maxX: x1, minZ: z0, maxZ: z1, h, y0, surf, low, off: false, stamp: 0 }; boxes.push(b);
   for (let cz = hcell(z0 - 13); cz <= hcell(z1 + 13); cz++) for (let cx = hcell(x0 - 13); cx <= hcell(x1 + 13); cx++) hash[cz * HN + cx].push(b);
+  return b;
 }
 
 // ---- what the client will draw ---------------------------------------------
-export const buildings = [], cars = [], trees = [], walls = [], barriers = [], dumpsters = [], hydrants = [], alleys = [], TILES = [];
+export const buildings = [], cars = [], trees = [], walls = [], barriers = [], dumpsters = [], hydrants = [], alleys = [], TILES = [], props = [], pieces = [], edge = [];
 const WALLS = [0xa9573f, 0x8f4a36, 0xb9a98c, 0xc9bca2, 0x8f8f8a, 0x6f767d, 0x7a5a48, 0xa39c8d, 0x5f6e7d, 0x9c8a72, 0xb26a4a, 0x7e8790];
 const CARS = [0xf2b818, 0xf2b818, 0xf2b818, 0x2f2f33, 0xd9d9d9, 0x7a7f86, 0x2b5ea7, 0xa3261e, 0x1f3d2c, 0x101216];
 const NAMES = [['DELI', 5], ['BODEGA', 4], ['PIZZA', 5], ['BAGELS', 4], ['PAWN SHOP', 7], ['BAR', 6], ['DINER', 5], ['LAUNDROMAT', 4], ['NIGHT CLUB', 10], ['GARAGE', 8], ['PHARMACY', 7], ['BARBER', 4], ['TATTOO', 5], ['ARCADE', 6], ['LIQUOR', 6], ['NEWSSTAND', 3], ['HOT DOGS', 3], ['THEATER', 9], ['RECORDS', 5], ['HARDWARE', 6], ['FLORIST', 4], ['TAILOR', 5], ['JEWELER', 11], ['BOOKIE', 9], ['BOXING GYM', 6], ['CAR WASH', 6], ['HOTEL', 9], ['WAREHOUSE', 8], ['BANK', 12], ['FISH MARKET', 6], ['CHOP SHOP', 9], ['PARKING', 5], ['POOL HALL', 6], ['CHECK CASHING', 8]];
 const NEON = [0xff3d6e, 0x35d6ff, 0xffb02e, 0x9d6bff, 0x54ff9f, 0xff6a2b];
 
+const solid = []; // the ground each block of buildings stands on; shops are cut out of it below
 for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) {
   const x0 = blockX0(c), z0 = blockZ0(r), x1 = x0 + BW, z1 = z0 + BD, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   if (PARK(c, r)) {
@@ -37,13 +43,13 @@ for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) {
   const lw = (fx1 - fx0 - (alley ? AL : 0)) / nlot, half = (fz1 - fz0) / 2;
   if (alley) { // a passage right through the block: a flanking route, with a dumpster or two for cover
     const ax0 = fx0 + lw * alley, ax1 = ax0 + AL;
-    collider(fx0, ax0, fz0, fz1, 200, 'brick'); collider(ax1, fx1, fz0, fz1, 200, 'brick'); alleys.push({ x: (ax0 + ax1) / 2, z: cz, w: AL, d: fz1 - fz0 });
+    solid.push({ c, r, x0: fx0, x1: ax0, z0: fz0, z1: fz1 }, { c, r, x0: ax1, x1: fx1, z0: fz0, z1: fz1 }); alleys.push({ x: (ax0 + ax1) / 2, z: cz, w: AL, d: fz1 - fz0 });
     for (const zz of [srr(fz0 + 5, cz - 4), srr(cz + 4, fz1 - 5)]) { const s = sr() < 0.5, x = s ? ax0 + 0.75 : ax1 - 0.75; dumpsters.push({ x, z: zz, side: s ? 1 : -1 }); collider(x - 0.7, x + 0.7, zz - 1.2, zz + 1.2, 1.35, 'metal'); }
-  } else collider(fx0, fx1, fz0, fz1, 200, 'brick');
+  } else solid.push({ c, r, x0: fx0, x1: fx1, z0: fz0, z1: fz1 });
   for (let i = 0; i < nlot; i++) for (let s = 0; s < 2; s++) {
     const x = fx0 + lw * (i + 0.5) + (alley && i >= alley ? AL : 0), z = fz0 + half * (s + 0.5), color = sp(WALLS);
     let h = srr(11, 30) + mid * srr(10, 75); if (sr() < 0.06 + mid * 0.12) h += srr(40, 90);
-    const b = { x, z, w: lw, h, d: half, y0: 0, color, face: s ? 1 : -1, seed: sr(), top: null, tank: null, escape: h < 40 && sr() < 0.55, sign: sr() < 0.42 ? ((sr() * 16) | 0) : -1 };
+    const b = { c, r, x, z, w: lw, h, d: half, y0: 0, color, face: s ? 1 : -1, seed: sr(), top: null, tank: null, escape: h < 40 && sr() < 0.55, sign: sr() < 0.42 ? ((sr() * 16) | 0) : -1 };
     buildings.push(b);
     if (h > 45 && sr() < 0.7) b.top = { w: lw * 0.62, h: h * srr(0.18, 0.4), d: half * 0.62 };
     else if (h < 34 && sr() < 0.4) b.tank = { x: x + srr(-lw * 0.25, lw * 0.25), z: z + srr(-half * 0.2, half * 0.2) };
@@ -51,6 +57,39 @@ for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) {
   if (sr() < 0.5) for (let i = 0; i < 3; i++) { const x = x0 + 1.3 + i * (BW - 2.6) / 2, z = sr() < 0.5 ? z0 + 1.1 : z1 - 1.1; trees.push({ x, z, s: srr(1.3, 1.9) }); collider(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 3); }
   hydrants.push({ x: x0 + 0.7, z: z0 + srr(8, 16) });
 }
+
+// ---- inside a business ------------------------------------------------------
+// Every one has the same plan. d is the distance in from the front, l the distance along it.
+export const ROOM = { D: 13.4, W: 8, DOOR: 1.3, H: 3.6, SILL: 0.9, WIN: [1.9, 6.9], HEAD: 3, PART: 8.8, GAP: [3.2, 5], SAFE: [12.5, -5], DROP: [11.3, -4.4], COUNTER: [2.6, 6.6, -4.6, -3.8], TABLE: [3.7, 5.1, 2, 3.4], SHELF: [3.4, 8.2, 6.5, 7.6] };
+export const spot = (t, d, l) => ({ x: t.faceX - t.side * d, z: t.shopZ + l });
+const rooms = new Map();
+export function roomOf(x, z) {
+  const c = Math.floor((x + MAP - AVE_W) / PX), r = Math.floor((z + MAP - ST_W) / PZ), t = rooms.get(c * 100 + r); if (!t) return null;
+  const d = (t.faceX - x) * t.side; return d > 0 && d < ROOM.D && Math.abs(z - t.shopZ) < ROOM.W ? t : null;
+}
+export const depthIn = (t, x) => (t.faceX - x) * t.side;
+function carve(t) {
+  const R = ROOM, box = (d0, d1, l0, l1, h, surf, low, y0) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1; collider(Math.min(a, b), Math.max(a, b), t.shopZ + l0, t.shopZ + l1, h, surf, low, y0); };
+  rooms.set(t.c * 100 + t.r, t);
+  const S = solid.find((q) => !q.cut && q.c === t.c && q.r === t.r && Math.abs((t.side > 0 ? q.x1 : q.x0) - t.faceX) < 0.01), deep = S.x1 - S.x0, hz = (S.z1 - S.z0) / 2; S.cut = true;
+  box(R.D, deep, -hz, hz, 200, 'brick'); box(0, R.D, -hz, -R.W, 200, 'brick'); box(0, R.D, R.W, hz, 200, 'brick'); box(0, R.D, -R.W, R.W, 200, 'brick', false, R.H);
+  box(0, 0.3, -R.W, R.W, R.H, 'brick', false, R.HEAD);
+  for (const s of [-1, 1]) { const f = (a, b, ...k) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...k); f(R.DOOR, R.WIN[0], 200, 'brick'); f(R.WIN[1], R.W, 200, 'brick'); f(R.WIN[0], R.WIN[1], R.SILL, 'brick', true); }
+  box(R.PART, R.PART + 0.2, -R.W, R.GAP[0], 200, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[1], R.W, 200, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[0], R.GAP[1], R.H, 'concrete', false, 2.4);
+  box(R.SAFE[0] - 0.5, R.SAFE[0] + 0.5, R.SAFE[1] - 0.6, R.SAFE[1] + 0.6, 1.4, 'metal'); box(R.COUNTER[0], R.COUNTER[1], R.COUNTER[2], R.COUNTER[3], 1.08, 'concrete', true); box(R.TABLE[0], R.TABLE[1], R.TABLE[2], R.TABLE[3], 0.8, 'concrete', true); box(R.SHELF[0], R.SHELF[1], R.SHELF[2], R.SHELF[3], 2.1, 'concrete');
+  // the two buildings above keep their upper floors; what is left of them at street level is drawn in pieces
+  const x0 = Math.min(t.faceX, t.faceX - t.side * R.D), x1 = Math.max(t.faceX, t.faceX - t.side * R.D);
+  for (const b of buildings) {
+    if (b.c !== t.c || b.r !== t.r) continue; const bx0 = b.x - b.w / 2, bx1 = b.x + b.w / 2; if (bx1 < x0 + 0.1 || bx0 > x1 - 0.1) continue;
+    b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1) => { if (a1 - a0 > 0.05 && c1 - c0 > 0.05) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, h: R.H, color: b.color }); };
+    put(bx0, Math.max(bx0, x0), z0, z1); put(Math.min(bx1, x1), bx1, z0, z1); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W)); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1); t.color = b.color;
+  }
+}
+// somewhere sensible to stand: mostly the shop floor, sometimes the back room
+export function roomSpot(t, back = Math.random() < 0.25) {
+  const q = (a, b) => a + Math.random() * (b - a), p = back ? spot(t, q(9.7, 12), q(-3, 6.5)) : spot(t, q(1.2, 8), Math.random() < 0.7 ? q(-3, 1.4) : q(-7, -5.2)); collide(p, 0.42); return p;
+}
+function parkCar(x, z, color, yaw, police = false) { const box = collider(x - 0.9, x + 0.9, z - 2.15, z + 2.15, 1.49, 'metal'); box.car = cars.length; cars.push({ i: cars.length, x, z, color, yaw, police, box }); }
 
 // ---- districts: 39 hexagons, one business each -----------------------------
 const S3 = Math.sqrt(3), blocks = [], used = new Set();
@@ -72,8 +111,9 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon
     let bb = null, bd = 1e9; for (const b of blocks) { const d = Math.hypot(b[2] - t.x, b[3] - t.z); if (d < bd && !used.has(b[0] + ',' + b[1])) { bd = d; bb = b; } }
     used.add(bb[0] + ',' + bb[1]);
     const side = t.x >= bb[2] ? 1 : -1, fx = bb[2] + side * (BW / 2 - SW), zc = bb[3];
-    t.side = side; t.faceX = fx; t.shopZ = zc; t.shopX = fx + side * (SW + 1.2); t.capX = fx + side * 6.5; t.capZ = zc;
-    if (t.fac === 'P') for (const dz of [-9, -3, 3, 9]) { const z = zc + dz; cars.push({ x: t.shopX, z, color: 0xf2f2f2, police: true }); collider(t.shopX - 0.9, t.shopX + 0.9, z - 2.1, z + 2.1, 1.45, 'metal'); }
+    t.c = bb[0]; t.r = bb[1]; t.side = side; t.faceX = fx; t.shopZ = zc; t.shopX = fx + side * (SW + 1.2); t.outX = fx + side * 6.5; t.outZ = zc; carve(t);
+    if (t.kind === 'hq') { t.capX = t.outX; t.capZ = zc; } else { const p = spot(t, 5.2, 0); t.capX = p.x; t.capZ = p.z; }
+    if (t.fac === 'P') for (const dz of [-9, -3, 3, 9]) { const z = zc + dz; parkCar(t.shopX, z, 0xf2f2f2, 0, true); }
     else for (const dz of [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
 }
@@ -82,53 +122,112 @@ for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const side of [-1
   const x = side < 0 ? blockX0(c) - 1.2 : blockX0(c) + BW + 1.2, z0 = blockZ0(r);
   for (let z = z0 + 5; z < z0 + BD - 4; z += 6.2) {
     if (sr() > 0.42) continue; if (TILES.some((t) => Math.abs(t.shopX - x) < 4 && Math.abs(t.shopZ - z) < 14)) continue;
-    cars.push({ x, z, color: sp(CARS) }); collider(x - 0.9, x + 0.9, z - 2.1, z + 2.1, 1.45, 'metal');
+    const color = sp(CARS); if (TILES.some((t) => t.kind === 'hq' && Math.abs(t.faceX + t.side * 11.5 - x) < 10 && Math.abs(t.shopZ - z) < 29)) continue; // room for the barricades
+    parkCar(x, z, color, x * 7 % 2 > 1 ? 0 : Math.PI);
+  }
+}
+for (const q of solid) if (!q.cut) collider(q.x0, q.x1, q.z0, q.z1, 200, 'brick');
+
+// ---- headquarters: both ends of the street are barricaded, with a gap a car can weave through
+// a is measured across the avenue from its centre line, away from the building
+for (const t of TILES) if (t.kind === 'hq') {
+  const put = (k, a, dz, w, d, h) => { const x = t.faceX + t.side * (11.5 + a), z = t.shopZ + dz; props.push({ k, x, z, w, d, h, s: props.length }); collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, k === 'sand' ? 'concrete' : k === 'crate' ? 'brick' : 'metal', h < 1.3); };
+  t.posts = [];
+  for (const e of [-1, 1]) {
+    put('wreck', -5.5 * e, 19 * e, 4.3, 1.8, 1.45); put('drum', -2.9 * e, 18.6 * e, 0.7, 0.7, 0.95); put('box', 5 * e, 19.2 * e, 5.6, 2.4, 2.6); put('sand', 9.2, 18.4 * e, 1.9, 0.7, 1.1); put('crate', -10.3, 18.8 * e, 1.3, 1.3, 1.25);
+    put('sand', -0.9 * e, 14 * e, 3, 0.7, 1.1); put('crate', 6.3 * e, 13.2 * e, 1.3, 1.3, 1.25); put('drum', 5.2 * e, 13.4 * e, 0.7, 0.7, 0.95);
+    put('sand', -2.6, 7.2 * e, 2.6, 0.7, 1.1); put('crate', 3.2, 5.2 * e, 1.3, 1.3, 1.25); put('drum', 2.2, 5.6 * e, 0.7, 0.7, 0.95);
+    t.posts.push({ x: t.faceX + t.side * (11.5 - 0.9 * e), z: t.shopZ + 12.9 * e, yaw: e > 0 ? 0 : Math.PI }, { x: t.faceX + t.side * (11.5 + 8.9), z: t.shopZ + 17 * e, yaw: e > 0 ? 0 : Math.PI });
+  }
+}
+// ---- the edge of the map: one unbroken wall of buildings across the last street
+{
+  const E = MAP + SW, D = 22, L = E + D; let es = 77; const er = () => { es = (es * 16807) % 2147483647; return es / 2147483647; };
+  collider(-L, L, -L, -E, 200, 'brick'); collider(-L, L, E, L, 200, 'brick'); collider(-L, -E, -E, E, 200, 'brick'); collider(E, L, -E, E, 200, 'brick');
+  for (const [nx, nz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) for (let a = -L; a < L - 0.1;) {
+    let w = 14 + er() * 13; if (L - a - w < 12) w = L - a; const m = a + w / 2, out = E + D / 2, h = 24 + er() * 42 + (er() < 0.12 ? 40 : 0), corner = nx && Math.abs(m) > E;
+    if (!corner) edge.push({ x: nx ? nx * out : m, z: nz ? nz * out : m, w: nx ? D : w, d: nx ? w : D, h, nx, nz, seed: er(), color: WALLS[(er() * WALLS.length) | 0], along: w }); a += w;
   }
 }
 
-export function tileAt(x, z) { let best = 0, bd = 1e9; for (const t of TILES) { const d = (t.x - x) ** 2 + (t.z - z) ** 2; if (d < bd) { bd = d; best = t.i; } } return best; }
+export function tileAt(x, z) { const rm = roomOf(x, z); if (rm) return rm.i; let best = 0, bd = 1e9; for (const t of TILES) { const d = (t.x - x) ** 2 + (t.z - z) ** 2; if (d < bd) { bd = d; best = t.i; } } return best; }
 
-// pushes a circle at p.x, p.z out of anything solid
-export function collide(p, r) {
-  p.x = clamp(p.x, -MAP + 1.5, MAP - 1.5); p.z = clamp(p.z, -MAP + 1.5, MAP - 1.5);
+const LIM = MAP + SW - 0.4;
+// pushes a circle at p.x, p.z out of anything solid. p.y (if any) is how high its feet are: they clear what is below them.
+export function collide(p, r, skip = null) {
+  p.x = clamp(p.x, -LIM, LIM); p.z = clamp(p.z, -LIM, LIM); const y = (p.y || 0) + STEP; let hit = null;
   for (const b of cellAt(p.x, p.z)) {
+    if (b.off || b.y0 || b.h <= y) continue;
     const nx = clamp(p.x, b.minX, b.maxX), nz = clamp(p.z, b.minZ, b.maxZ), dx = p.x - nx, dz = p.z - nz, d2 = dx * dx + dz * dz;
-    if (d2 >= r * r) continue;
+    if (d2 >= r * r) continue; hit = b;
     if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = nx + dx / d * r; p.z = nz + dz / d * r; }
     else { const l = p.x - b.minX, rr = b.maxX - p.x, n = p.z - b.minZ, f = b.maxZ - p.z, m = Math.min(l, rr, n, f); if (m === l) p.x = b.minX - r; else if (m === rr) p.x = b.maxX + r; else if (m === n) p.z = b.minZ - r; else p.z = b.maxZ + r; }
   }
+  for (const m of movers) {
+    if (m === skip || m.h <= y) continue; const dx = p.x - m.x, dz = p.z - m.z; if (dx * dx + dz * dz > 9) continue;
+    const s = Math.sin(m.yaw), c = Math.cos(m.yaw), u = dx * c - dz * s, v = dx * s + dz * c, nu = clamp(u, -m.hw, m.hw), nv = clamp(v, -m.hl, m.hl); let eu = u - nu, ev = v - nv; const d2 = eu * eu + ev * ev;
+    if (d2 >= r * r) continue; let k; hit = m;
+    if (d2 > 1e-8) { const d = Math.sqrt(d2); k = r - d; eu /= d; ev /= d; } else { const du = m.hw - Math.abs(u), dv = m.hl - Math.abs(v); if (du < dv) { eu = Math.sign(u) || 1; ev = 0; k = du + r; } else { eu = 0; ev = Math.sign(v) || 1; k = dv + r; } }
+    p.x += (eu * c + ev * s) * k; p.z += (-eu * s + ev * c) * k;
+  }
+  return hit;
+}
+export const STEP = 0.3;
+// the highest thing under these feet
+export function groundAt(x, z, y, r = 0.22) {
+  let g = 0; for (const b of cellAt(x, z)) if (!b.off && !b.y0 && b.h > g && b.h <= y + STEP && x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) g = b.h; return g;
+}
+const H = { t: 0, ax: 0, sg: 0 };
+function slab(O0, D0, a0, b0, O1, D1, a1, b1, best) { // a flat ray against a rectangle
+  let t0 = 0, t1 = best, ax = -1;
+  if (Math.abs(D0) < 1e-9) { if (O0 < a0 || O0 > b0) return false; } else { const p = (a0 - O0) / D0, q = (b0 - O0) / D0, lo = Math.min(p, q); if (lo > t0) { t0 = lo; ax = 0; } t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) return false; }
+  if (Math.abs(D1) < 1e-9) { if (O1 < a1 || O1 > b1) return false; } else { const p = (a1 - O1) / D1, q = (b1 - O1) / D1, lo = Math.min(p, q); if (lo > t0) { t0 = lo; ax = 1; } t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) return false; }
+  H.t = t0; H.ax = ax; H.sg = ax === 0 ? -Math.sign(D0) : ax === 1 ? -Math.sign(D1) : 0; return true;
 }
 // first box along a flat ray; low cover is ignored unless asked for
 export function castBoxes(ax, az, dx, dz, maxT, minH = 0, skipLow = true) {
   let best = maxT; stamp++;
   for (let s = 0; s <= best + 12; s += 12) for (const b of cellAt(ax + dx * s, az + dz * s)) {
-    if (b.stamp === stamp) continue; b.stamp = stamp; if ((b.low && skipLow) || b.h < minH) continue;
-    let t0 = 0, t1 = best;
-    if (Math.abs(dx) < 1e-9) { if (ax < b.minX || ax > b.maxX) continue; } else { const ta = (b.minX - ax) / dx, tb = (b.maxX - ax) / dx; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); if (t0 > t1) continue; }
-    if (Math.abs(dz) < 1e-9) { if (az < b.minZ || az > b.maxZ) continue; } else { const ta = (b.minZ - az) / dz, tb = (b.maxZ - az) / dz; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); if (t0 > t1) continue; }
-    best = t0;
+    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || b.y0 || (b.low && skipLow) || b.h < minH) continue;
+    if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best)) best = H.t;
   }
+  if (minH < 1.49) for (const m of movers) { const rx = m.x - ax, rz = m.z - az, al = rx * dx + rz * dz; if (al < -3 || al > best + 3 || Math.abs(rx * dz - rz * dx) > 3) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best)) best = H.t; }
   return best;
 }
+export const CAR_COVER = 0.92; // you can see through the windows, so only what is below them hides you
+// something to hide behind along a flat ray: { t, nx, nz, h, low } or null. Poles and trees are too thin.
+export function castCover(ax, az, dx, dz, maxT) {
+  let best = maxT, out = null; stamp++;
+  for (let s = 0; s <= best + 12; s += 12) for (const b of cellAt(ax + dx * s, az + dz * s)) {
+    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || b.y0 || b.h < 0.75 || (b.maxX - b.minX < 0.45 && b.maxZ - b.minZ < 0.45)) continue;
+    if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) && H.ax >= 0) { best = H.t; out = { t: best, nx: H.ax ? 0 : H.sg, nz: H.ax ? H.sg : 0, h: b.car === undefined ? b.h : CAR_COVER, low: b.h < 1.6 }; }
+  }
+  for (const m of movers) { const rx = m.x - ax, rz = m.z - az; if (rx * rx + rz * rz > (best + 3) ** 2) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best) && H.ax >= 0) { best = H.t; const u = H.ax ? 0 : H.sg, v = H.ax ? H.sg : 0; out = { t: best, nx: u * c + v * s, nz: -u * s + v * c, h: CAR_COVER, low: true }; } }
+  return out;
+}
 export function los2D(ax, az, bx, bz, minH = 0) { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1; return castBoxes(ax, az, dx / l, dz / l, l, minH) >= l - 1e-6; }
-// a bullet against the scenery; returns distance, normal and surface
-export function cast3D(o, d, maxT) {
-  const hit = { t: Infinity, nx: 0, ny: 1, nz: 0, surf: 'concrete' }; stamp++; let best = maxT;
+// a bullet against the scenery; returns distance, normal, surface and the car it struck, if any
+// at(m), if given, says where a moving car was. A car that is hit comes with shell: how the ray met it (see carshape.js).
+const _mn = [0, 0, 0], _mx = [0, 0, 0];
+export function cast3D(o, d, maxT, skip = null, at = null) {
+  const hit = { t: Infinity, nx: 0, ny: 1, nz: 0, surf: 'concrete', car: null, shell: null, ci: -1 }; stamp++; let best = maxT;
   if (d.y < -1e-6) { const tg = -o.y / d.y; if (tg < best) { best = tg; hit.t = tg; } }
-  const hl = Math.hypot(d.x, d.z), O = [o.x, o.y, o.z], D = [d.x, d.y, d.z];
+  const hl = Math.hypot(d.x, d.z), O = [o.x, o.y, o.z], D = [d.x, d.y, d.z]; let ax = 1, t0 = 0;
+  const cube = (P, Q) => { t0 = 0; let t1 = best; ax = 1; for (let a = 0; a < 3; a++) { if (Math.abs(Q[a]) < 1e-9) { if (P[a] < _mn[a] || P[a] > _mx[a]) return false; continue; } let ta = (_mn[a] - P[a]) / Q[a], tb = (_mx[a] - P[a]) / Q[a]; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = a; } t1 = Math.min(t1, tb); if (t0 > t1) return false; } return t0 > 0; };
+  const shell = (m, i, mover) => { const s = Math.sin(m.yaw), c = Math.cos(m.yaw), rx = o.x - m.x, rz = o.z - m.z, r = rayCar([rx * c - rz * s, o.y, rx * s + rz * c], [d.x * c - d.z * s, d.y, d.x * s + d.z * c]); if (!r || r.t >= best) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = mover; hit.shell = r; hit.ci = i; };
   for (let s = 0; s <= best * hl + 12; s += 12) {
     const k = hl > 1e-6 ? s / hl : 0;
     for (const b of cellAt(o.x + d.x * k, o.z + d.z * k)) {
-      if (b.stamp === stamp) continue; b.stamp = stamp;
-      const mn = [b.minX, 0, b.minZ], mx = [b.maxX, b.h, b.maxZ]; let t0 = 0, t1 = best, ax = 1, ok = true;
-      for (let a = 0; a < 3; a++) {
-        if (Math.abs(D[a]) < 1e-9) { if (O[a] < mn[a] || O[a] > mx[a]) { ok = false; break; } continue; }
-        let ta = (mn[a] - O[a]) / D[a], tb = (mx[a] - O[a]) / D[a]; if (ta > tb) { const q = ta; ta = tb; tb = q; }
-        if (ta > t0) { t0 = ta; ax = a; } t1 = Math.min(t1, tb); if (t0 > t1) { ok = false; break; }
-      }
-      if (ok && t0 > 0) { best = t0; hit.t = t0; hit.nx = ax === 0 ? -Math.sign(d.x) : 0; hit.ny = ax === 1 ? -Math.sign(d.y) : 0; hit.nz = ax === 2 ? -Math.sign(d.z) : 0; hit.surf = b.surf; }
+      if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off) continue;
+      _mn[0] = b.minX; _mn[1] = b.y0; _mn[2] = b.minZ; _mx[0] = b.maxX; _mx[1] = b.h; _mx[2] = b.maxZ;
+      if (b.car !== undefined) { if (cube(O, D)) shell(cars[b.car], b.car, null); continue; }
+      if (cube(O, D)) { hit.car = hit.shell = null; best = t0; hit.t = t0; hit.nx = ax === 0 ? -Math.sign(d.x) : 0; hit.ny = ax === 1 ? -Math.sign(d.y) : 0; hit.nz = ax === 2 ? -Math.sign(d.z) : 0; hit.surf = b.surf; }
     }
     if (hl < 1e-6) break;
+  }
+  for (const m of movers) {
+    if (m === skip) continue; const rx = o.x - m.x, rz = o.z - m.z, al = hl > 1e-6 ? -(rx * d.x + rz * d.z) / hl : 0; if (hl > 1e-6 && !at && (al < -3 || al > best * hl + 3 || Math.abs(rx * d.z - rz * d.x) / hl > 3)) continue;
+    shell(at ? at(m) : m, m.i, m);
   }
   return hit;
 }
@@ -136,25 +235,46 @@ export function cast3D(o, d, maxT) {
 // ---- getting about: the streets are a grid, so nobody needs a path ---------
 const aveIdx = (x) => clamp(Math.round((x - aveX(0)) / PX), 0, NX), stIdx = (z) => clamp(Math.round((z - stZ(0)) / PZ), 0, NZ);
 const onAve = (x) => { const i = aveIdx(x); return Math.abs(x - aveX(i)) <= AVE_W / 2 + SW ? i : -1; }, onSt = (z) => { const j = stIdx(z); return Math.abs(z - stZ(j)) <= ST_W / 2 + SW ? j : -1; };
-// go round small things in the way (trees, cars, barriers, dumpsters)
-function steer(x, z, d) {
-  for (const b of cellAt(x, z)) {
-    const w = b.maxX - b.minX, l = b.maxZ - b.minZ; if (w > 8 || l > 8) continue;
-    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, rx = cx - x, rz = cz - z, along = rx * d.x + rz * d.z; if (along < 0) continue;
-    const ex = w / 2 + 0.55, ez = l / 2 + 0.55; let t0 = 0, t1 = 1.7;
-    if (Math.abs(d.x) > 1e-6) { const a = (-ex + rx) / d.x, c = (ex + rx) / d.x; t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c)); } else if (Math.abs(rx) > ex) continue;
-    if (Math.abs(d.z) > 1e-6) { const a = (-ez + rz) / d.z, c = (ez + rz) / d.z; t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c)); } else if (Math.abs(rz) > ez) continue;
-    if (t0 > t1) continue;
-    let side = (rx * d.z - rz * d.x) > 0 ? -1 : 1;
-    const half = Math.abs(d.z) * w / 2 + Math.abs(d.x) * l / 2 + 0.5, solid = (px, pz) => cellAt(px, pz).some((o) => px > o.minX - 0.3 && px < o.maxX + 0.3 && pz > o.minZ - 0.3 && pz < o.maxZ + 0.3);
-    const open = (s) => !solid(x + d.z * s * 0.6, z - d.x * s * 0.6) && !solid(cx + d.z * s * half, cz - d.x * s * half); // room to step that way, and to pass?
-    if (!open(side) && open(-side)) side = -side;
-    const px = d.z * side, pz = -d.x * side, nx = px + d.x * 0.15, nz = pz + d.z * 0.15, n = Math.hypot(nx, nz);
-    d.x = nx / n; d.z = nz / n; return d;
+// go round small things in the way (trees, cars, barriers, dumpsters) by whichever corner makes the shorter walk
+const blocked = (px, pz) => { for (const o of cellAt(px, pz)) if (!o.off && !o.y0 && px > o.minX - 0.36 && px < o.maxX + 0.36 && pz > o.minZ - 0.36 && pz < o.maxZ + 0.36) return true; return false; };
+function steer(x, z, d, m) { // m: the walker's own memory, so once it has picked a corner it goes there
+  if (m.hn > 0) { const dx = m.hx - x, dz = m.hz - z, n = Math.hypot(dx, dz); m.hn--; if (n > 0.2 && n < 9) { d.x = dx / n; d.z = dz / n; return d; } m.hn = 0; }
+  let first = null, at = 1.8;
+  for (const b of cellAt(x, z)) { if (b.maxX - b.minX > 8 || b.maxZ - b.minZ > 8 || b.off || b.y0) continue; if (slab(x, d.x, b.minX - 0.5, b.maxX + 0.5, z, d.z, b.minZ - 0.5, b.maxZ + 0.5, at) && ((b.minX + b.maxX) / 2 - x) * d.x + ((b.minZ + b.maxZ) / 2 - z) * d.z > 0) { at = H.t; first = b; } }
+  if (!first) return d; const b = first, gx = x + d.x * 7, gz = z + d.z * 7; let best = 1e9, bx = 0, bz = 0;
+  for (const cx of [b.minX - 0.6, b.maxX + 0.6]) for (const cz of [b.minZ - 0.6, b.maxZ + 0.6]) {
+    const dx = cx - x, dz = cz - z, n = Math.hypot(dx, dz); if (n < 0.2 || slab(x, dx / n, b.minX - 0.3, b.maxX + 0.3, z, dz / n, b.minZ - 0.3, b.maxZ + 0.3, n)) continue;
+    const c = n + Math.hypot(gx - cx, gz - cz) + (blocked(cx, cz) ? 60 : 0); if (c < best) { best = c; bx = dx / n; bz = dz / n; m.hx = cx; m.hz = cz; m.hn = Math.min(160, 10 + n * 25); }
   }
-  return d;
+  if (best < 1e9) { d.x = bx; d.z = bz; } return d;
 }
-export function route(x, z, gx, gz, lane, out) { const d = route0(x, z, gx, gz, lane, out); return d && Math.hypot(gx - x, gz - z) > 2 ? steer(x, z, d) : d; }
+export function route(x, z, gx, gz, lane, out) {
+  const from = roomOf(x, z), to = roomOf(gx, gz); let far = Math.hypot(gx - x, gz - z);
+  if (from || to) { // through doors, one at a time
+    const via = (t, d, l) => { const p = spot(t, d, l), dx = p.x - x, dz = p.z - z, n = Math.hypot(dx, dz) || 1; out.x = dx / n; out.z = dz / n; return n > 1.2 ? steer(x, z, out, lane) : out; };
+    if (from) {
+      const d = depthIn(from, x), l = z - from.shopZ, back = d > ROOM.PART + 0.1, same = from === to, mid = (ROOM.GAP[0] + ROOM.GAP[1]) / 2, gap = Math.abs(l - mid) < 0.4;
+      if (back && !(same && depthIn(to, gx) > ROOM.PART)) return via(from, gap ? ROOM.PART - 1 : ROOM.PART + 0.9, mid);
+      if (same && !back && depthIn(to, gx) > ROOM.PART) return via(from, gap && d > ROOM.PART - 2 ? ROOM.PART + 1.3 : ROOM.PART - 0.8, mid);
+      if (same) { if (far < 0.9) return null; out.x = (gx - x) / far; out.z = (gz - z) / far; return far > 1.2 ? steer(x, z, out, lane) : out; }
+      return Math.abs(l) < 0.8 && d < 2.6 ? via(from, -2.4, 0) : via(from, 1.4, 0);
+    }
+    const d = depthIn(to, x), l = z - to.shopZ; if (d > -3.4 && d < 0.1 && Math.abs(l) < 0.8) return via(to, 1.6, 0);
+    const p = spot(to, -2.2, 0); gx = p.x; gz = p.z; far = Math.hypot(gx - x, gz - z); if (far < 2.5) return via(to, -2.2, 0);
+  }
+  let d = route0(x, z, gx, gz, lane, out); if (d) d = yard(x, z, gx, gz, d) || d; return d && far > 2 ? steer(x, z, d, lane) : d;
+}
+const bases = TILES.filter((t) => t.kind === 'hq'), WALK = -8.65, reg = (v) => (v < -20.4 ? -1 : v > 20.4 ? 1 : 0);
+// past a headquarters' barricades there is one clear walk: along the pavement by the building
+function yard(x, z, gx, gz, d) {
+  for (const t of bases) {
+    const a = (x - t.faceX) * t.side - 11.5, dz = z - t.shopZ; if (Math.abs(a) > 11.6 || Math.abs(dz) > 27) continue;
+    const ga = (gx - t.faceX) * t.side - 11.5, from = reg(dz), to = Math.abs(ga) < 11.6 ? reg(gz - t.shopZ) : Math.abs(d.z) > 0.2 ? Math.sign(d.z) : from; if (from === to) return null;
+    const off = WALK - a, e = Math.sign(to - from); if (Math.abs(off) < 0.45) { d.x = off * t.side * 0.5; d.z = e; } else { d.x = off * t.side; d.z = from ? from * 22.3 - dz : 0; }
+    const n = Math.hypot(d.x, d.z); d.x /= n; d.z /= n; return d;
+  }
+  return null;
+}
 function route0(x, z, gx, gz, lane, out) {
   const dxg = gx - x, dzg = gz - z, dg = Math.hypot(dxg, dzg); if (dg < 1.3) return null;
   const set = (a, b) => { out.x = a; out.z = b; return out; };
