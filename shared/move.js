@@ -2,17 +2,44 @@
 // own browser, so moving feels instant and the two agree afterwards. Everything
 // that decides the next step lives in the state s, which the server sends back.
 import { BTN, SPEED, WEAPONS, clamp } from './config.js';
-import { collide, castBoxes, castCover, cast3D, groundAt, roomOf } from './city.js';
+import { collide, castBoxes, castCover, cast3D, groundAt, roomOf, ledge } from './city.js';
 import { ROOF } from './carshape.js';
 
 export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.62, ROLL_REST = 0.3, DOUBLE_TAP = 0.32, HUG = 0.43, PEEK = 0.8;
 const GRAB = 3.4, SLIDE = 9;
 // cov: 0 none, 1 tall cover, 2 low cover. ca: the way the cover faces. cs: -1/1 at its end on that side.
 // et: how long you have been trying to leave. pk: how far you are leaning out. roll > 0 rolling, < 0 getting over it.
-export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, ch: 0 });
-export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, ch: s.ch });
+export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, ch: 0, mt: 0, mk: 0, mh: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0 });
+export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
 export const isSprint = (b) => !!(b & BTN.SPRINT) && !!(b & BTN.FWD) && !(b & (BTN.AIM | BTN.CROUCH | BTN.BANDAGE | BTN.USE | BTN.FIRE));
 export const airborne = (s) => s.vy !== 0 || s.y > groundAt(s.x, s.z, s.y) + 0.02;
+
+// ---- getting over things. mk: 1 vaulting, 2 climbing on top, 3 sliding over a car. mt: time left; mh: how high it is; o and t: from where to where.
+export const MANTLE_T = [0, 0.56, 0.95, 0.78];
+const ease = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, _mo = { x: 0, y: 0, z: 0 }, _md = { x: 0, y: 0, z: 0 }, _mq = { x: 0, y: 0, z: 0 };
+// dragging: where the left hand holds the collar, in the dragger's own space, and how far behind it the hips trail. Stamping: how long it takes, and when the foot lands.
+export const HAND = { x: 0.36, y: 0.56, z: -0.06 }, HAUL = 0.5, STOMP_T = 1.7, STOMP_HIT = 1.02;
+// firing a long gun with one hand: how much harder it kicks, and how far it throws the shots
+export const WILD = { kick: 4.2, bloom: 0.035, max: 0.14 };
+export const bloomAfter = (b, W, one) => (W.long && one ? Math.min(WILD.max, b + WILD.bloom) : Math.min(Math.max(0.03, b), b + W.bloom));
+export const bloomRest = (b, dt) => Math.max(0, b - dt * (b > 0.03 ? 0.13 : 0.04));
+export const CLIMB_IN = 0.87; // a climb first closes up to the edge, then goes this far onto it
+function mantle(s, dx, dz, reach, auto, fast) {
+  let L = ledge(s.x, s.z, dx, dz, reach, s.y); if (!L || -(dx * L.nx + dz * L.nz) < 0.6) return false; dx = -L.nx; dz = -L.nz; L = ledge(s.x, s.z, dx, dz, reach, s.y); if (!L) return false; // straight across it
+  const rise = L.h - s.y, deep = L.out - L.t, over = L.car ? L.side && (L.hood || !auto) : rise <= 1.4 && deep <= 1.7, on = !L.car && !auto && rise <= 2.75 && deep >= 0.6 && !(L.h > 1.2 && roomOf(s.x, s.z));
+  const go = (kind) => {
+    const d = kind === 2 ? L.t + 0.45 : L.out + 0.5, x = s.x + dx * d, z = s.z + dz * d, y = kind === 2 ? L.h : groundAt(x, z, s.y); _mq.x = x; _mq.z = z; _mq.y = y; if (auto && roomOf(x, z) !== roomOf(s.x, s.z)) return false; /* a window takes a jump */ collide(_mq, 0.36); if (Math.hypot(_mq.x - x, _mq.z - z) > 0.05) return false;
+    _mo.x = s.x; _mo.y = L.h + 0.5; _mo.z = s.z; _md.x = dx; _md.z = dz; if (cast3D(_mo, _md, d + 0.3).t < d + 0.2) return false; // room for him above it
+    s.mk = kind; s.mt = MANTLE_T[kind]; s.mh = L.h; s.ox = s.x; s.oy = s.y; s.oz = s.z; s.tx = x; s.ty = y; s.tz = z; s.cov = 0; s.pk = 0; s.et = 0; s.vy = 0; return true;
+  };
+  if (L.car) return over && go(3);
+  return over && (auto || fast || deep < 1) && go(1) || on && go(2) || over && go(1);
+}
+function overIt(s, dt) {
+  s.mt = Math.max(0, s.mt - dt); const T = MANTLE_T[s.mk], k = 1 - s.mt / T, X = s.tx - s.ox, Z = s.tz - s.oz, up = Math.min(1, CLIMB_IN / (Math.hypot(X, Z) || 1)), q = s.mk === 2 ? (1 - up) * ease(0, 0.2, k) + up * ease(0.5, 0.95, k) : k, base = s.oy + (s.ty - s.oy) * k; s.x = s.ox + X * q; s.z = s.oz + Z * q; s.vx = s.mk === 2 ? 0 : X / T; s.vz = s.mk === 2 ? 0 : Z / T; s.vy = 0;
+  s.y = s.mk === 1 ? base + Math.max(0, s.mh - 0.3 - (s.oy + s.ty) / 2) * Math.sin(Math.PI * k) ** 0.7 : s.mk === 2 ? s.oy + (s.ty - s.oy) * ease(0.12, 0.72, k) : s.oy + (s.mh - 0.06 - s.oy) * ease(0, 0.28, k) + (s.ty - s.mh + 0.06) * ease(0.74, 1, k);
+  if (!s.mt) { s.x = s.tx; s.y = s.ty; s.z = s.tz; s.mk = 0; }
+}
 
 // c: { b, yaw }  body: { cap, slow, armed, busy }
 export function stepMove(s, c, body, dt) {
@@ -24,6 +51,7 @@ export function stepMove(s, c, body, dt) {
   const floor = groundAt(s.x, s.z, s.y), ground = s.vy <= 0 && s.y <= floor + 0.02, able = stand && ground && !body.busy;
   s.tap = Math.max(0, s.tap - dt); if (s.roll < 0) s.roll = Math.min(0, s.roll + dt);
   if (!stand) { s.cov = 0; s.pk = 0; s.roll = Math.min(0, s.roll); }
+  if (s.mt > 0) { if (stand) { overIt(s, dt); s.aim += -s.aim * Math.min(1, dt * 11); return; } s.mt = s.mk = 0; }
   // ---- cover and rolling share a key: once to take cover or leave it, twice to roll
   if ((pressed & BTN.COVER) && able && s.roll <= 0) {
     if (s.tap > 0 && s.roll === 0) { s.ra = l > 0 ? Math.atan2(mx, mz) : s.cov ? s.ca : c.yaw; s.roll = ROLL_T; s.cov = 0; s.pk = 0; s.tap = 0; }
@@ -33,8 +61,16 @@ export function stepMove(s, c, body, dt) {
       else { const h = castCover(s.x, s.z, fx, fz, GRAB) || (l > 0 && castCover(s.x, s.z, mx, mz, GRAB)); if (h) { s.cov = h.low ? 2 : 1; s.ch = h.h; s.ca = Math.atan2(h.nx, h.nz); s.cs = 0; s.et = -0.35; s.pk = 0; } }
     }
   }
+  if ((pressed & BTN.JUMP) && able && s.roll <= 0 && (s.cov ? mantle(s, -Math.sin(s.ca), -Math.cos(s.ca), 1, false, false) : mantle(s, l > 0 ? mx : fx, l > 0 ? mz : fz, 1.1, false, isSprint(b)))) return;
   if ((pressed & BTN.JUMP) && s.roll <= 0 && ground && !body.busy && (stand || cap === 'hop')) { s.vy = JUMP_V * (stand ? 1 : 0.6) * Math.min(1, 0.4 + 0.6 * body.slow); s.cov = 0; s.pk = 0; }
   const aiming = !!(b & BTN.AIM) && body.armed && s.roll <= 0;
+  // running at something low takes you over it; so does walking into it for a moment
+  if (able && s.roll <= 0 && !s.cov && s.vy === 0) {
+    if (l > 0 && body.slow > 0.65 && !(b & (BTN.AIM | BTN.FIRE | BTN.CROUCH | BTN.USE | BTN.BANDAGE))) {
+      const sp = isSprint(b) && s.vx * mx + s.vz * mz > SPEED.run * 0.8; if (sp) s.et = 0; else if (ledge(s.x, s.z, mx, mz, 0.5, s.y)) s.et = Math.max(0, s.et) + dt; else s.et = 0;
+      if ((sp || s.et > 0.26) && mantle(s, mx, mz, sp ? 0.85 : 0.6, true, true)) return; if (s.et > 0.26) s.et = 0;
+    } else s.et = 0;
+  }
   let top = 0;
   if (stand) top = (b & BTN.CROUCH) ? SPEED.crouch : aiming ? SPEED.aim : isSprint(b) ? SPEED.sprint : (b & BTN.SPRINT) && (b & BTN.FWD) && (b & BTN.FIRE) ? SPEED.gun : SPEED.run; // only aiming down the sights slows you; firing from the hip does not
   else if (cap === 'hop') top = SPEED.hop; else if (cap === 'crawl') top = SPEED.crawl;
@@ -79,11 +115,11 @@ export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1) {
   return out;
 }
 const up = (cap) => cap === 'stand' || cap === 'hop';
-export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.cov === 2 ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
+export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.mt > 0 ? (s.mk === 3 ? 1.1 : 1.4) : s && s.cov === 2 ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
 export const gunHeight = (cap, crouch, s) => (up(cap) ? (s && s.cov === 2 ? 1.56 : crouch ? 1.2 : 1.42) : 0.4) + (s ? s.y : 0);
 export function shotSpread(W, aim, speed, bloom, crouch, oneHand, s, grip) {
   const blind = s && s.cov ? (1 - aim) * 0.03 : 0, air = s && s.vy ? 0.04 : 0;
-  return (W.spread * (1 - 0.4 * aim) + bloom + (1 - aim) * (0.02 + speed * 0.003) * (crouch || (s && s.cov) ? 0.7 : 1) + (oneHand ? 0.02 : 0) + blind + air) * (grip ? 0.67 : 1);
+  return (W.spread * (1 - 0.4 * aim) + bloom + (1 - aim) * (0.02 + speed * 0.003) * (crouch || (s && s.cov) ? 0.7 : 1) + (oneHand ? (W.long ? 0.04 : 0.015) : 0) + blind + air) * (grip ? 0.67 : 1);
 }
 // Firing from cover without aiming: 0 an ordinary shot (he faces away from it), 1 blind, over the top or round the end, -1 nothing but wall in front
 export const blindMode = (s, yaw) => (!s.cov || Math.sin(yaw) * Math.sin(s.ca) + Math.cos(yaw) * Math.cos(s.ca) > 0.1 ? 0 : s.cov === 2 || s.cs ? 1 : -1);
@@ -93,7 +129,7 @@ const _bg = {}, _bd = { x: 0, y: 0, z: 0 };
 export function blindTop(s) { if (s.cov !== 2) return s.ch; const p = blindGun(2, s.ch, s.ca, s.sd, _bg); p.x += s.x; p.y += s.y || 0; p.z += s.z; _bd.x = -Math.sin(s.ca); _bd.z = -Math.cos(s.ca); return cast3D(p, _bd, 1.3).shell ? ROOF : s.ch; }
 export function blindGun(cov, ch, ca, sd, out) { const nx = Math.sin(ca), nz = Math.cos(ca), t = cov === 2 ? 0 : sd * 0.62; out.x = nz * t - nx * (cov === 2 ? 0.12 : 0.02); out.z = -nx * t - nz * (cov === 2 ? 0.12 : 0.02); out.y = cov === 2 ? ch + 0.16 : 1.4; return out; }
 export const BLIND_SPREAD = 0.13;
-export const canUseGun = (cap, s) => (cap === 'stand' || cap === 'hop' || cap === 'groundfire') && !(s && s.roll > 0);
+export const canUseGun = (cap, s) => (cap === 'stand' || cap === 'hop' || cap === 'groundfire') && !(s && (s.roll > 0 || s.mt > 0));
 export const clampPitch = (p) => clamp(p, -1.1, 1.15);
 export const CAR_EYE = 1.9, CAR_FAR = 6.2; // the view from inside a car sits behind and above it
 export { WEAPONS };

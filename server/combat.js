@@ -3,13 +3,14 @@
 import { Matrix4, Vector3 } from 'three';
 import { PARTS, PART_NAMES, partIdx, ORGANS, WEAPONS, FAC, REWIND_MAX_MS, clamp } from '../shared/config.js';
 import { buildSkeleton, pose } from '../shared/rig.js';
+import { MANTLE_T, STOMP_T } from '../shared/move.js';
 import { cast3D, cars as PARKED } from '../shared/city.js';
 import { seatGun } from '../shared/carshape.js';
 import { rand, pick, r2, r3, d2 } from './util.js';
 import { addBleed, damagePart, organHit, knockdown, dropGun, bodyState, rollK } from './actor.js';
 
 const rig = buildSkeleton(), _inv = new Matrix4(), _o = new Vector3(), _d = new Vector3(), STATE = ['ok', 'broken', 'gone'];
-export function snapshotPose(a) { return { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: a.cap, speed: a.speed, ph: a.ph, crouch: a.crouch, floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), air: a.vy !== 0, seat: a.seat, carYaw: a.car ? a.car.yaw : 0 }; }
+export function snapshotPose(a) { return { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: a.cap, speed: a.speed, ph: a.ph, crouch: a.crouch, floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: a.mt > 0 ? 1 - a.mt / MANTLE_T[a.mk] : -1, air: a.vy !== 0, seat: a.seat, carYaw: a.car ? a.car.yaw : 0 }; }
 // where somebody was at a given moment on the server clock
 export function poseAt(a, ms) {
   const H = a.hist; if (!ms || !H.length || ms >= H[H.length - 1].ms) return snapshotPose(a);
@@ -20,7 +21,7 @@ export function poseAt(a, ms) {
 export function poseRig(a, s) {
   if (s === a) s = snapshotPose(a);
   for (const n of PART_NAMES) rig.parts[n].state = STATE[a.parts[n].state];
-  pose({ y: s.y, md: s.md, cov: s.cov, ca: s.ca, ch: s.ch, blind: s.blind, tps: !!a.human, sd: s.sd, rollK: s.rollK, air: s.air, seat: s.seat, carYaw: s.carYaw, x: s.x, z: s.z, yaw: s.yaw, pitch: s.pitch, cap: s.cap, speed: s.speed, ph: s.ph, t: a.t, crouch: s.crouch, floorDir: s.floorDir, gut: !!(a.w.gut || a.w.heart), dazed: a.dazed > 0, weak: a.blood < 70, lungs: a.w.lungs, legsDead: !!(a.w.spine || a.pelvisBroken), panic: a.panic,
+  pose({ y: s.y, md: s.md, cov: s.cov, ca: s.ca, ch: s.ch, blind: s.blind, tps: !!a.human, sd: s.sd, rollK: s.rollK, x3: s.x3, hd: s.hd, dragging: s.dragging, stompK: s.stompK, mk: s.mk, mant: s.mant, air: s.air, seat: s.seat, carYaw: s.carYaw, x: s.x, z: s.z, yaw: s.yaw, pitch: s.pitch, cap: s.cap, speed: s.speed, ph: s.ph, t: a.t, crouch: s.crouch, floorDir: s.floorDir, gut: !!(a.w.gut || a.w.heart), dazed: a.dazed > 0, weak: a.blood < 70, lungs: a.w.lungs, legsDead: !!(a.w.spine || a.pelvisBroken), panic: a.panic,
     weapon: a.weapon, ready: s.ready, reloadK: a.reloadK, recoil: 0, pumpK: 0, leftOK: a.leftOK, rightOK: a.rightOK, clutch: null, busy: a.busy }, rig, 0.03, true);
   rig.root.updateMatrixWorld(true); return rig;
 }
@@ -45,7 +46,7 @@ export function bodiesOnRay(g, shooter, o, d, reach, ms, filter) {
   return out.sort((x, y) => x.t - y.t);
 }
 // cars as the shooter saw them, like the people in them
-export const carAt = (c, ms) => { const H = c.hist; if (!ms || !H || !H.length || ms >= H[H.length - 1].ms) return c; let i = H.length - 1; while (i > 0 && H[i - 1].ms > ms) i--; if (i === 0) return H[0]; const A = H[i - 1], B = H[i], k = clamp((ms - A.ms) / (B.ms - A.ms || 1), 0, 1); return { x: A.x + (B.x - A.x) * k, z: A.z + (B.z - A.z) * k, yaw: A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k }; };
+export const carAt = (c, ms) => { const H = c.hist; if (!ms || !H || !H.length || ms >= H[H.length - 1].ms) return c; let i = H.length - 1; while (i > 0 && H[i - 1].ms > ms) i--; if (i === 0) return H[0]; const A = H[i - 1], B = H[i], k = clamp((ms - A.ms) / (B.ms - A.ms || 1), 0, 1); return { x: A.x + (B.x - A.x) * k, z: A.z + (B.z - A.z) * k, yaw: A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k, ro: A.ro }; };
 const carsAt = (ms) => (c) => carAt(c, ms), mark = { n: 0 };
 // How far a bullet can get. Every gun shoots through glass and a rifle through the bodywork too, but only into the car: nothing comes out of the far side.
 const limit = (wh, W) => (!wh.shell ? wh.t : wh.shell.glass || (W.pierce && wh.shell.soft) ? wh.shell.end : wh.t), aboard = (a, wh) => !!a.car && a.car === wh.car;
@@ -57,7 +58,7 @@ function trace(g, shooter, o, d, W, k, ms) {
   for (const h of bodiesOnRay(g, shooter, o, d, reach, ms, (m) => (m.dead ? m.fac !== shooter.fac : canHurt(shooter, m)))) {
     if (h.t > wh.t && !aboard(h.a, wh)) continue; if (!through && h.t > wh.t) { through = true; k *= 0.7; } if (seen.has(h.part + h.a.id)) continue; seen.add(h.part + h.a.id); flesh = true; hitPart(g, h, d, W, k, shooter); if (--pen <= 0) { t = h.t; kind = 4; break; } k *= 0.75;
   }
-  if (S && t > wh.t - 0.01) { if (!S.glass && wh.car) g.cars.hurt(wh.car, W.dmg * k * 0.8, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
+  if (S && t > wh.t - 0.01) { if (!S.glass && wh.car) g.cars.hurt(wh.car, W.dmg * k * 0.5, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
   const n = kind && kind < 4 ? (wh.nx ? (wh.nx > 0 ? 1 : 2) : wh.nz ? (wh.nz > 0 ? 3 : 4) : 0) : 0;
   return { flesh, end: [r2(o.x + d.x * t), r2(o.y + d.y * t), r2(o.z + d.z * t), kind, n] };
 }

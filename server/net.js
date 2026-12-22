@@ -4,9 +4,10 @@ import { VERSION, MAX_PLAYERS, SNAP_EVERY, VIEW_IN, VIEW_OUT, WEAPONS } from '..
 import { M_CMD, M_SNAP, ENT_BYTES, SELF_BYTES, CAR_BYTES, readCmd, writeEnt, writeSelf, writeCar } from '../shared/protocol.js';
 import { describe, flagsOf } from './actor.js';
 import { Human } from './player.js';
+import { stomp } from './drag.js';
 import { newMove } from '../shared/move.js';
 import { carSpeed, CAR } from '../shared/car.js';
-const REST = newMove();
+const REST = newMove(), x3 = (a) => !!a.dragger || a.stomp > 0 || a.stomped > 0; // held, stamping or being stamped on
 const clean = (s, n) => String(s ?? '').replace(/[\p{C}<>&]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 export function attach(server, game, store) {
@@ -28,12 +29,12 @@ export function attach(server, game, store) {
         const { key, profile } = store.profile(m.key), old = game.humans.get(key); if (old) { game.removeHuman(old); old.conn.json({ t: 'no', why: 'You joined from another window.' }); old.conn.ws.close(); }
         if (game.humans.size >= MAX_PLAYERS) return conn.json({ t: 'no', why: 'The city is full (64 players). Try again in a minute.' });
         let name = clean(m.name, 16) || 'Nobody'; const names = new Set([...game.humans.values()].map((x) => x.name)); if (names.has(name)) { let i = 2; while (names.has(`${name.slice(0, 13)} ${i}`)) i++; name = `${name.slice(0, 13)} ${i}`; }
-        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => game.pickupEvent(p)), ['cs', [...game.cars.live.keys()]]); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
+        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => game.pickupEvent(p)), ['cs', [...game.cars.live.values()].map((c) => [c.i, c.dents, c.blown ? 1 : 0])]); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
       }
       if (!h) return;
       switch (m.t) {
-        case 'side': h.join(m.f); break; case 'go': h.deploy(m.i | 0); break; case 'eq': if (Object.hasOwn(WEAPONS, m.w)) h.equip(m.w); break; case 'rl': h.reload(); break; case 'tk': h.take(); break; case 'car': h.car(); break;
-        case 'buy': if (typeof m.i === 'string') h.buy(m.i); break; case 'rc': h.recruit(m.i | 0); break; case 'pi': conn.json({ t: 'po', c: +m.c || 0 }); conn.ping = Math.min(999, Math.max(0, m.p | 0)); break;
+        case 'side': h.join(m.f); break; case 'go': h.deploy(m.i | 0); break; case 'eq': if (Object.hasOwn(WEAPONS, m.w)) h.equip(m.w); break; case 'rl': h.reload(); break; case 'tk': h.take(); break; case 'car': h.car(); break; case 'pl': if (h.actor && !h.actor.dead && (m.k === 1 || m.k === 2)) game.cars.lights(h.actor, m.k); break;
+        case 'buy': if (typeof m.i === 'string') h.buy(m.i); break; case 'gr': h.grab(); break; case 'co': m.o ? game.casino.sit(h) : game.casino.stand(h); break; case 'cb': game.casino.bet(h, m.k, Math.max(-1, Math.min(10000, m.a | 0))); break; case 'cc': game.casino.clearBets(h); break; case 'ca': game.casino.again(h); break; case 'cg': game.casino.roll(h); break; case 'cs': if (h.actor && !h.actor.dead) stomp(game, h.actor); break; case 'rc': h.recruit(m.i | 0); break; case 'pi': conn.json({ t: 'po', c: +m.c || 0 }); conn.ping = Math.min(999, Math.max(0, m.p | 0)); break;
         case 'vote': { const t = game.tiles[m.i | 0]; h.vote = t && t.kind !== 'hq' && h.vote !== t.i ? t.i : -1; h.dirty = true; game.tallyVotes(); break; }
         case 'mark': if (h.fac && Number.isFinite(m.x) && Number.isFinite(m.z) && now - (h.markAt || 0) > 800) { h.markAt = now; game.team(h.fac, ['mark', h.name, Math.max(-500, Math.min(500, m.x)), Math.max(-500, Math.min(500, m.z))]); } break;
         case 'chat': { const s = clean(m.s, 140); if (!s || now - chatAt < 700) break; chatAt = now; const e = ['ch', h.name, h.fac, s, m.all ? 1 : 0]; if (m.all || !h.fac) game.all(e); else game.team(h.fac, e); break; }
@@ -44,7 +45,7 @@ export function attach(server, game, store) {
   function broadcast() {
     if (game.tickN % SNAP_EVERY) return; snapN++; const ev = game.events; game.events = []; const second = snapN % 15 === 0, maps = {}; let world = null, roster = null;
     if (game.worldDirty) { game.worldDirty = false; world = JSON.stringify(game.world()); } if (second && ++slowN % 2 === 0) roster = JSON.stringify(game.roster());
-    const recs = new Map(), rec = (a) => { let r = recs.get(a); if (!r) recs.set(a, (r = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, speed: a.speed, ph: a.ph, cap: a.cap, wid: a.weapon ? WEAPONS[a.weapon].id : 0, flags: flagsOf(a), reloadK: a.reloadK, y: a.y, md: a.md, ch: a.blind && a.top || a.ch, blind: a.blind, cov: a.cov, sd: a.sd, roll: a.roll, air: a.vy !== 0, ca: a.ca, car: a.car ? a.car.i + 1 : 0, seat: a.car ? a.seat : 0 })); return r; };
+    const recs = new Map(), rec = (a) => { let r = recs.get(a); if (!r) recs.set(a, (r = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, speed: a.speed, ph: a.ph, cap: a.cap, wid: a.weapon ? WEAPONS[a.weapon].id : 0, flags: flagsOf(a), reloadK: a.reloadK, y: a.y, md: a.md, ch: a.mt > 0 ? a.mh : a.blind && a.top || a.ch, mk: a.mt > 0 ? a.mk : 0, blind: a.blind, cov: x3(a) ? 3 : a.cov, sd: a.sd, roll: a.roll, air: a.vy !== 0, ca: x3(a) ? a.hd : a.ca, car: a.car ? a.car.i + 1 : 0, seat: a.car ? a.seat : 0 })); return r; };
     for (const h of game.humans.values()) {
       const ws = h.conn.ws; if (ws.readyState !== 1) continue; const send = (d) => { stats.bytes += d.length ?? d.byteLength; ws.send(d); }, me = h.actor, eye = me || (h.fac ? { x: game.hq[h.fac].capX, z: game.hq[h.fac].capZ } : { x: 0, z: 0 });
       if (ws.bufferedAmount > 4e6) { ws.close(); continue; } const slow = ws.bufferedAmount > 200000; // a drowning connection gets no more pictures until it catches up

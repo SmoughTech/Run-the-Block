@@ -1,5 +1,5 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-export const VERSION = '0.3.0'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.4.0'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -8,6 +8,9 @@ export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person start
 export const CREW_MIN = 10;        // AI crew, besides its guards, that a gang always has or is getting back; replacing these is free
 export const WIN_SHARE = 0.65;     // share of the businesses a gang must hold...
 export const WIN_HOLD = 15 * 60;   // ...without a break, for this many seconds, to win the city
+export const TEAM_GOAL = 250000;   // or the gang that has this much in the bank first
+export const JOB_CUT = 0.6;        // of what a gang member is paid for kills, captures and patching people up, the share that is theirs; the rest is the gang's
+export const RESPAWN_COST = 50;    // what a gang pays each time one of its players comes back
 export const INTERMISSION = 60;
 export const LOCK_TIME = 40;
 export const BAG_EVERY = 60, BAG_CAP = 300, BAG_CUT = 0.3; // a business's takings become a bag in its back room this often (seconds), holding at most this many seconds of income; the share its carrier keeps
@@ -47,7 +50,7 @@ export const FAC = {
 };
 export const rivalOf = (f) => (f === 'A' ? 'B' : f === 'B' ? 'A' : null);
 
-// ---- rank: kept between wars. It buys a bigger crew, not stronger guns -----
+// ---- rank: kept between wars. It is for show: no stronger guns, no bigger crew -----
 export const RANK_XP = [0, 300, 900, 2000, 4000, 7500, 13000];
 export const RANKS = {
   gang: ['Corner Kid', 'Runner', 'Soldier', 'Enforcer', 'Lieutenant', 'Underboss', 'Boss'],
@@ -55,7 +58,8 @@ export const RANKS = {
 };
 export const rankOf = (xp) => { let r = 0; for (let i = 0; i < RANK_XP.length; i++) if (xp >= RANK_XP[i]) r = i; return r; };
 export const rankName = (fac, r) => (fac === 'P' ? RANKS.P : RANKS.gang)[r];
-export const squadMax = (r) => Math.min(6, 2 + r);
+// one AI recruit at a time. Gang members pay for theirs; an officer's partner is on the city.
+export const SQUAD_MAX = 1, RECRUIT_COST = { A: 100, B: 100, P: 0 };
 
 // ---- anatomy ---------------------------------------------------------------
 // size: width, height, depth of the part. Hits are tested against these boxes

@@ -49,11 +49,14 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 
 - There are 36 businesses, and you can walk into all of them. To take one, stand in the ring **inside**, with nobody from another side in there. It must **border turf your gang already holds**, so there is always a front line.
 - Hold **24 of the 36 for 15 minutes** without a break and your gang wins the city. After a minute, the map resets and the next war starts.
-- Your **rank** carries over between wars. It lets you lead a bigger crew (2 to 6 AI members). It never makes your guns stronger.
-- **Cash runs.** Each business also puts a bag of money by the safe in its back room from time to time. Carry it to your headquarters: the gang banks it and you earn a cut to spend on weapons and upgrades. If you die, you drop the bag and anyone can take it.
+- Your **rank** carries over between wars. It is for show: it never makes you stronger.
+- You can have **one AI recruit** at a time. Gang members pay $100 for theirs each time; police get theirs free.
+- **Cash runs.** Each business also puts a bag of money by the safe in its back room from time to time. Carry it to your headquarters: you keep 30% to spend on weapons and upgrades, and the gang banks 70%. If you die, you drop the bag and anyone can take it.
+- **Pocket and gang money.** Gang members keep 60% of what they are paid for kills, captures and patching people up; the other 40% goes to the gang. Each time a player comes back after dying it costs the gang $50, or whatever it has left.
+- **Bubble craps.** Each hideout has a machine: stand at it and press E. The dice are thrown by a physics simulation on the server, and it takes line, come, odds, place, buy, lay, field, hardway, one-roll, hop, small/tall/all, fire, doubles and repeater bets, plus a $5 jackpot bet. Both hideouts share one jackpot, which grows with losing bets and carries over between wars. It is played only with money earned in the game.
 - **Your street is defended.** Each headquarters has barricades to spawn behind and guards on post.
 - Each gang keeps at least **10 AI crew** besides its guards. Losses below that are replaced for free, one every few seconds.
-- Businesses pay the gang. That money buys a bigger crew and better guns, and on payday half of anything above $1,500 is shared among that side's living players.
+- Businesses pay the gang. That money buys a bigger crew and better guns. **A gang that banks $250,000 wins the war**, as does one that holds 24 of the 36 businesses for 15 minutes.
 - **Police** (up to 12 players) earn by shutting down businesses where there has been shooting. A closed business pays nobody.
 - Call a target on the map. The most-voted district is where your side's AI crews attack.
 - Sides stay within 3 players of each other. There is no friendly fire. Shooting bystanders costs money and rank, and makes you wanted.
@@ -64,7 +67,17 @@ There is no health bar. Rounds hit one of 14 body parts and the organs inside th
 
 ### Cars
 
-Walk up to a parked car and press E. Cars are heavy: they take time to stop, lean in corners and get damaged in crashes. You can shoot out of the windows: passengers with anything, the driver with a pistol or an SMG. Cars left behind go back where they were parked. AI crew ride with you, but the AI doesn't drive.
+Walk up to a parked car and press E. Cars are heavy: they take time to stop, lean in corners and get damaged in crashes. You can shoot out of the windows: passengers with anything, the driver with a pistol or an SMG. Cars left behind go back where they were parked. Your recruit rides with you.
+
+The AI drives too. Gang crews, officers and some bystanders take a car when they have more than about 110 m to go, share it when they are on the same job, and stop and get out when they meet trouble. At most 18 gang and police cars and 8 bystanders' cars are on the move at once (`server/drive.js`).
+
+Police cars wait around the precinct. From the front seats, L switches the lights and G the siren. Both start off, and stay as you left them when you get out. AI officers use them when they answer a call.
+
+Crashes bend the metal where the car was hit. Bumpers, doors, the hood and the trunk work loose and then fall off, windows break, headlights go out, and a bent front wheel pulls the steering to one side. A hit near a corner spins a car; a hard one from the side can roll it over. Rock it back with A and D, or get out: a car left on its roof catches fire. A badly damaged car loses power and smokes. At zero it burns for about five seconds and explodes, hurting anyone within 9 m and setting off cars beside it. The server decides hits, damage and explosions; each client works out the dents from the same list (`client/wreck.js`).
+
+Sprint at something low and you vault it, or slide across the hood or trunk of a car. At a jog it takes a moment of pushing against it. Space vaults or climbs whatever is in front of you, up to a shipping container, and takes you over the low cover you are behind. The rules are in `shared/move.js` (`mantle`), so the server and your own screen agree.
+
+**G** drags anybody who is down by the back of the collar: your own side in any state, the other side once they are dead, unconscious or unarmed. You move at half speed with one hand free to shoot. A long gun fired with one hand kicks about four times as hard, throws its shots wide and swings back by itself. A dragged friend keeps his own gun and can go on firing. **E** beside a car puts a wounded friend in a passenger seat, where he stays until the driver gets out. Dragging a living rival to within a step of the curb offers **F**, the curb stomp: it takes 1.7 seconds, during which you cannot move or shoot (`server/drag.js`).
 
 Bullets meet the car you see. Every gun shoots through the glass. Rifles also go through doors and body panels and hit the people inside, but the engine and wheels stop everything. No bullet comes out of the other side, so a car always protects someone behind it.
 
@@ -88,7 +101,8 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | 1-4 or wheel, R | Switch weapon, reload |
 | E | Get in or out of a car, take a weapon or money; hold to patch up a teammate |
 | H (hold) | Bandage yourself |
-| F | Recruit or dismiss an AI crew member |
+| F | Recruit or dismiss your AI recruit |
+| L / G | Police car: lights / siren |
 | B | Shop, at your base or a gun store |
 | M / Q | Map and target vote / mark a spot |
 | Enter / T | Talk to your side / everyone |
@@ -132,7 +146,7 @@ Measured on a home PC, with the server, 63 bots and one browser player all on it
 
 ## Not built yet
 
-- AI traffic, controller support, voice chat, cosmetics
+- Controller support, voice chat, cosmetics
 - Accounts: a rank belongs to a random key in the player's browser, so clearing site data loses it
 - Admin tools: kick, ban, chat moderation
 - A signed launcher (Windows warns about unsigned ones), and Mac or Linux versions

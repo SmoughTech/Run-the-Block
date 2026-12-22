@@ -1,11 +1,12 @@
 // What everyone who is not a player does with their day.
 import { WEAPONS, FAC, angDiff, clamp } from '../shared/config.js';
-import { route, streetPoint, los2D, collide, HEX_R, spot, roomSpot, roomOf, ROOM } from '../shared/city.js';
+import { route, streetPoint, los2D, cast3D, collide, HEX_R, spot, roomSpot, roomOf, ROOM } from '../shared/city.js';
 import { phaseStep } from '../shared/rig.js';
 import { BASE_R } from '../shared/config.js';
 import { rand, pick, d2 } from './util.js';
 import { fighting, fit, bodyState, refreshCap, dropGun } from './actor.js';
 import { aiShoot } from './combat.js';
+import { board, dropClaim, driveAI, riding as onTrip } from './drive.js';
 
 const live = (map, m, t) => { const e = map.get(m); return e !== undefined && e > t; };
 const jitter = (x, z, r) => { const p = { x: x + rand(-r, r), z: z + rand(-r, r) }; collide(p, 0.6); return p; };
@@ -28,11 +29,14 @@ export function willShoot(g, n, m, d) {
   if (B) { const tp = g.tileOf(B); if (tp.progFac === n.fac && Math.hypot(m.x - tp.capX, m.z - tp.capZ) < 32) return true; }
   const tm = g.tileOf(m); return tm.owner === n.fac && Math.hypot(m.x - tm.capX, m.z - tm.capZ) < 45;
 }
+// somebody who has climbed on top of something: look up at him
+const _so = { x: 0, y: 1.5, z: 0 }, _sd = { x: 0, y: 0, z: 0 };
+function seesUp(n, m, d) { const h = m.y + 1.3 - 1.5, l = Math.hypot(d, h) || 1; _so.x = n.x; _so.z = n.z; _sd.x = (m.x - n.x) / l; _sd.y = h / l; _sd.z = (m.z - n.z) / l; return cast3D(_so, _sd, l).t >= l - 0.4; }
 function pickTarget(g, n) {
   let best = null, bd = 1e9;
   for (const m of g.actors) {
     const dx = m.x - n.x, dz = m.z - n.z; if (m === n || dx > 38 || dx < -38 || dz > 38 || dz < -38) continue; const d = Math.hypot(dx, dz); if (d > 38 || !willShoot(g, n, m, d)) continue; const lh = m.car || n.car ? 1.5 : 0;
-    const sc = d * (m === n.tgt ? 0.7 : 1) * (m === n.lastHitBy ? 0.6 : 1); if (sc < bd && los2D(n.x, n.z, m.x, m.z, lh)) { bd = sc; best = m; }
+    const sc = d * (m === n.tgt ? 0.7 : 1) * (m === n.lastHitBy ? 0.6 : 1); if (sc < bd && (m.y > 0.5 && !m.car ? seesUp(n, m, d) : los2D(n.x, n.z, m.x, m.z, lh))) { bd = sc; best = m; }
   }
   return best;
 }
@@ -59,9 +63,12 @@ export function updateAI(g, n, dt) {
   if (n.downT <= 0) { if (n.riseT > 0) { n.riseT -= dt; if (n.riseT <= 0) { n.onFloor = false; n.floorMode = null; } } else if (n.onFloor || !bodyState(n).canStand) { n.decT -= dt; if (n.decT <= 0) { n.decT = rand(0.6, 1.1); decideOnFloor(n); } } }
   const cap = refreshCap(n); if (n.weapon && (cap === 'helpless' || cap === 'out' || (cap === 'crawl' && (n.w.lungs > 0 || n.blood < 25 || !n.rightOK)))) dropGun(g, n);
   const upright = cap === 'stand' || cap === 'hop', ground = cap === 'groundfire', riding = !!n.car, canScan = !!n.weapon && cap !== 'out' && cap !== 'helpless' && n.downT <= 0, canShoot = !!n.weapon && (upright || ground), canAct = !riding && (upright || cap === 'crawl');
-  const go = (p) => route(n.x, n.z, p.x, p.z, n.lane, _w), O = n.order, home = { x: g.hq[n.fac === 'C' ? 'P' : n.fac].capX, z: g.hq[n.fac === 'C' ? 'P' : n.fac].capZ };
+  let lift = null; const go = (p) => { const q = lift && (p === n.dest || p === n.guard) ? lift : p; return route(n.x, n.z, q.x, q.z, n.lane, _w); }, O = n.order, home = { x: g.hq[n.fac === 'C' ? 'P' : n.fac].capX, z: g.hq[n.fac === 'C' ? 'P' : n.fac].capZ };
   if (n.boss && n.boss.car && !riding && upright && d2(n, n.boss.car) < 4) { const c = n.boss.car, s = c.seats.findIndex((p, i) => i && !p); if (s > 0 && Math.hypot(c.vx, c.vz) < 6) { g.cars.sit(n, c, s); return; } }
-  if (riding && (!n.boss || n.boss.car !== n.car)) { g.cars.leave(n); return; }
+  if (riding && n.loaded && !(n.car.burn > 0)) { n.yaw = n.car.yaw; n.loadT = n.car.seats[0] ? 1.5 : n.loadT - dt; if (n.loadT <= 0 && Math.hypot(n.car.vx, n.car.vz) < 3) g.cars.leave(n); return; } // a casualty: stays put until whoever is driving gets out
+  if (riding && (n.car.burn > 0 || (Math.abs(n.car.ro) > 0.6 && !n.car.rv)) && Math.hypot(n.car.vx, n.car.vz) < 7) { n.car.trip = null; g.cars.leave(n); return; }
+  if (riding && !(n.boss && n.boss.car === n.car)) { const c = n.car; if (!onTrip(c)) { if (c.trip) { c.trip = null; if (c.police) c.fl &= ~2; } if (Math.hypot(c.vx, c.vz) < 6) { g.cars.leave(n); return; } } else if (n.seat === 0) { driveAI(g, n, dt); if (!n.car) return; } }
+  if (!riding && upright && !n.panic && !(n.boss && n.boss.car && d2(n, n.boss.car) < 40)) { lift = board(g, n, dt); if (lift === true) return; } else if (n.board) dropClaim(g, n);
   let want = null, face = null, ready = 0, top = 3.4, t = null, td = 0;
   if (n.fac === 'C') {
     if (n.panic) { n.calmT -= dt; if (n.calmT <= 0 && n.bleed < 0.3) { n.panic = false; n.fleeTo = null; n.dest = null; } }
@@ -69,7 +76,7 @@ export function updateAI(g, n, dt) {
       if (n.panic || n.bleed > 0.3 || !upright) {
         if (!n.fleeTo) { const ax = n.x - g.shotX, az = n.z - g.shotZ, l = Math.hypot(ax, az) || 1; n.fleeTo = streetPoint(n.x + ax / l * 110, n.z + az / l * 110, 0, 30); }
         want = go(n.fleeTo); top = 3.6 * n.speedK; if (!want) { n.fleeTo = null; if (g.time - g.shotT > 6) n.cowerT = rand(2, 5); }
-      } else { n.waitT -= dt; if (!n.dest) n.dest = streetPoint(n.x, n.z, 30, 120); if (n.waitT <= 0) { want = go(n.dest); top = 1.3; if (!want) { n.waitT = rand(2, 8); n.dest = null; } } }
+      } else { n.waitT -= dt; if (!n.dest) { const drive = Math.random() < 0.4; n.dest = streetPoint(n.x, n.z, drive ? 170 : 30, drive ? 420 : 120); } if (n.waitT <= 0) { want = go(n.dest); top = 1.3; if (!want) { n.waitT = rand(2, 8); n.dest = null; } } }
     }
   } else {
     n.scanT -= dt;
@@ -109,9 +116,11 @@ export function updateAI(g, n, dt) {
       }
     }
   }
-  if (ground && t) { td = d2(t, n) || 1; face = Math.atan2(t.x - n.x, t.z - n.z); ready = 1; n.react -= dt; n.seenT = 0; }
+  if (riding && !t) n.yaw = n.car.yaw;
+  if ((ground || riding) && t) { td = d2(t, n) || 1; face = Math.atan2(t.x - n.x, t.z - n.z); ready = 1; n.react -= dt; n.seenT = 0; }
   n.ready += (ready - n.ready) * Math.min(1, dt * 7); if (!t) n.pitch *= 1 - Math.min(1, dt * 4);
   if (n.reloadT > 0) { n.reloadT -= dt; n.reloadK = clamp(1 - n.reloadT / 2.3, 0, 1); } else n.reloadK = -1;
+  if (!riding && upright) for (const c of g.cars.live.values()) if (c.burn > 0 && d2(n, c) < 12) { const l = d2(n, c) || 1; _w.x = (n.x - c.x) / l; _w.z = (n.z - c.z) / l; want = _w; top = 6; face = null; break; } // run for it
   // ---- legs
   if (want && n.dodgeT > 0) { n.dodgeT -= dt; const x = want.x; _w.x = want.z * n.dodge + x * 0.2; _w.z = -x * n.dodge + want.z * 0.2; want = _w; }
   const weak = n.blood < 70 ? 0.7 : 1, stunK = n.stun > 0 ? 0.35 : 1; let v = 0;
@@ -123,7 +132,7 @@ export function updateAI(g, n, dt) {
   if (!riding) { n.x += n.kx * dt; n.z += n.kz * dt; const f = Math.max(0, 1 - dt * 7); n.kx *= f; n.kz *= f; collide(n, 0.36); n.vx = (n.x - ox) / dt; n.vz = (n.z - oz) / dt; if (n.speed > 0.2 && Math.hypot(n.vx, n.vz) > 0.3) n.md = Math.atan2(n.vx, n.vz) - n.yaw; }
   if (want && v > 1 && Math.abs(dy) < 0.5 && n.dodgeT <= 0) { n.stuckT = Math.hypot(n.x - ox, n.z - oz) < v * dt * 0.25 ? n.stuckT + dt : 0; if (n.stuckT > 0.6) { n.stuckT = 0; n.dodgeT = 0.8; n.dodge = pick([-1, 1]); } }
   // ---- trigger
-  if (canShoot && t && n.react <= 0 && n.reloadT <= 0 && n.ready > 0.85 && n.stun <= 0 && Math.abs(angDiff(Math.atan2(t.x - n.x, t.z - n.z), n.yaw)) < 0.35) {
+  if (canShoot && !(riding && n.seat === 0) && t && n.react <= 0 && n.reloadT <= 0 && n.ready > 0.85 && n.stun <= 0 && Math.abs(angDiff(Math.atan2(t.x - n.x, t.z - n.z), n.yaw)) < 0.35) {
     n.fireT -= dt; if (n.fireT > 0) return; const W = WEAPONS[n.weapon]; if (allyInLine(g, n, t, td || 1)) { n.fireT = 0.25; return; }
     aiShoot(g, n, t); n.burst--; n.mag--; if (n.mag <= 0) { n.mag = W.emag; n.reloadT = 2.3; n.burst = 0; }
     if (n.burst > 0) n.fireT = W.rate + 0.03; else { n.fireT = rand(W.gap[0], W.gap[1]); n.burst = Math.round(rand(W.burst[0], W.burst[1])); }

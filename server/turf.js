@@ -1,5 +1,5 @@
 // The war itself: income, captures, the AI commanders, and who has won.
-import { WEAPONS, FAC, CREW_MIN, LOCK_TIME, BAG_EVERY, BAG_CAP, WIN_SHARE, WIN_HOLD, INTERMISSION, rivalOf, clamp } from '../shared/config.js';
+import { WEAPONS, FAC, CREW_MIN, LOCK_TIME, BAG_EVERY, BAG_CAP, WIN_SHARE, WIN_HOLD, TEAM_GOAL, INTERMISSION, rivalOf, clamp } from '../shared/config.js';
 import { collide, roomOf, spot, ROOM } from '../shared/city.js';
 import { rand, d2 } from './util.js';
 import { fit, fighting } from './actor.js';
@@ -26,17 +26,19 @@ export function tileTick(g) { // twice a second
     const f = c.P > 0 ? null : (c.A > 0 && c.B === 0) ? 'A' : (c.B > 0 && c.A === 0) ? 'B' : null; t.contested = (c.A > 0 && c.B > 0) || (!!t.owner && c[rivalOf(t.owner)] > 0);
     if (f && f !== t.owner && reach(g, t, f)) {
       if (t.progFac !== f) { t.progFac = f; t.prog = 0; } t.prog += Math.min(6, 2 + 0.8 * (c[f] - 1));
-      if (t.prog >= 100) { const was = t.owner; setOwner(g, t, f); t.bagT = 20; g.gang[f].taken++; g.all(['fd', `${FAC[f].name} took the ${t.name}${was ? ' from the ' + FAC[was].name : ''}`, f]); for (const h of t.men[f]) { g.award(h, 80, 100, 'Business taken'); h.stats.caps++; } g.saveSoon(); }
+      if (t.prog >= 100) { const was = t.owner; setOwner(g, t, f); t.bagT = 20; g.gang[f].taken++; g.all(['fd', `${FAC[f].name} took the ${t.name}${was ? ' from the ' + FAC[was].name : ''}`, f]); for (const h of t.men[f]) { g.award(h, 80, 100, 'Business taken', true); h.stats.caps++; } g.saveSoon(); }
     } else if (!f || t.progFac !== f) t.prog = Math.max(0, t.prog - 2);
   }
   checkWin(g);
 }
 function checkWin(g) {
   const W = g.war; if (W.over > 0) { W.over -= 0.5; if (W.over <= 0) g.newWar(); return; }
+  const rich = ['A', 'B'].filter((q) => g.gang[q].money >= TEAM_GOAL).sort((a, b) => g.gang[b].money - g.gang[a].money)[0]; if (rich) { won(g, rich, 'cash'); return; }
   const need = needToWin(g), f = own(g, 'A') >= need ? 'A' : own(g, 'B') >= need ? 'B' : null;
   if (f !== W.leader) { if (f) g.all(['fd', `${FAC[f].name} control the city. Break them within ${Math.round(WIN_HOLD / 60)} minutes or they win the war`, f]); else if (W.leader) g.all(['fd', `${FAC[W.leader].name} have lost their grip on the city`, 'dead']); W.leader = f; W.hold = 0; }
-  if (f) { W.hold += 0.5; if (W.hold >= WIN_HOLD) { W.over = INTERMISSION; W.winner = f; g.all(['win', f, W.no]); for (const h of g.humans.values()) if (h.fac === f) g.award(h, 500, 0, 'War won'); g.saveSoon(); } }
+  if (f) { W.hold += 0.5; if (W.hold >= WIN_HOLD) won(g, f, 'turf'); }
 }
+function won(g, f, how) { const W = g.war; W.over = INTERMISSION; W.winner = f; W.how = how; g.all(['win', f, W.no, how]); for (const h of g.humans.values()) if (h.fac === f) g.award(h, 500, 0, 'War won'); g.saveSoon(); }
 
 export function gangCommander(g, f) {
   const G = g.gang[f], hq = g.hq[f], rival = rivalOf(f), mine = g.actors.filter((n) => n.fac === f && !n.dead && !n.human && !n.guard), ownN = own(g, f), behind = Math.max(0, own(g, rival) - ownN), WAGE = 1.25;
@@ -75,7 +77,7 @@ export function policeCommander(g) {
   if (force.length < Math.max(6, 12 - humans) && g.time - g.lastCop > 7) { g.lastCop = g.time; const r = Math.random(); setOrder(g.spawnAI('P', jit(st, 5), r < 0.5 ? 'pistol' : r < 0.7 ? 'smg' : r < 0.88 ? 'shotgun' : 'ak47'), 'patrol', st); }
   for (const t of g.biz.filter((t) => t.heat >= 6 && t.lockT <= 0).sort((a, b) => b.heat - a.heat).slice(0, 3)) {
     const on = force.filter((n) => n.order.tile === t && n.order.type === 'respond').length, free = force.filter((n) => n.order.type === 'patrol' || n.order.type === 'hold').sort((a, b) => dist(a, t) - dist(b, t)); for (let i = 0; i < 5 - on && i < free.length; i++) setOrder(free[i], 'respond', t);
-    if (!t.called) { t.called = true; g.near({ x: t.capX, z: t.capZ }, ['siren'], 180); g.team('P', ['fd', `Shots fired at the ${t.name}`, 'warn']); }
+    if (!t.called) { t.called = true; g.team('P', ['fd', `Shots fired at the ${t.name}`, 'warn']); }
   }
   for (const t of g.biz) {
     const on = force.filter((n) => n.order.tile === t && n.order.type === 'respond'), cops = t.present ? t.present.P : 0; if (t.lockT > 0 || (!on.length && !(t.heat > 0 && t.men && t.men.P.length))) { t.calmT = 0; if (t.heat <= 0) t.called = false; continue; }

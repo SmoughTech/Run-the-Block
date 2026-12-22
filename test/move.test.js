@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BTN, DT, SPEED } from '../shared/config.js';
 import { TILES, props, boxes, cars, spot, roomOf, castBoxes, collide } from '../shared/city.js';
-import { newMove, stepMove, HUG, cameraAt, eyeHeight } from '../shared/move.js';
+import { newMove, stepMove, HUG, cameraAt, eyeHeight, copyMove } from '../shared/move.js';
 const body = { cap: 'stand', slow: 1, armed: true, busy: false }, run = (s, b, yaw, n) => { for (let i = 0; i < n; i++) stepMove(s, { b, yaw }, body, DT); return s; };
 const tap = (s, b, yaw) => { stepMove(s, { b: b | BTN.COVER, yaw }, body, DT); stepMove(s, { b, yaw }, body, DT); };
 // somewhere open: the middle of an avenue
@@ -48,3 +48,24 @@ test('aiming a step or two short of the corner slides you to it and leans you ou
     run(s, BTN.AIM, yaw, 40); assert.equal(s.pk, 1); assert.ok((s.x - end) * right * sd > 0.1, 'past the corner'); run(s, 0, yaw, 20); assert.ok((s.x - end) * right * sd < -0.05 && s.cov === 1, 'and back behind it');
     const m = newMove(c.x, s.z); tap(m, 0, yaw); run(m, 0, yaw, 20); m.sd = sd; const x = m.x; run(m, BTN.AIM, yaw, 30); assert.ok(Math.abs(m.x - x) < 0.05 && !m.pk); }
 });
+const hqOf = (f) => TILES.find((t) => t.kind === 'hq' && t.fac === f), propsOf = (f, k) => { const t = hqOf(f); return props.filter((p) => p.k === k && Math.abs(p.x - t.faceX) < 40 && Math.abs(p.z - t.shopZ) < 40); };
+test('sprinting at a barrel or a road barrier takes you over it; jogging takes a push', () => {
+  for (const [f, k] of [['A', 'drum'], ['P', 'cone'], ['P', 'jersey'], ['A', 'sand']]) { let done = 0; for (const p of propsOf(f, k)) for (const e of [-1, 1]) {
+    const yaw = e > 0 ? 0 : Math.PI, s = newMove(p.x, p.z - e * 3.2), q = { ...s }; collide(q, 0.38); if (Math.hypot(q.x - s.x, q.z - s.z) > 0.01) continue; s.vz = e * 6; let peak = 0, saw = 0; for (let i = 0; i < 50 && (s.z - p.z) * e < 0.8; i++) { stepMove(s, { b: BTN.FWD | BTN.SPRINT, yaw }, body, DT); peak = Math.max(peak, s.y); saw = saw || s.mk; } if (saw === 1 && (s.z - p.z) * e > 0.7) { done++; assert.ok(peak > 0.5); } } assert.ok(done > 0, `${f} ${k}`); }
+  const p = propsOf('P', 'jersey')[0]; let s; for (const e of [1, -1]) { s = newMove(p.x, p.z - e * 0.9); run(s, BTN.FWD, e > 0 ? 0 : Math.PI, 5); assert.ok(!s.mt); run(s, BTN.FWD, e > 0 ? 0 : Math.PI, 40); if ((s.z - p.z) * e > 0.6) return; } assert.fail('never got over');
+});
+test('sprinting at the hood of a car slides you across it; the cabin takes Space', () => {
+  const c = cars.find((q) => !q.police && q.yaw === 0 && Math.abs(q.x) < 300 && [1.6, -0.3].every((v) => [-3, 3].every((u) => { const o = { x: q.x + u, z: q.z + v }, w = { ...o }; collide(w, 0.4); return Math.hypot(w.x - o.x, w.z - o.z) < 0.01; }))); assert.ok(c);
+  const go = (v, b) => { const s = newMove(c.x - 2.8, c.z + v); s.vx = 6; let k = 0; for (let i = 0; i < 60 && s.x < c.x + 1.3; i++) { stepMove(s, { b: b | BTN.FWD, yaw: Math.PI / 2 }, body, DT); k = k || s.mk; } return [k, s.x > c.x + 1.2, s.y < 0.1]; };
+  assert.deepEqual(go(1.6, BTN.SPRINT), [3, true, true]); assert.equal(go(-0.3, BTN.SPRINT)[1], false);
+  const s = newMove(c.x - 1.5, c.z - 0.3); stepMove(s, { b: BTN.JUMP, yaw: Math.PI / 2 }, body, DT); assert.equal(s.mk, 3); run(s, 0, Math.PI / 2, 40); assert.ok(s.x > c.x + 1.2 && s.y === 0);
+});
+test('Space climbs onto the shipping container, you can stand and walk up there, and step off', () => {
+  for (const f of ['A', 'P']) { const p = propsOf(f, 'box')[0], e = [-1, 1].find((k) => { const o = { x: p.x, z: p.z + k * 2.2 }, w = { ...o }; collide(w, 0.38); return Math.hypot(w.x - o.x, w.z - o.z) < 0.01; }), yaw = e > 0 ? Math.PI : 0, s = newMove(p.x, p.z + e * 1.7);
+    run(s, BTN.FWD, yaw, 30); assert.equal(s.y, 0, 'not by walking'); stepMove(s, { b: BTN.JUMP, yaw }, body, DT); assert.equal(s.mk, 2); const c = copyMove(s); run(s, 0, yaw, 40); run(c, 0, yaw, 40); assert.deepEqual(s, c); assert.ok(Math.abs(s.y - p.h) < 0.01); run(s, BTN.FWD, yaw, 6); assert.ok(Math.abs(s.y - p.h) < 0.01); run(s, BTN.BACK, yaw, 60); assert.equal(s.y, 0); }
+});
+test('Space goes over the low cover you are behind, and a wall is still a wall', () => {
+  const p = propsOf('P', 'jersey').find((q) => q.w > 2.5), s = newMove(p.x, p.z - 0.85); tap(s, 0, 0); run(s, 0, 0, 20); assert.equal(s.cov, 2); stepMove(s, { b: BTN.JUMP, yaw: 0 }, body, DT); assert.equal(s.cov, 0); assert.equal(s.mk, 1); run(s, 0, 0, 30); assert.ok(s.z > p.z + 0.6);
+  const { yaw, at } = wall(), w = newMove(at.x, at.z); run(w, BTN.FWD, yaw, 20); stepMove(w, { b: BTN.FWD | BTN.JUMP, yaw }, body, DT); assert.equal(w.mk, 0);
+});
+test('no flames or sandbags at the precinct', () => { for (const k of ['sand', 'drum', 'crate', 'wreck']) assert.equal(propsOf('P', k).length, 0); assert.ok(propsOf('P', 'steel').length === 2 && propsOf('P', 'jersey').length >= 4); });

@@ -1,7 +1,7 @@
 // The city as plain data, generated from a fixed seed, so the server and every
 // client build exactly the same one. No rendering in here.
 import { clamp } from './config.js';
-import { rayCar } from './carshape.js';
+import { rayCar, rollH, PIVOT } from './carshape.js';
 export const MAP = 500, HEX_R = 100, AVE_W = 16, ST_W = 12, NX = 10, NZ = 16, SW = 3.5;
 export const BW = (1000 - (NX + 1) * AVE_W) / NX, BD = (1000 - (NZ + 1) * ST_W) / NZ, PX = BW + AVE_W, PZ = BD + ST_W;
 export const aveX = (i) => -MAP + AVE_W / 2 + i * PX, stZ = (j) => -MAP + ST_W / 2 + j * PZ;
@@ -67,6 +67,8 @@ export function roomOf(x, z) {
   const c = Math.floor((x + MAP - AVE_W) / PX), r = Math.floor((z + MAP - ST_W) / PZ), t = rooms.get(c * 100 + r); if (!t) return null;
   const d = (t.faceX - x) * t.side; return d > 0 && d < ROOM.D && Math.abs(z - t.shopZ) < ROOM.W ? t : null;
 }
+// the craps machine stands where other places have a table
+export const machine = (t) => spot(t, (ROOM.TABLE[0] + ROOM.TABLE[1]) / 2, (ROOM.TABLE[2] + ROOM.TABLE[3]) / 2), SEAT_R = 2.6;
 export const depthIn = (t, x) => (t.faceX - x) * t.side;
 function carve(t) {
   const R = ROOM, box = (d0, d1, l0, l1, h, surf, low, y0) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1; collider(Math.min(a, b), Math.max(a, b), t.shopZ + l0, t.shopZ + l1, h, surf, low, y0); };
@@ -113,7 +115,7 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon
     const side = t.x >= bb[2] ? 1 : -1, fx = bb[2] + side * (BW / 2 - SW), zc = bb[3];
     t.c = bb[0]; t.r = bb[1]; t.side = side; t.faceX = fx; t.shopZ = zc; t.shopX = fx + side * (SW + 1.2); t.outX = fx + side * 6.5; t.outZ = zc; carve(t);
     if (t.kind === 'hq') { t.capX = t.outX; t.capZ = zc; } else { const p = spot(t, 5.2, 0); t.capX = p.x; t.capZ = p.z; }
-    if (t.fac === 'P') for (const dz of [-9, -3, 3, 9]) { const z = zc + dz; parkCar(t.shopX, z, 0xf2f2f2, 0, true); }
+    if (t.fac === 'P') for (const dz of [-9, -3, 3, 9]) { const z = zc + dz; parkCar(t.shopX, z, 0xd2d6dc, 0, true); }
     else for (const dz of [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
 }
@@ -122,8 +124,8 @@ for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const side of [-1
   const x = side < 0 ? blockX0(c) - 1.2 : blockX0(c) + BW + 1.2, z0 = blockZ0(r);
   for (let z = z0 + 5; z < z0 + BD - 4; z += 6.2) {
     if (sr() > 0.42) continue; if (TILES.some((t) => Math.abs(t.shopX - x) < 4 && Math.abs(t.shopZ - z) < 14)) continue;
-    const color = sp(CARS); if (TILES.some((t) => t.kind === 'hq' && Math.abs(t.faceX + t.side * 11.5 - x) < 10 && Math.abs(t.shopZ - z) < 29)) continue; // room for the barricades
-    parkCar(x, z, color, x * 7 % 2 > 1 ? 0 : Math.PI);
+    const color = sp(CARS), beat = Math.hypot(x, z) < 150; if (TILES.some((t) => t.kind === 'hq' && Math.abs(t.faceX + t.side * 11.5 - x) < 10 && Math.abs(t.shopZ - z) < 29)) continue; // room for the barricades
+    parkCar(x, z, beat && cars.length % 2 ? 0xd2d6dc : color, side < 0 ? Math.PI : 0, !!(beat && cars.length % 2)); // squad cars wait round the precinct
   }
 }
 for (const q of solid) if (!q.cut) collider(q.x0, q.x1, q.z0, q.z1, 200, 'brick');
@@ -131,7 +133,7 @@ for (const q of solid) if (!q.cut) collider(q.x0, q.x1, q.z0, q.z1, 200, 'brick'
 // ---- headquarters: both ends of the street are barricaded, with a gap a car can weave through
 // a is measured across the avenue from its centre line, away from the building
 for (const t of TILES) if (t.kind === 'hq') {
-  const put = (k, a, dz, w, d, h) => { const x = t.faceX + t.side * (11.5 + a), z = t.shopZ + dz; props.push({ k, x, z, w, d, h, s: props.length }); collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, k === 'sand' ? 'concrete' : k === 'crate' ? 'brick' : 'metal', h < 1.3); };
+  const put = (k, a, dz, w, d, h) => { if (t.fac === 'P') { k = { wreck: 'steel', sand: 'jersey', crate: 'block', drum: 'cone', box: 'box' }[k]; if (k === 'steel') { d = 0.7; h = 1.15; } } const x = t.faceX + t.side * (11.5 + a), z = t.shopZ + dz; props.push({ k, x, z, w, d, h, s: props.length }); collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, k === 'sand' || k === 'jersey' || k === 'block' ? 'concrete' : k === 'crate' ? 'brick' : 'metal', h < 1.3); };
   t.posts = [];
   for (const e of [-1, 1]) {
     put('wreck', -5.5 * e, 19 * e, 4.3, 1.8, 1.45); put('drum', -2.9 * e, 18.6 * e, 0.7, 0.7, 0.95); put('box', 5 * e, 19.2 * e, 5.6, 2.4, 2.6); put('sand', 9.2, 18.4 * e, 1.9, 0.7, 1.1); put('crate', -10.3, 18.8 * e, 1.3, 1.3, 1.25);
@@ -177,6 +179,20 @@ export const STEP = 0.3;
 export function groundAt(x, z, y, r = 0.22) {
   let g = 0; for (const b of cellAt(x, z)) if (!b.off && !b.y0 && b.h > g && b.h <= y + STEP && x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) g = b.h; return g;
 }
+// What is in the way along a flat ray, for climbing over: { t, out, nx, nz, h, car, hood, side }. t and out are where the ray enters and leaves it.
+const HOOD = 0.96, CAR_TOP = 1.52;
+export function ledge(ax, az, dx, dz, maxT, y) {
+  let best = maxT, out = null; const F = 14;
+  const car = (c, hw, hl) => { const rx = ax - c.x, rz = az - c.z; if (rx * rx + rz * rz > 25) return; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), u = rx * k - rz * s, v = rx * s + rz * k, du = dx * k - dz * s, dv = dx * s + dz * k; if (!slab(u, du, -hw, hw, v, dv, -hl, hl, best) || H.ax < 0) return;
+    const t = H.t, a = H.ax, p = a ? 0 : H.sg, q = a ? H.sg : 0; slab(u + du * F, -du, -hw, hw, v + dv * F, -dv, -hl, hl, F); const e = F - H.t, mid = v + dv * (t + e) / 2, hood = mid > 1.0 || mid < -1.45, h = hood ? HOOD : CAR_TOP; if (h <= y + STEP) return; best = t; out = { t, out: e, nx: p * k + q * s, nz: -p * s + q * k, h, car: true, hood, side: a === 0 }; };
+  for (const cell of new Set([cellAt(ax, az), cellAt(ax + dx * maxT, az + dz * maxT)])) for (const b of cell) {
+    if (b.off || b.y0 || b.h <= y + STEP) continue; if (b.car !== undefined) { car(cars[b.car], 0.9, 2.15); continue; }
+    if (!slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) || H.ax < 0) continue; const t = H.t, a = H.ax, g = H.sg; slab(ax + dx * F, -dx, b.minX, b.maxX, az + dz * F, -dz, b.minZ, b.maxZ, F);
+    best = t; out = { t, out: F - H.t, nx: a ? 0 : g, nz: a ? g : 0, h: b.h, car: false, hood: false, side: true };
+  }
+  for (const m of movers) if (Math.abs(m.ro || 0) < 0.3 && Math.hypot(m.vx || 0, m.vz || 0) < 2) car(m, m.hw, m.hl);
+  return out;
+}
 const H = { t: 0, ax: 0, sg: 0 };
 function slab(O0, D0, a0, b0, O1, D1, a1, b1, best) { // a flat ray against a rectangle
   let t0 = 0, t1 = best, ax = -1;
@@ -214,7 +230,9 @@ export function cast3D(o, d, maxT, skip = null, at = null) {
   if (d.y < -1e-6) { const tg = -o.y / d.y; if (tg < best) { best = tg; hit.t = tg; } }
   const hl = Math.hypot(d.x, d.z), O = [o.x, o.y, o.z], D = [d.x, d.y, d.z]; let ax = 1, t0 = 0;
   const cube = (P, Q) => { t0 = 0; let t1 = best; ax = 1; for (let a = 0; a < 3; a++) { if (Math.abs(Q[a]) < 1e-9) { if (P[a] < _mn[a] || P[a] > _mx[a]) return false; continue; } let ta = (_mn[a] - P[a]) / Q[a], tb = (_mx[a] - P[a]) / Q[a]; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = a; } t1 = Math.min(t1, tb); if (t0 > t1) return false; } return t0 > 0; };
-  const shell = (m, i, mover) => { const s = Math.sin(m.yaw), c = Math.cos(m.yaw), rx = o.x - m.x, rz = o.z - m.z, r = rayCar([rx * c - rz * s, o.y, rx * s + rz * c], [d.x * c - d.z * s, d.y, d.x * s + d.z * c]); if (!r || r.t >= best) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = mover; hit.shell = r; hit.ci = i; };
+  const shell = (m, i, mover) => { const s = Math.sin(m.yaw), c = Math.cos(m.yaw), rx = o.x - m.x, rz = o.z - m.z, P = [rx * c - rz * s, o.y, rx * s + rz * c], Q = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], a = m.ro || 0, sa = Math.sin(a), ca = Math.cos(a);
+    if (a) { const h = P[1] - rollH(a), x = P[0]; P[0] = x * ca + h * sa; P[1] = h * ca - x * sa + PIVOT; const qx = Q[0]; Q[0] = qx * ca + Q[1] * sa; Q[1] = Q[1] * ca - qx * sa; }
+    const r = rayCar(P, Q); if (r && a) { const x = r.n[0]; r.n = [x * ca - r.n[1] * sa, x * sa + r.n[1] * ca, r.n[2]]; } if (!r || r.t >= best) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = mover; hit.shell = r; hit.ci = i; };
   for (let s = 0; s <= best * hl + 12; s += 12) {
     const k = hl > 1e-6 ? s / hl : 0;
     for (const b of cellAt(o.x + d.x * k, o.z + d.z * k)) {
@@ -234,6 +252,11 @@ export function cast3D(o, d, maxT, skip = null, at = null) {
 
 // ---- getting about: the streets are a grid, so nobody needs a path ---------
 const aveIdx = (x) => clamp(Math.round((x - aveX(0)) / PX), 0, NX), stIdx = (z) => clamp(Math.round((z - stZ(0)) / PZ), 0, NZ);
+// the nearest edge of the pavement: { x, z, nx, nz, d }, n pointing into the road
+export function curbNear(x, z) {
+  const i = aveIdx(x), j = stIdx(z), dx = x - aveX(i), dz = z - stZ(j); let out = null; const put = (cx, cz, nx, nz, ok) => { const d = Math.hypot(cx - x, cz - z); if (ok && (!out || d < out.d)) out = { x: cx, z: cz, nx, nz, d }; };
+  const sx = dx < 0 ? -1 : 1, sz = dz < 0 ? -1 : 1; put(aveX(i) + sx * AVE_W / 2, z, -sx, 0, Math.abs(dz) > ST_W / 2 + 0.6); put(x, stZ(j) + sz * ST_W / 2, 0, -sz, Math.abs(dx) > AVE_W / 2 + 0.6); return out;
+}
 const onAve = (x) => { const i = aveIdx(x); return Math.abs(x - aveX(i)) <= AVE_W / 2 + SW ? i : -1; }, onSt = (z) => { const j = stIdx(z); return Math.abs(z - stZ(j)) <= ST_W / 2 + SW ? j : -1; };
 // go round small things in the way (trees, cars, barriers, dumpsters) by whichever corner makes the shorter walk
 const blocked = (px, pz) => { for (const o of cellAt(px, pz)) if (!o.off && !o.y0 && px > o.minX - 0.36 && px < o.maxX + 0.36 && pz > o.minZ - 0.36 && pz < o.maxZ + 0.36) return true; return false; };

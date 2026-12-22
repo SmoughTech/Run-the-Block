@@ -1,12 +1,12 @@
 // Everything drawn over the game. Reads state, never decides anything.
-import { UPGRADES, magOf, FAC, WEAPONS, PRICE, PARTS, PART_NAMES, MAX_BANDAGES, VEST_HP, RANK_XP, rankOf, rankName, squadMax, WEAPON_BY_ID, clamp } from '../shared/config.js';
+import { TEAM_GOAL, UPGRADES, magOf, FAC, WEAPONS, PRICE, PARTS, PART_NAMES, MAX_BANDAGES, VEST_HP, RANK_XP, rankOf, rankName, WEAPON_BY_ID, clamp } from '../shared/config.js';
 import { roomOf, TILES, HEX_R, NX, NZ, BW, BD, blockX0, blockZ0, PARK, tileAt, alleys } from '../shared/city.js';
 export const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const set = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } }, money = (n) => '$' + Math.floor(n).toLocaleString('en-US'), mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const line = (box, html, cls, max, ms) => { const d = document.createElement('div'); d.className = cls || ''; d.innerHTML = html; box.append(d); while (box.children.length > max) box.firstChild.remove(); setTimeout(() => { d.style.opacity = 0; }, ms); setTimeout(() => d.remove(), ms + 900); };
 export const log = (text, cls) => line($('log'), esc(text), cls, 9, 7500), chatLine = (n, f, s, all) => line($('log'), `<span class="${f || 'C'}">${esc(n)}${all ? ' (all)' : ''}:</span> ${esc(s)}`, '', 9, 12000);
 export const killLine = (k, kf, v, vf, w) => line($('kills'), `${k ? `<span class="${kf}">${esc(k)}</span>` : ''}<s>${esc(w)}</s><span class="${vf}">${esc(v)}</span>`, '', 7, 7000);
-export const award = (why, xp, cash) => line($('aw'), `${esc(why)}${cash ? ` <b>${cash > 0 ? '+' : '−'}$${Math.abs(cash)}</b>` : ''}${xp ? ` ${xp > 0 ? '+' : '−'}${Math.abs(xp)} XP` : ''}`, '', 4, 2400);
+export const award = (why, xp, cash, theirs) => line($('aw'), `${esc(why)}${cash ? ` <b>${cash > 0 ? '+' : '−'}$${Math.abs(cash)}</b>` : ''}${theirs ? ` and $${theirs} to the gang` : ''}${xp ? ` ${xp > 0 ? '+' : '−'}${Math.abs(xp)} XP` : ''}`, '', 4, 2400);
 let hitT; export function hitmark() { const c = $('cross'); c.classList.add('hit'); clearTimeout(hitT); hitT = setTimeout(() => c.classList.remove('hit'), 90); }
 export function damageFrom(a, yaw) { const i = document.createElement('i'), r = yaw - a; i.style.transform = `rotate(${r}rad) translateY(-120px)`; $('dmg').append(i); requestAnimationFrame(() => { i.style.opacity = 0; }); setTimeout(() => i.remove(), 1000); }
 // ---- body doll -------------------------------------------------------------
@@ -21,13 +21,13 @@ export function me(S) {
   set($('ammo'), drv ? `<b>${Math.round(Math.abs(S.speed || 0) * 2.24)}</b><span>mph${s.carHp < 0.95 ? `, ${Math.ceil(s.carHp * 100)}%` : ''}</span>` : W && S.alive ? (S.reloading ? '<span>Reloading</span>' : `<b>${S.ammo}</b><span>${s.reserve}</span>`) : '');
   if (S.partsDirty && m.parts) { S.partsDirty = false; m.parts.forEach((v, i) => { const p = $('d-' + PART_NAMES[i]); p.style.fill = v === -2 ? 'none' : v === -1 ? '#ff9a2e' : `color-mix(in srgb, #e9e6df ${v}%, #c4261b)`; p.style.stroke = v === -2 ? '#ff4a3a' : 'none'; p.style.strokeDasharray = '2 2'; }); }
   const bad = [...new Set(m.w.map((k) => WOUND[k] || (/femoral|iliac|brachial|carotid/.test(k) ? 'artery' : null)).filter(Boolean))]; set($('wounds'), S.alive && bad.length ? 'Hit: ' + bad.join(', ') : '');
-  set($('crew'), m.crew.length ? `Crew ${m.crew.length}/${squadMax(rankOf(m.xp))}<br>` + m.crew.map(([, w, b]) => `${w ? WEAPONS[WEAPON_BY_ID[w]].name : 'Unarmed'} <span class="${b > 75 ? 'good' : b > 45 ? 'warn' : 'gone'}">${b > 75 ? 'fit' : b > 45 ? 'wounded' : 'bad'}</span>`).join('<br>') : '');
+  set($('crew'), m.crew.length ? 'Your recruit<br>' + m.crew.map(([, w, b]) => `${w ? WEAPONS[WEAPON_BY_ID[w]].name : 'Unarmed'} <span class="${b > 75 ? 'good' : b > 45 ? 'warn' : 'gone'}">${b > 75 ? 'fit' : b > 45 ? 'wounded' : 'bad'}</span>`).join('<br>') : '');
   $('vig').style.opacity = S.alive ? clamp((62 - s.blood) / 55, 0, 0.9) + (S.hurtFlash > 0 ? 0.35 : 0) : 0;
 }
 export function war(S) {
-  const w = S.world; if (!w) return; const n = w.tiles.length - 3, a = w.g.A.h, b = w.g.B.h; set($('wa'), String(a)); set($('wb'), String(b)); set($('wam'), `${money(w.g.A.m)} +${w.g.A.i}/s`); set($('wbm'), `${money(w.g.B.m)} +${w.g.B.i}/s`);
+  const w = S.world; if (!w) return; const n = w.tiles.length - 3, a = w.g.A.h, b = w.g.B.h; set($('wa'), String(a)); set($('wb'), String(b)); set($('wam'), `${money(w.g.A.m)} of ${money(TEAM_GOAL)}`); set($('wbm'), `${money(w.g.B.m)} of ${money(TEAM_GOAL)}`);
   let h = ''; for (let i = 0; i < n; i++) h += `<i class="${i < a ? 'A' : i >= n - b ? 'B' : ''}${i === w.war.need - 1 || i === n - w.war.need ? ' m' : ''}"></i>`; set($('bar'), h);
-  set($('clock'), w.war.over > 0 ? `${FAC[w.war.win].name} won the war. A new one starts in <b>${w.war.over}s</b>` : w.war.lead ? `${FAC[w.war.lead].name} win in <b>${mmss(w.war.left)}</b> unless they drop below ${w.war.need}` : `War ${w.war.no}: hold ${w.war.need} of ${n} businesses for 15 minutes to win`);
+  set($('clock'), w.war.over > 0 ? `${FAC[w.war.win].name} won the war${w.war.how === 'cash' ? ' on money' : ''}. A new one starts in <b>${w.war.over}s</b>` : w.war.lead ? `${FAC[w.war.lead].name} win in <b>${mmss(w.war.left)}</b> unless they drop below ${w.war.need}` : `War ${w.war.no}: hold ${w.war.need} of ${n} businesses for 15 minutes, or bank ${money(TEAM_GOAL)}, to win`);
 }
 export function where(S) {
   const w = S.world; if (!w || !S.pos) return; const i = tileAt(S.pos.x, S.pos.z), t = TILES[i], q = w.tiles[i], d = Math.round(Math.hypot(S.pos.x - t.capX, S.pos.z - t.capZ)), [own, prog, pf, lock, heat, con] = q; let s = `<b>${esc(t.name)}</b><br>`;

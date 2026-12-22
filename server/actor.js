@@ -10,7 +10,7 @@ export function makeActor(g, fac, pos, weapon, human = null) {
   const a = {
     ...newMove(pos.x, pos.z), id: g.nextId(), fac, human, yaw: rand(0, 6.28), pitch: 0, speed: 0, md: 0, car: null, seat: -1, bag: 0, guard: null, ph: rand(0, 6), t: rand(0, 10), cap: 'stand', crouch: false,
     seed: (Math.random() * 1e6) | 0, parts: freshParts(), blood: 100, bleed: 0, internal: 0, w: { lungs: 0 }, emit: [], pelvisBroken: false, dazed: 0, stun: 0, shock: 0, downT: 0, onFloor: false, floorMode: null, floorDir: 1, riseT: 0, riseDur: 1, decT: 0,
-    dead: false, deadT: 0, gone: false, weapon: null, ready: 0, reloadT: 0, reloadK: -1, vest: 0, shield: 0, busy: false, leftOK: true, rightOK: true, kx: 0, kz: 0, hist: [],
+    dead: false, deadT: 0, gone: false, weapon: null, ready: 0, reloadT: 0, reloadK: -1, vest: 0, shield: 0, busy: false, drag: null, dragger: null, hd: 0, stomp: 0, stomped: 0, victim: null, loaded: false, leftOK: true, rightOK: true, kx: 0, kz: 0, hist: [],
     hotT: 0, crimT: 0, wantedT: 0, shotFac: null, lastHitBy: null, lastHitT: -99, assists: new Map(), tgt: null, copHitT: 0,
     // AI only
     boss: null, order: null, dest: { x: pos.x, z: pos.z }, arrived: false, holdT: 0, waitT: 0, lane: newLane(), scanT: rand(0, 0.4), react: 0, seenT: 99, lastPos: null, strafe: 0, strafeT: 0, fireT: 0.4, burst: 1, mag: 0,
@@ -40,7 +40,7 @@ export const fit = (m) => fighting(m) && (m.cap === 'stand' || m.cap === 'hop');
 
 export function flagsOf(a) {
   return (a.ready > 0.75 ? F.READY : a.ready > 0.35 ? F.HALF : 0) | (a.crouch ? F.CROUCH : 0) | (a.dazed > 0 ? F.DAZED : 0) | (a.w.gut || a.w.heart ? F.GUT : 0) | (a.panic ? F.PANIC : 0) | (a.w.lungs ? F.LUNGS : 0) | (a.blood < 70 ? F.WEAK : 0)
-    | (a.floorDir > 0 ? F.FACEDOWN : 0) | (a.w.spine || a.pelvisBroken ? F.LEGSDEAD : 0) | (a.vest > 0 ? F.VEST : 0) | (a.busy ? F.BUSY : 0) | (a.shield > 0 ? F.SHIELD : 0) | (a.bleed > 0.6 ? F.BLEED : 0) | (a.bag ? F.CARRY : 0);
+    | (a.floorDir > 0 ? F.FACEDOWN : 0) | (a.w.spine || a.pelvisBroken ? F.LEGSDEAD : 0) | (a.vest > 0 ? F.VEST : 0) | (a.busy ? F.BUSY : 0) | (a.shield > 0 ? F.SHIELD : 0) | (a.bleed > 0.6 ? F.BLEED : 0) | (a.bag ? F.CARRY : 0) | (a.drag || a.stomp > 0 ? F.DRAG : 0);
 }
 // everything a client needs when it first meets this person
 export function describe(a) {
@@ -96,6 +96,7 @@ export function damagePart(g, a, name, dmg, dir) {
   else if (name === 'pelvis' && !a.pelvisBroken && p.hp <= p.max * 0.5) { a.pelvisBroken = true; tell(g, a, 'Pelvis shattered', 'brk'); }
   else if (p.hp <= 0) kill(g, a, dir, 'torn apart');
 }
+export function stompHead(g, a, dir) { for (const n of ['jaw', 'head']) { a.parts[n].hp = 0; if (a.parts[n].state !== 2) setPart(g, a, n, 2, dir); } tell(g, a, 'Curb stomped', 'gone'); kill(g, a, dir, 'curb stomped'); }
 // Losing the right arm costs you anything but a pistol, which goes to the left hand.
 function armLost(g, a) { a.leftOK = okLimb(a, 'armL'); a.rightOK = false; if (a.weapon && !(a.human && a.weapon === 'pistol' && a.leftOK)) dropGun(g, a); }
 

@@ -42,3 +42,6 @@ export function seatGun(seat, rel, long, out) {
   if (o > -0.35 || o < -2.9) { out.x = side * ((long ? 0.66 : 0.86) - Math.abs(u)); out.y = 1.21; out.z = 0.06 + 0.2 * c; out.window = true; } else { out.x = s * 0.26; out.y = 1.16; out.z = 0.1 + 0.22 * c; out.window = false; }
   return out;
 }
+// Rolling over. The car turns about its long axis, resting on whichever corner is lowest; h is how high its middle then is.
+const CORNERS = [[0.9, -0.62], [-0.9, -0.62], [0.65, 0.9], [-0.65, 0.9], [0.92, 0.3], [-0.92, 0.3]];
+export const PIVOT = 0.62, rollH = (r) => { const s = Math.sin(r), c = Math.cos(r); let m = 0; for (const [x, y] of CORNERS) m = Math.max(m, -(x * s + y * c)); return m; };
