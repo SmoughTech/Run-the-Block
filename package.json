@@ -1,13 +1,14 @@
 {
   "name": "run-the-block",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Large-scale online turf war for up to 64 players",
   "type": "module",
   "scripts": {
     "start": "node server/index.js",
     "test": "node --test",
-    "bots": "node tools/bots.js"
+    "bots": "node tools/bots.js",
+    "release": "node tools/release.js"
   },
   "engines": {
     "node": ">=20"

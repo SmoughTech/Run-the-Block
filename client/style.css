@@ -1,5 +1,5 @@
 :root { --red: #ff6a55; --green: #5fe08e; --blue: #86b4ff; --amber: #ffb454; --ink: #0b0e15; --paper: #e9e6df; --dim: #a3a8b5; --line: rgba(233,230,223,.16); }
-* { box-sizing: border-box; } [hidden] { display: none; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper); font: 400 15px/1.45 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", Arial, sans-serif; user-select: none; }
 canvas { display: block; } button, input, select { font: inherit; color: inherit; } h1, h2, p { margin: 0; }
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.85); font-variant-numeric: tabular-nums; } #hud > * { position: absolute; }

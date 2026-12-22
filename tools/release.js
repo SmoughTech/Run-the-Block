@@ -1,0 +1,33 @@
+// Packs the game for the launcher:  npm run release -- 0.3.0 [http://server-address]
+// The address is remembered in release/settings.json, so give it only when it changes.
+// Writes release/game-<version>.zip and release/latest.json. Players get it once both are pushed.
+import { readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join, posix, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { zip } from './zip.js';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url)), at = (p) => join(ROOT, p), read = (p) => readFileSync(at(p), 'utf8'), pkg = JSON.parse(read('package.json'));
+const version = process.argv[2] || pkg.version; if (!/^\d+\.\d+\.\d+$/.test(version)) { console.error('Give a version like 0.3.0'); process.exit(1); }
+writeFileSync(at('package.json'), read('package.json').replace(/"version": "[^"]*"/, `"version": "${version}"`));
+writeFileSync(at('shared/config.js'), read('shared/config.js').replace(/VERSION = '[^']*'/, `VERSION = '${version}'`));
+
+// follow the imports from the page's script, so only the parts of three.js in use are shipped
+const MAP = (p) => (p.startsWith('/three/addons/') ? 'node_modules/three/examples/jsm/' + p.slice(14) : p.startsWith('/three/') ? 'node_modules/three/build/' + p.slice(7) : p.startsWith('/shared/') ? p.slice(1) : 'client' + p);
+const PACK = (p) => (p.startsWith('/three/') || p.startsWith('/shared/') ? p.slice(1) : 'client' + p), text = /\.(js|cjs|json|html|css|svg)$/;
+const files = new Map(), add = (name, path) => files.set(name, text.test(name) ? Buffer.from(readFileSync(at(path), 'utf8').replace(/\r\n/g, '\n')) : readFileSync(at(path)));
+const seen = new Set(), queue = ['/main.js'];
+while (queue.length) {
+  const p = queue.pop(); if (seen.has(p)) continue; seen.add(p); add(PACK(p), MAP(p));
+  for (const [, , s] of files.get(PACK(p)).toString().matchAll(/^\s*(import|export|\})[^'"\n;]*?(?:from\s*)?['"]([^'"\n]+)['"]\s*;/gm)) { if (s === 'three') queue.push('/three/three.module.js'); else if (s.startsWith('three/addons/')) queue.push('/' + s); else if (s.startsWith('.')) queue.push(posix.join(posix.dirname(p), s)); }
+}
+for (const f of readdirSync(at('client'))) if (!f.endsWith('.js')) add('client/' + f, 'client/' + f);
+for (const f of readdirSync(at('desktop'))) add('desktop/' + f, 'desktop/' + f);
+add('three/LICENSE', 'node_modules/three/LICENSE');
+
+const data = zip([...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, d]) => ({ name, data: d }))), name = `game-${version}.zip`, S = JSON.parse(read('release/settings.json'));
+if (process.argv[3]) { S.server = new URL(process.argv[3]).origin; writeFileSync(at('release/settings.json'), JSON.stringify(S, null, 2) + '\n'); }
+for (const f of readdirSync(at('release'))) if (/^game-.*\.zip$/.test(f) && f !== name) rmSync(at('release/' + f));
+writeFileSync(at('release/' + name), data);
+writeFileSync(at('release/latest.json'), JSON.stringify({ version, server: S.server, game: { url: S.files + name, sha256: createHash('sha256').update(data).digest('hex'), size: data.length }, runtime: S.runtime }, null, 2) + '\n');
+console.log(`Version ${version}: ${files.size} files, ${(data.length / 1024).toFixed(0)} KB. Server: ${S.server}`);

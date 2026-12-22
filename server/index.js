@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
-import { DT } from '../shared/config.js';
+import { DT, VERSION } from '../shared/config.js';
 import { Game } from './game.js';
 import { Store } from './store.js';
 import { attach } from './net.js';
@@ -20,7 +20,7 @@ setInterval(() => { shown = { ...perf }; Object.assign(perf, { ticks: 0, sum: 0,
 const server = createServer(async (req, res) => {
   try {
     const url = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
-    if (url === '/health') { const p = { players: game.humans.size, people: game.actors.length, tickAvgMs: +(shown.sum / (shown.ticks || 1)).toFixed(2), tickMaxMs: +shown.max.toFixed(2), lateTicks: shown.over, sentBytes: net.stats.bytes }; res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(p)); return; }
+    if (url === '/health') { const p = { version: VERSION, players: game.humans.size, people: game.actors.length, tickAvgMs: +(shown.sum / (shown.ticks || 1)).toFixed(2), tickMaxMs: +shown.max.toFixed(2), lateTicks: shown.over, sentBytes: net.stats.bytes }; res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(p)); return; }
     const [pre, dir] = OPEN.find(([p]) => url.startsWith(p)), file = normalize(join(dir, url === '/' ? 'index.html' : url.slice(pre.length))); if (!file.startsWith(dir + sep)) { res.writeHead(403).end(); return; }
     const body = await readFile(file); res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': pre.startsWith('/three') ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff' }).end(req.method === 'HEAD' ? undefined : body);
   } catch (e) { res.writeHead(e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : 400).end(); }

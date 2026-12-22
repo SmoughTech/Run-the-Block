@@ -1,6 +1,6 @@
 // Ties it together: connection, input, prediction, camera and the frame loop.
 import * as THREE from 'three';
-import { DT, TICK, INTERP_MS, BTN, WEAPONS, WEAPON_BY_ID, FAC, clamp, angDiff, rankName, rankOf } from '../shared/config.js';
+import { VERSION, DT, TICK, INTERP_MS, BTN, WEAPONS, WEAPON_BY_ID, FAC, clamp, angDiff, rankName, rankOf } from '../shared/config.js';
 import { TILES, tileAt, cast3D } from '../shared/city.js';
 import { M_SNAP, ENT_BYTES, SELF_BYTES, writeCmd, readEnt, readSelf, F } from '../shared/protocol.js';
 import { stepMove, cameraAt, eyeHeight, shotSpread, isSprint, canUseGun, clampPitch } from '../shared/move.js';
@@ -26,17 +26,18 @@ function sideCounts() { for (const b of document.querySelectorAll('#sides button
 $('name').value = store.get('name', ''); $('enter').addEventListener('submit', (e) => { e.preventDefault(); const n = $('name').value.trim(); if (!n) { $('err').textContent = 'Give yourself a street name first.'; return; } store.set('name', n); snd.unlock(); connect(n); });
 for (const b of document.querySelectorAll('#sides button')) b.addEventListener('click', () => { snd.unlock(); $('sideerr').textContent = ''; if (b.dataset.f === S.fac) { S.alive ? play() : show('map'); return; } send({ t: 'side', f: b.dataset.f }); });
 $('big').addEventListener('click', (e) => { const i = hud.mapAt(e); hud.select(i); if (!deploying()) send({ t: 'vote', i }); drawMap(); }); $('big').addEventListener('dblclick', () => { if (deploying()) $('deploy').click(); });
-$('deploy').addEventListener('click', () => send({ t: 'go', i: hud.selected })); $('mapside').addEventListener('click', () => show('sides')); $('pside').addEventListener('click', () => show('sides')); $('resume').addEventListener('click', play); $('goods').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { send({ t: 'buy', i: b.dataset.i }); snd.play('buy'); } });
-$('q').value = store.get('q', 'high'); $('vol').value = store.get('vol', '0.8'); $('sens').value = store.get('sens', '1'); $('q').onchange = () => { setQuality($('q').value); store.set('q', $('q').value); }; $('vol').oninput = () => { snd.setVolume(+$('vol').value); store.set('vol', $('vol').value); }; $('sens').oninput = () => store.set('sens', $('sens').value); snd.setVolume(+$('vol').value); if ($('q').value !== 'high') setQuality($('q').value);
+$('deploy').addEventListener('click', () => send({ t: 'go', i: hud.selected })); $('mapside').addEventListener('click', () => show('sides')); $('pside').addEventListener('click', () => show('sides')); $('resume').addEventListener('click', play); if (window.rtbDesktop) { $('quit').hidden = false; $('quit').addEventListener('click', () => window.close()); } $('goods').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { send({ t: 'buy', i: b.dataset.i }); snd.play('buy'); } });
+$('q').value = store.get('q', 'high'); $('fps').value = store.get('fps', '60'); $('fps').onchange = () => store.set('fps', $('fps').value); $('vol').value = store.get('vol', '0.8'); $('sens').value = store.get('sens', '1'); $('q').onchange = () => { setQuality($('q').value); store.set('q', $('q').value); }; $('vol').oninput = () => { snd.setVolume(+$('vol').value); store.set('vol', $('vol').value); }; $('sens').oninput = () => store.set('sens', $('sens').value); snd.setVolume(+$('vol').value); if ($('q').value !== 'high') setQuality($('q').value);
 
 // ---- connection ------------------------------------------------------------
 const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 function key() { let k = store.get('key', ''); if (k.length < 16) { k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.set('key', k); } return k; }
 function connect(name) {
-  if (ws) return; $('err').textContent = 'Connecting…'; let said = false; ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); ws.binaryType = 'arraybuffer';
-  ws.onopen = () => send({ t: 'hi', name, key: window.rtb.key || key() });
+  if (ws) return; $('err').textContent = 'Connecting…'; let wasIn = false; let said = false; const at = new URL(window.rtbDesktop?.server || location.href); // the desktop game is told where its server is
+  ws = new WebSocket(`${at.protocol === 'https:' ? 'wss' : 'ws'}://${at.host}/ws`); ws.binaryType = 'arraybuffer';
+  ws.onopen = () => send({ t: 'hi', v: VERSION, name, key: window.rtb.key || key() });
   ws.onmessage = (e) => { lastMsg = performance.now(); if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'no') said = m.why; ON[m.t]?.(m); } else snapshot(new DataView(e.data)); };
-  ws.onclose = () => { ws = null; reset(); mode = 'menu'; show('menu'); $('err').textContent = said || 'Lost the connection to the server. Try again.'; };
+  ws.onclose = () => { wasIn = mode === 'play'; ws = null; reset(); mode = 'menu'; show('menu'); $('err').textContent = said || (mode === 'menu' && !wasIn ? 'The server is not answering. It may be down or restarting.' : 'Lost the connection to the server. Try again.'); wasIn = false; };
 }
 function reset() { for (const p of people.values()) p.dispose(); people.clear(); for (const p of pickups.values()) scene.remove(p.o); pickups.clear(); myId = 0; offset = null; pending.length = 0; Object.assign(S, { fac: null, alive: false, me: null, self: null, blips: [], marks: [] }); }
 setInterval(() => { send({ t: 'pi', c: performance.now(), p: Math.round(ping) }); }, 2000);
@@ -93,7 +94,7 @@ let chatAll = false; function openChat(all) { chatAll = all; $('chat').hidden = 
 addEventListener('keydown', (e) => {
   if (mode !== 'play' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if ($('board').hidden) { $('board').hidden = false; hud.board(S); } return; } if (e.repeat) return;
   if (e.code === 'KeyM' && S.fac && (!screen || (screen === 'map' && S.alive))) { screen === 'map' ? play() : show('map'); return; } if (e.code === 'KeyB' && S.alive) { if (screen === 'shop') play(); else if (!screen && nearShop()) { shopTile = nearShop(); hud.shop(S, shopTile); show('shop'); $('hud').hidden = false; } return; }
-  if (e.code === 'Escape' && screen && screen !== 'menu' && S.alive) { play(); return; } if (screen) return; if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); openChat(e.code === 'KeyT'); return; } keys.add(e.code); if (!S.alive) return;
+  if (e.code === 'Escape' && screen && screen !== 'menu' && S.alive) { play(); return; } if (screen) return; if (e.code === 'Escape' && document.pointerLockElement) { document.exitPointerLock(); return; } if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); openChat(e.code === 'KeyT'); return; } keys.add(e.code); if (!S.alive) return;
   const n = /^Digit([1-4])$/.exec(e.code); if (n) equip(WEAPON_BY_ID[+n[1]]); if (e.code === 'KeyR') { send({ t: 'rl' }); } if (e.code === 'KeyE' && nearPickup()) send({ t: 'tk' }); if (e.code === 'KeyF' && hover) { send({ t: 'rc', i: hover.id }); } if (e.code === 'KeyQ') { const h = cast3D(cam, { x: cam.dx, y: cam.dy, z: cam.dz }, 300), t = Math.min(300, h.t); send({ t: 'mark', x: cam.x + cam.dx * t, z: cam.z + cam.dz * t }); }
 }); addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') $('board').hidden = true; });
 function nearPickup() { let b = null, r = 2; for (const p of pickups.values()) { const d = Math.hypot(p.x - S.pos.x, p.z - S.pos.z); if (d < r) { r = d; b = p; } } return b; }
@@ -108,9 +109,12 @@ function look() {
 const ptEls = []; function points() { const L = [], w = S.world, f = w && S.fac ? w.focus[S.fac] : -1; if (f >= 0) L.push({ x: TILES[f].capX, y: 7, z: TILES[f].capZ, s: 'Target', c: '#ffb454' }); S.marks = S.marks.filter((m) => m.t > performance.now()); for (const m of S.marks) L.push({ x: m.x, y: 2, z: m.z, s: m.n, c: '#fff' }); while (ptEls.length < L.length) { const e = document.createElement('div'); $('points').append(e); ptEls.push(e); } ptEls.forEach((e, i) => { const p = L[i]; if (!p) { e.hidden = true; return; } _a.set(p.x, p.y, p.z).project(camera); const off = _a.z > 1 || Math.abs(_a.x) > 1 || Math.abs(_a.y) > 1; e.hidden = off; if (off) return; e.style.left = (_a.x + 1) * 50 + '%'; e.style.top = (1 - _a.y) * 50 + '%'; e.style.color = p.c; e.textContent = `${p.s} ${Math.round(Math.hypot(p.x - S.pos.x, p.z - S.pos.z))} m`; }); }
 
 // ---- the frame -----------------------------------------------------------------
-let last = performance.now(), slow = 0, fps = 60, beatT = 0; const intro = { a: 0 };
+let crossGap = '', last = performance.now(), due = 0, slow = 0, fps = 60, beatT = 0; const intro = { a: 0 };
 function frame(t) {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, (t - last) / 1000); last = t; step(dt); render();
+  requestAnimationFrame(frame);
+  // never draw faster than asked, and slow down behind menus or when another window is in use
+  const max = +$('fps').value, rest = screen || !document.hasFocus() ? Math.min(max || 30, 30) : max; if (rest) { if (t < due - 1) return; due = Math.max(due + 1000 / rest, t); }
+  const dt = Math.min(0.1, (t - last) / 1000); last = t; step(dt); render();
 }
 function step(dt) {
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05; const ms = now(); acc += dt; if (S.alive && myId) { let n = 0; while (acc >= DT && n++ < 6) { acc -= DT; command(); } if (acc > DT) acc = 0; } else acc = 0; S.hurtFlash -= dt;
@@ -123,7 +127,7 @@ function step(dt) {
   if (me && (S.alive || performance.now() < hideAt)) {
     const crouch = me.flags & F.CROUCH, eye = S.alive ? eyeHeight(me.cap, crouch) : 1.4; me.eye = (me.eye ?? eye) + (eye - (me.eye ?? eye)) * Math.min(1, dt * 10); const aim = S.alive ? pred?.aim || 0 : 0; cameraAt(me.x, me.z, S.yaw, S.pitch, aim, me.eye, cam); if (!S.alive) { cam.x -= cam.dx * 1.2; cam.z -= cam.dz * 1.2; cam.y += 0.8; } me.cd = cam.dist < (me.cd ?? 9) ? cam.dist : (me.cd ?? cam.dist) + (cam.dist - me.cd) * Math.min(1, dt * 8); if (S.alive) { cam.x = cam.px - cam.dx * me.cd; cam.y = Math.max(0.25, cam.py - cam.dy * me.cd); cam.z = cam.pz - cam.dz * me.cd; }
     camera.position.set(cam.x, cam.y, cam.z); _a.set(cam.x + cam.dx, cam.y + cam.dy, cam.z + cam.dz); camera.lookAt(_a); const fov = 64 - 20 * aim; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    if (S.alive) { const W = WEAPONS[S.gun], sp = W ? shotSpread(W, aim, me.speed, bloom, crouch, !(me.leftOK && me.rightOK)) : 0.02; $('cross').style.setProperty('--g', (3 + sp / Math.tan(fov * Math.PI / 360) * innerHeight / 2).toFixed(1) + 'px'); } $('cross').classList.toggle('off', !S.alive || !S.gun);
+    if (S.alive) { const W = WEAPONS[S.gun], sp = W ? shotSpread(W, aim, me.speed, bloom, crouch, !(me.leftOK && me.rightOK)) : 0.02; const gap = (3 + sp / Math.tan(fov * Math.PI / 360) * innerHeight / 2).toFixed(1) + 'px'; if (gap !== crossGap) $('cross').style.setProperty('--g', (crossGap = gap)); } $('cross').classList.toggle('off', !S.alive || !S.gun);
   } else { // drifting over the avenue behind the menus
     intro.a += dt; const z = -150 + Math.sin(intro.a * 0.03) * 120; camera.position.set(aveNear + Math.sin(intro.a * 0.05) * 3, 3.4, z); camera.lookAt(aveNear + 1.5, 4.6, z + 40); if (camera.fov !== 58) { camera.fov = 58; camera.updateProjectionMatrix(); } if (!S.alive && mode === 'play' && !screen && S.fac) show('map');
   }

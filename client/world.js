@@ -9,7 +9,7 @@ import { FAC } from '../shared/config.js';
 import { box, cyl, merge, canvasTex, rng, paint } from './geo.js';
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 document.body.prepend(renderer.domElement);
 export const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900);
 const FOG = new THREE.Color(0x232c44); scene.fog = new THREE.Fog(FOG, 35, 400); scene.background = FOG;
@@ -196,6 +196,6 @@ export function updateWorld(dt, pos) {
   const s = 150 / 2048; moon.target.position.set(Math.round(pos.x / s) * s, 0, Math.round(pos.z / s) * s); moon.position.copy(moon.target.position).add(MOON); // snapped, so shadows do not swim
   if (nt <= 0) { nt = 0.25; near = [...shops].sort((a, b) => Math.hypot(a.t.faceX - pos.x, a.t.shopZ - pos.z) - Math.hypot(b.t.faceX - pos.x, b.t.shopZ - pos.z)).slice(0, 4); near.forEach((n, i) => { U.uNeonP.value[i].set(n.t.faceX + n.t.side * 1.6, 5, n.t.shopZ, 24); }); }
   near.forEach((n, i) => { const fl = n.t.i % 5 === 2 && Math.sin(U.uTime.value * 23) * Math.sin(U.uTime.value * 7.3) > 0.72 ? 0.35 : 1; U.uNeonC.value[i].copy(n.neon).multiplyScalar(0.5 * fl); });
-  const b = Math.floor(U.uTime.value * 5) % 2; for (const m of beacons) { const on = m.userData.red === b; m.material.color.setRGB(m.userData.red ? (on ? 5 : 0.2) : 0.02, 0.05, m.userData.red ? 0.02 : (on ? 6 : 0.3)); }
+  const b = Math.floor(U.uTime.value * 5) % 2; for (const m of beacons) { m.visible = m.position.distanceToSquared(camera.position) > 4; const on = m.userData.red === b; m.material.color.setRGB(m.userData.red ? (on ? 5 : 0.2) : 0.02, 0.05, m.userData.red ? 0.02 : (on ? 6 : 0.3)); }
 }
-export function render() { if (settings.bloom) composer.render(); else renderer.render(scene, camera); }
+let frameNo = 0; export function render() { if (frameNo++ % 2 === 0) renderer.shadowMap.needsUpdate = true; /* shadows every other frame */ if (settings.bloom) composer.render(); else renderer.render(scene, camera); }

@@ -1,6 +1,6 @@
 // Sockets. Clients send intentions; nothing they say about results is believed.
 import { WebSocketServer } from 'ws';
-import { MAX_PLAYERS, SNAP_EVERY, VIEW_IN, VIEW_OUT, WEAPONS } from '../shared/config.js';
+import { VERSION, MAX_PLAYERS, SNAP_EVERY, VIEW_IN, VIEW_OUT, WEAPONS } from '../shared/config.js';
 import { M_CMD, M_SNAP, ENT_BYTES, SELF_BYTES, readCmd, writeEnt, writeSelf } from '../shared/protocol.js';
 import { describe, flagsOf } from './actor.js';
 import { Human } from './player.js';
@@ -8,7 +8,10 @@ const clean = (s, n) => String(s ?? '').replace(/[\p{C}<>&]/gu, '').replace(/\s+
 
 export function attach(server, game, store) {
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048, perMessageDeflate: false }), stats = { bytes: 0 };
-  wss.on('connection', (ws) => {
+  const perIp = new Map(); // one address may hold a household's worth of connections, not a flood
+  wss.on('connection', (ws, req) => {
+    const peer = req.socket.remoteAddress || '', local = /^(::1|127\.|::ffff:127\.)/.test(peer), ip = local ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : peer; // a proxy on this machine says who is behind it
+    if (ip) { const n = (perIp.get(ip) || 0) + 1; if (n > 8 || wss.clients.size > MAX_PLAYERS * 3) { ws.close(1013); return; } perIp.set(ip, n); ws.on('close', () => { const k = perIp.get(ip) - 1; k > 0 ? perIp.set(ip, k) : perIp.delete(ip); }); }
     ws.binaryType = 'arraybuffer'; let h = null, budget = 60, last = Date.now(), chatAt = 0; const conn = { ws, ping: 0, json(m) { if (ws.readyState === 1) { const s = JSON.stringify(m); stats.bytes += s.length; ws.send(s); } } };
     const quit = setTimeout(() => { if (!h) ws.close(); }, 60000); ws.on('error', () => {});
     ws.on('close', () => { clearTimeout(quit); if (h && game.humans.get(h.key) === h) { game.removeHuman(h); game.all(['fd', `${h.name} left`, 'dead']); } });
@@ -17,7 +20,8 @@ export function attach(server, game, store) {
       const now = Date.now(); budget = Math.min(60, budget + (now - last) * 0.03); last = now; if (--budget < 0) return; // thirty messages a second, with some slack
       let m; try { m = JSON.parse(Buffer.from(data).toString()); } catch { return; } if (!m || typeof m !== 'object') return;
       if (m.t === 'hi') {
-        if (h) return; if (typeof m.key !== 'string' || m.key.length < 16 || m.key.length > 80) return conn.json({ t: 'no', why: 'Your saved identity is unreadable. Reload the page.' });
+        if (h) return; if (m.v !== VERSION) return conn.json({ t: 'no', why: `This server runs version ${VERSION}. Close the game and open the launcher again to update, or reload the page.` });
+        if (typeof m.key !== 'string' || m.key.length < 16 || m.key.length > 80) return conn.json({ t: 'no', why: 'Your saved identity is unreadable. Reload the page.' });
         const { key, profile } = store.profile(m.key), old = game.humans.get(key); if (old) { game.removeHuman(old); old.conn.json({ t: 'no', why: 'You joined from another window.' }); old.conn.ws.close(); }
         if (game.humans.size >= MAX_PLAYERS) return conn.json({ t: 'no', why: 'The city is full (64 players). Try again in a minute.' });
         let name = clean(m.name, 16) || 'Nobody'; const names = new Set([...game.humans.values()].map((x) => x.name)); if (names.has(name)) { let i = 2; while (names.has(`${name.slice(0, 13)} ${i}`)) i++; name = `${name.slice(0, 13)} ${i}`; }
