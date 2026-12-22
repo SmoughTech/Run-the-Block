@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run the Block</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three/addons/" } }</script>
+</head>
+<body>
+<div id="hud" hidden>
+  <div id="vig"></div><div id="dmg"></div>
+  <div id="war"><div class="side a"><b id="wa"></b><span id="wam"></span></div><div id="bar"></div><div class="side b"><b id="wb"></b><span id="wbm"></span></div><div id="clock"></div></div>
+  <canvas id="mini" width="420" height="420"></canvas><div id="where"></div>
+  <div id="kills"></div><div id="log"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div><div id="who"></div>
+  <div id="points"></div><div id="aw"></div>
+  <div id="prompt"></div><div id="work"><span></span><div><i></i></div></div>
+  <div id="me"><svg id="doll" viewBox="0 0 60 104" aria-hidden="true"></svg><div><div id="wounds"></div><div class="meter"><i id="blood"></i></div><div class="meter v"><i id="vest"></i></div><div id="kit"></div></div></div>
+  <div id="crew"></div>
+  <div id="gun"><div id="cash"></div><div id="ammo"><b></b><span></span></div><div id="slots"></div></div>
+  <div id="down"><b></b><span></span></div>
+  <div id="net"></div>
+</div>
+<form id="chat" hidden><label for="say"></label><input id="say" maxlength="140" autocomplete="off"></form>
+<section id="menu" class="screen">
+  <h1>Run the Block</h1>
+  <p class="lede">Two gangs, one precinct, sixty-four players. Take the city business by business and hold it.</p>
+  <form id="enter"><label for="name">Street name</label><div><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Up to 16 letters"><button>Enter the city</button></div><p id="err" role="alert"></p></form>
+</section>
+<section id="sides" class="screen" hidden>
+  <h2>Pick a side</h2>
+  <div class="cards">
+    <button data-f="A"><b>Reds</b><span>South-west corner. Take businesses next to your own and keep them.</span><em></em></button>
+    <button data-f="P"><b>Police</b><span>The precinct in the middle. Go where the shooting is and shut it down.</span><em></em></button>
+    <button data-f="B"><b>Greens</b><span>North-east corner. Take businesses next to your own and keep them.</span><em></em></button>
+  </div>
+  <p id="sideerr" role="alert"></p>
+</section>
+<section id="map" class="screen" hidden>
+  <div class="mapwrap"><canvas id="big" width="1400" height="1400"></canvas></div>
+  <aside><h2 id="maptitle"></h2><p id="maphint"></p><div id="mapinfo"></div><button id="deploy" hidden></button><button id="mapside" class="ghost">Change side</button></aside>
+</section>
+<section id="shop" class="screen" hidden><h2 id="shopname"></h2><p id="shopcash"></p><div id="goods"></div><p class="hint">B or Esc to leave</p></section>
+<section id="board" class="screen soft" hidden><h2 id="boardtitle"></h2><div id="rows"></div></section>
+<section id="pause" class="screen" hidden>
+  <h2>Paused</h2><p class="hint">The city does not wait. You can still be shot.</p>
+  <div class="row"><button id="resume">Back to the street</button><button id="pside" class="ghost">Change side</button></div>
+  <div class="opts"><label>Graphics <select id="q"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label><label>Volume <input id="vol" type="range" min="0" max="1" step="0.05"></label><label>Mouse speed <input id="sens" type="range" min="0.3" max="2.5" step="0.05"></label></div>
+  <dl class="keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Shift / C</dt><dd>Sprint / crouch</dd></div><div><dt>Right / left mouse</dt><dd>Aim / fire</dd></div><div><dt>1–4, wheel</dt><dd>Switch weapon</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>H (hold)</dt><dd>Bandage yourself</dd></div><div><dt>E</dt><dd>Take a weapon; hold to patch up a teammate</dd></div><div><dt>F</dt><dd>Recruit or dismiss one of your men</dd></div><div><dt>B</dt><dd>Shop, at your base or a gun store</dd></div><div><dt>Q</dt><dd>Mark a spot for your side</dd></div><div><dt>M</dt><dd>Map: call a target</dd></div><div><dt>Tab</dt><dd>Scoreboard</dd></div><div><dt>Enter / T</dt><dd>Talk to your side / everyone</dd></div><div><dt>X (hold)</dt><dd>Give up when you cannot stand</dd></div></dl>
+</section>
+<section id="over" class="screen soft" hidden><h1></h1><p></p></section>
+<script type="module" src="main.js"></script>
+</body>
+</html>

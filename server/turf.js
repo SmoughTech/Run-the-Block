@@ -1,0 +1,72 @@
+// The war itself: income, captures, the AI commanders, and who has won.
+import { WEAPONS, FAC, CAP_RADIUS, LOCK_TIME, WIN_SHARE, WIN_HOLD, INTERMISSION, rivalOf, clamp } from '../shared/config.js';
+import { collide } from '../shared/city.js';
+import { rand, d2 } from './util.js';
+import { fit, fighting } from './actor.js';
+import { setOrder } from './ai.js';
+const cap = (t) => ({ x: t.capX, z: t.capZ });
+export const jit = (t, r) => { const p = { x: t.capX + rand(-r, r), z: t.capZ + rand(-r, r) }; collide(p, 0.6); return p; };
+export const own = (g, f) => g.biz.reduce((c, t) => c + (t.owner === f ? 1 : 0), 0);
+export const needToWin = (g) => Math.ceil(g.biz.length * WIN_SHARE);
+// a gang can only take what touches ground it already holds
+export const reach = (g, t, f) => t.near.some((i) => g.tiles[i].owner === f);
+export function setOwner(g, t, f) { t.owner = f; t.prog = 0; t.progFac = null; }
+
+export function tileTick(g) { // twice a second
+  for (const t of g.biz) { t.present = { A: 0, B: 0, P: 0 }; t.men = { A: [], B: [], P: [] }; t.heat = Math.max(0, t.heat - 0.35); }
+  for (const n of g.actors) { if (n.fac === 'C' || !fit(n)) continue; const t = g.tileOf(n); if (t.kind !== 'hq' && d2(n, cap(t)) < CAP_RADIUS) { t.present[n.fac]++; if (n.human) t.men[n.fac].push(n.human); } }
+  for (const t of g.biz) {
+    if (t.lockT > 0) { t.lockT -= 0.5; t.contested = false; continue; }
+    const c = t.present; if (t.owner) g.gang[t.owner].money += t.income * 0.5;
+    const f = c.P > 0 ? null : (c.A > 0 && c.B === 0) ? 'A' : (c.B > 0 && c.A === 0) ? 'B' : null; t.contested = (c.A > 0 && c.B > 0) || (!!t.owner && c[rivalOf(t.owner)] > 0);
+    if (f && f !== t.owner && reach(g, t, f)) {
+      if (t.progFac !== f) { t.progFac = f; t.prog = 0; } t.prog += Math.min(6, 2 + 0.8 * (c[f] - 1));
+      if (t.prog >= 100) { const was = t.owner; setOwner(g, t, f); g.gang[f].taken++; g.all(['fd', `${FAC[f].name} took the ${t.name}${was ? ' from the ' + FAC[was].name : ''}`, f]); for (const h of t.men[f]) { g.award(h, 80, 100, 'Business taken'); h.stats.caps++; } g.saveSoon(); }
+    } else if (!f || t.progFac !== f) t.prog = Math.max(0, t.prog - 2);
+  }
+  checkWin(g);
+}
+function checkWin(g) {
+  const W = g.war; if (W.over > 0) { W.over -= 0.5; if (W.over <= 0) g.newWar(); return; }
+  const need = needToWin(g), f = own(g, 'A') >= need ? 'A' : own(g, 'B') >= need ? 'B' : null;
+  if (f !== W.leader) { if (f) g.all(['fd', `${FAC[f].name} control the city. Break them within ${Math.round(WIN_HOLD / 60)} minutes or they win the war`, f]); else if (W.leader) g.all(['fd', `${FAC[W.leader].name} have lost their grip on the city`, 'dead']); W.leader = f; W.hold = 0; }
+  if (f) { W.hold += 0.5; if (W.hold >= WIN_HOLD) { W.over = INTERMISSION; W.winner = f; g.all(['win', f, W.no]); for (const h of g.humans.values()) if (h.fac === f) g.award(h, 500, 0, 'War won'); g.saveSoon(); } }
+}
+
+export function gangCommander(g, f) {
+  const G = g.gang[f], hq = g.hq[f], rival = rivalOf(f), mine = g.actors.filter((n) => n.fac === f && !n.dead && !n.human), ownN = own(g, f), behind = Math.max(0, own(g, rival) - ownN), WAGE = 2.5;
+  const takings = g.biz.reduce((c, t) => c + (t.owner === f && t.lockT <= 0 ? t.income : 0), 0) + 10 + behind * 3; G.money = Math.max(0, G.money - mine.filter(fit).length * WAGE * 2) + 20;
+  const dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ);
+  for (const n of mine) { if (n.weapon || n.order.type !== 'hold' || dist(n, hq) > 12) continue; if (n.cap === 'stand' && n.rightOK && n.blood > 50 && !n.w.gut && n.bleed < 0.5) { if (G.money >= 100) { G.money -= 100; n.weapon = 'pistol'; n.mag = 9; n.holdT = rand(6, 12); } } else if (n.order.t > 25) n.gone = true; }
+  // the AI crew is as big as the takings can pay for, and makes room as real players join
+  const humans = [...g.humans.values()].filter((h) => h.fac === f).length, crew = mine.filter(fit).length, max = Math.min(clamp(26 - humans * 0.5, 8, 26), Math.floor(takings / WAGE)), armoury = g.biz.some((t) => t.kind === 'gun' && t.owner === f);
+  if (crew < max && g.time - G.lastBuy > 4) { const r = Math.random(); let w = armoury ? (r < 0.3 ? 'ak47' : r < 0.55 ? 'shotgun' : r < 0.75 ? 'smg' : 'pistol') : r < 0.15 ? 'smg' : 'pistol'; if (G.money < WEAPONS[w].price) w = 'pistol'; if (G.money >= WEAPONS[w].price) { G.money -= WEAPONS[w].price; G.lastBuy = g.time; setOrder(g.spawnAI(f, jit(hq, 5), w), 'patrol', hq); } }
+  const free = mine.filter((n) => !n.boss && fit(n) && n.blood > 60 && n.holdT <= 0 && (n.order.type === 'patrol' || n.order.type === 'hold')), nearest = (t, k) => free.sort((a, b) => dist(a, t) - dist(b, t)).splice(0, k);
+  for (const t of g.biz) { // someone is standing in one of ours
+    if (t.owner !== f || t.lockT > 0 || !t.present || !t.present[rival]) continue; const need = Math.min(6, t.present[rival] + 2) - mine.filter((n) => n.order.tile === t && n.order.type === 'defend').length;
+    if (need > 0) { for (const n of nearest(t, need)) if (dist(n, t) < 420) setOrder(n, 'defend', t); if (!t.warned) { t.warned = true; g.team(f, ['fd', `${FAC[rival].name} are in the ${t.name}`, 'warn']); } }
+  }
+  if (mine.filter((n) => n.order.type === 'capture').length < Math.min(6, 2 + Math.floor(ownN / 2) * 2) && g.time - G.last > 6) {
+    const front = g.biz.filter((t) => t.owner !== f && t.lockT <= 0 && reach(g, t, f)), w = (t) => d2(t, hq) * 0.35 + Math.hypot(t.x, t.z), open = front.filter((t) => !t.owner).sort((a, b) => w(a) - w(b)), theirs = front.filter((t) => t.owner === rival).sort((a, b) => d2(a, hq) - d2(b, hq));
+    const called = front.find((t) => t.i === g.focus[f]); // the players' vote comes first
+    const target = called || ((theirs.length && free.length >= 4 && (!open.length || Math.random() < 0.3)) ? theirs[0] : open[0]), size = target ? (target.owner ? Math.min(5, free.length - 1) : 2) : 0;
+    if (target && size > 0 && free.length >= size + (ownN > 0 && !called ? 1 : 0)) { for (const n of nearest(target, size)) setOrder(n, 'capture', target); G.last = g.time; }
+  }
+  for (const n of mine) { const O = n.order; if (O.type === 'capture' && O.tile.owner === f && n.arrived && O.t > 8 && !n.tgt) setOrder(n, mine.some((m) => m.order.tile === O.tile && m.order.type === 'defend') ? 'patrol' : 'defend', O.tile); else if (O.type === 'capture' && O.t > 150) setOrder(n, 'patrol', hq); else if (O.type === 'defend' && O.t > 50 && !n.tgt && !O.tile.contested) { O.tile.warned = false; setOrder(n, 'patrol', O.tile); } }
+}
+export function policeCommander(g) {
+  const st = g.hq.P, all = g.actors.filter((n) => n.fac === 'P' && !n.human), force = all.filter((n) => fit(n) && !n.boss), humans = [...g.humans.values()].filter((h) => h.fac === 'P').length, dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ);
+  if (force.length < Math.max(6, 12 - humans) && g.time - g.lastCop > 7) { g.lastCop = g.time; const r = Math.random(); setOrder(g.spawnAI('P', jit(st, 5), r < 0.5 ? 'pistol' : r < 0.7 ? 'smg' : r < 0.88 ? 'shotgun' : 'ak47'), 'patrol', st); }
+  for (const t of g.biz.filter((t) => t.heat >= 6 && t.lockT <= 0).sort((a, b) => b.heat - a.heat).slice(0, 3)) {
+    const on = force.filter((n) => n.order.tile === t && n.order.type === 'respond').length, free = force.filter((n) => n.order.type === 'patrol' || n.order.type === 'hold').sort((a, b) => dist(a, t) - dist(b, t)); for (let i = 0; i < 5 - on && i < free.length; i++) setOrder(free[i], 'respond', t);
+    if (!t.called) { t.called = true; g.near({ x: t.capX, z: t.capZ }, ['siren'], 180); g.team('P', ['fd', `Shots fired at the ${t.name}`, 'warn']); }
+  }
+  for (const t of g.biz) {
+    const on = force.filter((n) => n.order.tile === t && n.order.type === 'respond'), cops = t.present ? t.present.P : 0; if (t.lockT > 0 || (!on.length && !(t.heat > 0 && t.men && t.men.P.length))) { t.calmT = 0; if (t.heat <= 0) t.called = false; continue; }
+    const trouble = g.actors.some((n) => n.fac !== 'P' && n.fac !== 'C' && fighting(n) && n.hotT > 0 && dist(n, t) < 22); t.calmT = cops >= 2 && !trouble ? t.calmT + 2 : 0;
+    if (t.calmT >= 6) { t.lockT = LOCK_TIME; t.heat = t.prog = t.calmT = 0; t.progFac = null; t.called = false; g.all(['fd', `Police have shut down the ${t.name}`, 'P']); for (const h of t.men.P) g.award(h, 80, 100, 'Business shut down'); on.forEach((n, i) => setOrder(n, i < 2 ? 'secure' : 'patrol', i < 2 ? t : st)); }
+    else if (t.heat < 1 && !trouble && on.every((n) => n.order.t > 60)) { t.called = false; on.forEach((n) => setOrder(n, 'patrol', st)); }
+  }
+  for (const n of force) if (n.order.type === 'secure' && n.order.tile.lockT <= 0) setOrder(n, 'patrol', st);
+  for (const n of all) if (!n.dead && !n.weapon && n.order.type === 'hold' && n.order.t > 25) n.gone = true;
+}
