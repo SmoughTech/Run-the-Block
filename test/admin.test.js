@@ -9,7 +9,9 @@ import { Game } from '../server/game.js';
 import { Store } from '../server/store.js';
 import { Human } from '../server/player.js';
 import { Admin } from '../server/admin.js';
-import { VERSION } from '../shared/config.js';
+import { VERSION, WEAPONS } from '../shared/config.js';
+import { NODES, levelOf, pointsLeft } from '../shared/classes.js';
+import { MAX_LEVEL } from '../server/progress.js';
 import { paved, KERB, blockX0, blockZ0, aveX, stZ } from '../shared/city.js';
 const PW = 'test-' + Math.random();
 function setup(pw = PW) {
@@ -19,7 +21,7 @@ function setup(pw = PW) {
 }
 test('nothing works without the password, and guessing is locked out', () => {
   const T = setup(), a = T.join('Mallory', '1.1.1.1'), b = T.join('Bob', '2.2.2.2');
-  for (const m of [{ a: 'ls' }, { a: 'kick', i: 1 }, { a: 'ban', i: 1 }, { a: 'restart' }, { a: 'war' }, { a: 'wipe' }, { a: 'xp', i: 4 }, { a: 'unban', i: 1 }]) { const r = a.ask(m); assert.equal(r.in, 0); assert.ok(!r.p); } assert.equal(T.log.restarts, 0); assert.equal(b.c.closed, 0);
+  for (const m of [{ a: 'ls' }, { a: 'kick', i: 1 }, { a: 'ban', i: 1 }, { a: 'restart' }, { a: 'war' }, { a: 'wipe' }, { a: 'xp', i: 4 }, { a: 'unban', i: 1 }, { a: 'max' }, { a: 'mine' }, { a: 'spawn', i: 0 }]) { const r = a.ask(m); assert.equal(r.in, 0); assert.ok(!r.p); } assert.equal(T.log.restarts, 0); assert.equal(b.c.closed, 0);
   for (const p of ['x', null, {}, '', 7]) assert.equal(a.ask({ a: 'in', p }).in, 0); assert.match(a.ask({ a: 'in', p: PW }).why, /Too many/); assert.equal(T.join('Again', '1.1.1.1').ask({ a: 'in', p: PW }).in, 0, 'a new connection does not help'); assert.equal(b.ask({ a: 'in', p: PW }).in, 1, 'others are not locked out');
   T.ad.now = () => Date.now() + 3601e3; assert.equal(a.ask({ a: 'in', p: PW }).in, 1); T.end(); const N = setup(''); assert.equal(N.join('A', '1.1.1.1').ask({ a: 'in', p: '' }).in, 0, 'no password set: closed'); N.end();
 });
@@ -49,5 +51,13 @@ test('an admin sets the experience speed and wipes progress, with a backup', () 
   a.ask({ a: 'in', p: PW }); for (const i of [99, -1, 'x', null]) a.ask({ a: 'xp', i }); assert.equal(g.xpSpeed, 1); assert.equal(a.ask({ a: 'xp', i: 4 }).s.xp, 5); g.award(a.h, 100, 0, 'x'); assert.equal(a.h.profile.xp, 124); assert.equal(new Game(new Store(T.dir)).xpSpeed, 5, 'kept over a restart');
   a.h.profile.u = ['runner']; a.h.profile.o = 'runner'; a.h.dress(); const look = JSON.stringify(off.l), note = a.ask({ a: 'wipe' }).note; assert.match(note, /2 characters/); for (const p of [off, a.h.profile]) { assert.equal(p.xp, 0); assert.equal(p.u.length, 0); assert.equal(p.o, ''); assert.equal(p.wins, 0); } assert.equal(a.h.fit, ''); assert.equal(JSON.stringify(off.l), look); assert.equal(Object.values(new Store(T.dir).profiles)[0].xp, 0, 'saved');
   assert.equal(Object.values(JSON.parse(readFileSync(join(T.dir, /profiles-before-wipe\S+json/.exec(note)[0]))))[0].xp, 900, 'and the old progress is in the backup'); T.store.backup = () => { throw new Error('full'); }; a.h.profile.xp = 50; a.ask({ a: 'wipe' }); assert.equal(a.h.profile.xp, 50); T.end();
+});
+test('an admin can max out or reset only their own character, and add people nearby', () => {
+  const T = setup(), a = T.join('Boss', '1.1.1.1'), b = T.join('Bob', '2.2.2.2'), g = T.g, p = a.h.profile; for (const q of [a, b]) q.h.join('A'); Object.assign(b.h.profile, { xp: 700, u: ['runner'], wins: 3 }); const theirs = JSON.stringify(b.h.profile), n0 = g.actors.length;
+  for (const m of [{ a: 'max' }, { a: 'mine' }, { a: 'spawn', i: 0 }]) a.ask(m); assert.equal(p.xp, 0); assert.equal(g.actors.length, n0); a.ask({ a: 'in', p: PW });
+  a.ask({ a: 'max' }); assert.equal(levelOf(p.xp), MAX_LEVEL); assert.equal(p.u.length, NODES.length); assert.equal(pointsLeft(p), 0); assert.equal(a.h.cash, 9999); assert.ok(Object.values(WEAPONS).every((w) => !w.lvl || w.lvl <= MAX_LEVEL)); assert.ok(a.c.sent.some((m) => m.t === 'pf' && m.u.length === NODES.length), 'and is told');
+  assert.match(a.ask({ a: 'spawn', i: 0 }).note, /in the city/); assert.equal(g.actors.length, n0); a.h.deploy(g.hq.A.i); const me = a.h.actor, n1 = g.actors.length;
+  ['B', 'A', 'P'].forEach((f, i) => { a.ask({ a: 'spawn', i }); const m = g.actors.at(-1); assert.equal(m.fac, f); assert.ok(m.weapon && !m.human); const d = Math.hypot(m.x - me.x, m.z - me.z); assert.ok(d >= 9 && d < 40, `${d} m away`); }); assert.equal(g.actors.length, n1 + 3); for (const i of [9, -1, 'x', null]) a.ask({ a: 'spawn', i }); assert.equal(g.actors.length, n1 + 3);
+  a.ask({ a: 'mine' }); assert.equal(p.xp, 0); assert.equal(p.u.length, 0); assert.equal(p.o, ''); assert.equal(a.h.cash, 200); assert.equal(JSON.stringify(b.h.profile), theirs, 'nobody else is touched'); T.end();
 });
 test('the pavement is as high as it is drawn, and the road is flat', () => { assert.equal(paved(blockX0(3) + 1.5, blockZ0(4) + 20), KERB); assert.equal(paved(aveX(3), stZ(4) + 20), 0); assert.equal(paved(aveX(2), stZ(2)), 0); assert.equal(paved(503, 503), KERB); });

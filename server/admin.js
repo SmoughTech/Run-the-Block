@@ -3,9 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { VERSION } from '../shared/config.js';
-import { XP_SPEEDS } from '../shared/classes.js';
-import { wipe } from './progress.js';
+import { VERSION, WEAPONS } from '../shared/config.js';
+import { XP_SPEEDS, levelOf } from '../shared/classes.js';
+import { wipe, maxOut, startOver, MAX_LEVEL } from './progress.js';
+import { setOrder } from './ai.js';
+import { streetPoint } from '../shared/city.js';
+const EXTRA = { B: 'Green', A: 'Red', P: 'police officer' }, CROWD = 260;
 const sha = (s) => createHash('sha256').update(s).digest(), TRIES = 5, LOCK = 3600e3;
 const home = (ip) => (ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') : ip) || 'local'; // an IPv6 household holds a whole range
 export class Admin {
@@ -37,6 +40,12 @@ export class Admin {
     if (m.a === 'war') { this.game.all(['fd', 'An admin started a new war', 'gone']); this.game.newWar(); this.game.worldDirty = true; console.log(`Admin: ${h.name} started war ${this.game.war.no}`); return this.list(h, c, `War ${this.game.war.no} has started. Businesses and money are back to the start.`); }
     if (m.a === 'xp') { const v = XP_SPEEDS[m.i]; if (!v) return this.list(h, c); this.game.xpSpeed = this.store.settings.xp = v; let ok = true; try { this.store.write('settings.json', this.store.settings); } catch (e) { ok = false; console.error('Could not save settings:', e.message); } console.log(`Admin: ${h.name} set the experience speed to ${v}`); return this.list(h, c, `Experience speed is now ${v}×.${ok ? '' : ' It could not be saved and goes back after a restart.'}`); }
     if (m.a === 'wipe') { let f; try { f = this.store.backup(); } catch (e) { console.error('Could not back up:', e.message); return this.list(h, c, 'A backup could not be saved first, so nothing was wiped.'); } const n = wipe(this.game); this.store.flush(this.game); this.game.all(['fd', 'An admin reset everyone to level 1', 'gone']); console.log(`Admin: ${h.name} wiped the progress of ${n} characters. Backup: ${f}`); return this.list(h, c, `${n} character${n === 1 ? ' is' : 's are'} back at level 1. The old progress is kept in ${f}.`); }
+    if (m.a === 'max') { maxOut(this.game, h); console.log(`Admin: ${h.name} went to level ${MAX_LEVEL}`); return this.list(h, c, `You are level ${levelOf(h.profile.xp)} with everything unlocked and $${Math.floor(h.cash)}.`); }
+    if (m.a === 'mine') { startOver(this.game, h); console.log(`Admin: ${h.name} reset their own character`); return this.list(h, c, 'Your character is back at level 1 with $200. Nobody else was changed.'); }
+    if (m.a === 'spawn') {
+      const g = this.game, f = Object.keys(EXTRA)[m.i], a = h.actor; if (!f) return this.list(h, c); if (!a || a.dead) return this.list(h, c, 'You have to be in the city: they appear near you.'); if (g.actors.length >= CROWD) return this.list(h, c, 'The city is full. Wait for some of them to go.');
+      const far = (p) => { const d = Math.hypot(p.x - a.x, p.z - a.z); return d < 9 ? 99 : d; }, at = Array.from({ length: 40 }, () => streetPoint(a.x, a.z, 9, 18)).sort((p, q) => far(p) - far(q))[0], w = ['pistol', 'smg', 'shotgun', 'ak47'][Math.random() * 4 | 0]; setOrder(g.spawnAI(f, { x: at.x, z: at.z }, w), 'defend', g.tileOf(a)); console.log(`Admin: ${h.name} spawned a ${EXTRA[f]}`); return this.list(h, c, `A ${EXTRA[f]} is ${Math.round(Math.hypot(at.x - a.x, at.z - a.z))} m from you, carrying: ${WEAPONS[w].name}.`);
+    }
     if (m.a === 'restart') { if (this.going) return; if (!this.restart()) return this.list(h, c, 'The war could not be saved, so the server was not restarted.'); this.going = true; console.log(`Admin: ${h.name} restarted the server`); this.game.all(['fd', 'The server restarts in 5 seconds', 'gone']); this.list(h, c, 'Restarting in 5 seconds.'); }
   }
 }
