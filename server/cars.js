@@ -8,11 +8,12 @@ import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, atTrunk, FLAT, R
 import { WHEELS } from '../shared/carshape.js';
 import { rand, d2, r2 } from './util.js';
 import { damagePart, knockdown, launch } from './actor.js';
+import { plough, resetLoose, looseTick, looseDown } from './loose.js';
 import { spill, lid, trunkEvent } from './trunk.js';
 const MAX_LIVE = 48, IDLE = 150, TAKEN = 600, WILD = 7, RESTOCK = 75, DOOR = 2.7, BLAST = 9, AIR = 24, TREAD = 260, BARE = 700, NAMES = ['Front left', 'Front right', 'Rear left', 'Rear right'];
 
 export class Cars {
-  constructor(g) { this.g = g; this.live = new Map(); this.claims = new Map(); movers.length = 0; this.stockT = RESTOCK; this.stock(); }
+  constructor(g) { this.g = g; this.live = new Map(); this.claims = new Map(); movers.length = 0; resetLoose(); this.stockT = RESTOCK; this.stock(); }
   // a few of the lots have a car in them, police cars are always there, and a gang's are only there once bought
   stock(mix = false) {
     const W = PARKED.filter((p) => p.kind === 'wild').map((p) => p.i); if (mix) W.sort(() => Math.random() - 0.5); const on = new Set(W.slice(0, WILD - 1));
@@ -30,7 +31,7 @@ export class Cars {
     c = newCar(i, p.x, p.z, p.yaw, p.color, p.police); c.eng = 0; c.kind = p.kind; p.box.off = true; this.live.set(i, c); movers.push(c); this.g.all(['cl', i]); return c;
   }
   home(c) { spill(this.g, c); for (const a of c.seats) if (a) this.leave(a); this.live.delete(c.i); const k = movers.indexOf(c); if (k >= 0) movers.splice(k, 1); const p = PARKED[c.i], gone = c.kind === 'buy' || (c.kind === 'wild' && (c.used || c.blown)); /* a stolen car does not go back to its lot */ p.there = !gone; p.box.off = gone; if (c.kind === 'buy') this.voidKey(p.key); this.g.all([gone ? 'cg' : 'cb', c.i]); for (const a of this.g.actors) if (!a.dead && d2(a, c) < 6) collide(a, 0.38); }
-  reset() { this.claims.clear(); for (const c of [...this.live.values()]) { c.hold = []; this.home(c); } this.stock(this.g.humans.size > 0); this.g.all(this.here()); }
+  reset() { this.claims.clear(); for (const c of [...this.live.values()]) { c.hold = []; this.home(c); } this.stock(this.g.humans.size > 0); this.g.all(this.here()); resetLoose(); this.g.all(looseDown()); }
   // the lock goes with the car
   voidKey(k) { const g = this.g, t = 'i:' + k; for (const h of g.humans.values()) if (h.inv.some((s) => s.i === k)) { h.inv = h.inv.filter((s) => s.i !== k); h.dirty = true; } for (const p of [...g.pickups]) if (p.type === t) g.takePickup(p); for (const c of this.live.values()) if (c.hold.some((q) => q.type === t)) { c.hold = c.hold.filter((q) => q.type !== t); g.all(trunkEvent(g, c)); } }
   // a new car in a gang's garage. Returns it, or why not
@@ -87,7 +88,7 @@ export class Cars {
       if (k.v > 4) { this.hurt(c, (k.v - 4) * 9, null); this.dent(c, k.lu, k.lv, k.nu, k.nv, k.v); g.near(c, ['cr', c.i, r2(k.v), r2(c.x - k.nx * 1.6), r2(c.z - k.nz * 1.6)], 110); }
       if (k.v > 13) for (const a of c.seats) if (a && !a.dead) a.blood = Math.max(1, a.blood - (k.v - 12) * 2.5);
     }
-    const sp = Math.hypot(c.vx, c.vz); if (sp > 3.5) this.mow(c, sp, who); if (sp > 2 && Math.abs(c.ro) < 0.3) for (let i = 0; i < 4; i++) if (c.ty[i] === FLAT || c.ty[i] === RIM) { c.tw[i] += sp * DT * (b & BTN.JUMP ? 3 : 1); if (c.tw[i] > (c.ty[i] === FLAT ? TREAD : BARE)) this.tire(c, i, c.ty[i] + 1); } // driven on, a flat shreds and then the wheel goes
+    plough(g, c); const sp = Math.hypot(c.vx, c.vz); if (sp > 3.5) this.mow(c, sp, who); if (sp > 2 && Math.abs(c.ro) < 0.3) for (let i = 0; i < 4; i++) if (c.ty[i] === FLAT || c.ty[i] === RIM) { c.tw[i] += sp * DT * (b & BTN.JUMP ? 3 : 1); if (c.tw[i] > (c.ty[i] === FLAT ? TREAD : BARE)) this.tire(c, i, c.ty[i] + 1); } // driven on, a flat shreds and then the wheel goes
   }
   // a dent, in the car's own space. Everyone is told, and each client bends the metal the same way
   dent(c, u, v, nu, nv, hard) {
@@ -127,6 +128,7 @@ export class Cars {
   }
   hurt(c, n, by) { if (c.hp <= 0) return; const fx = wheelFx(c); c.hp -= n * (fx?.has('armor') ? 0.25 : fx?.has('plate') ? 0.5 : 1) * (c.plated ? 0.5 : 1); c.idle = 0; if (c.hp > 0) return; c.hp = c.fl = 0; c.trip = null; c.burn = rand(4.5, 6.5); c.by = by; for (const a of c.seats) if (a && a.human) this.g.feed(a.human, 'The car is on fire. Get out!', 'gone'); }
   tick() { // after everyone has moved
+    if (this.g.tickN % 30 === 7) looseTick(this.g);
     if ((this.stockT -= DT) <= 0) this.restock();
     for (const c of [...this.live.values()]) {
       (c.hist ||= []).push({ ms: this.g.ms, x: c.x, z: c.z, yaw: c.yaw, ro: c.ro }); if (c.hist.length > 16) c.hist.shift();

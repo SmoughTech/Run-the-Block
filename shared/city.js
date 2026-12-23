@@ -276,10 +276,11 @@ export function tileAt(x, z) { const rm = roomOf(x, z); if (rm) return rm.i; let
 
 const LIM = MAP + SW - 0.4;
 // pushes a circle at p.x, p.z out of anything solid. p.y (if any) is how high its feet are: they clear what is below them.
+// skip: a car that is asking about itself, or true to ask only about what never moves. Neither is stopped by loose things
 export function collide(p, r, skip = null) {
   p.x = clamp(p.x, -LIM, LIM); p.z = clamp(p.z, -LIM, LIM); const y = (p.y || 0) + STEP; let hit = null;
   for (const b of cellAt(p.x, p.z)) {
-    if (b.off || b.h <= y || (b.y0 && !(b.up && b.y0 < y + 1.2))) continue;
+    if (b.off || b.h <= y || (b.loose && skip) || (b.y0 && !(b.up && b.y0 < y + 1.2))) continue;
     const nx = clamp(p.x, b.minX, b.maxX), nz = clamp(p.z, b.minZ, b.maxZ), dx = p.x - nx, dz = p.z - nz, d2 = dx * dx + dz * dz;
     if (d2 >= r * r) continue; hit = b;
     if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = nx + dx / d * r; p.z = nz + dz / d * r; }
@@ -288,7 +289,7 @@ export function collide(p, r, skip = null) {
   const rm = roomOf(p.x, p.z); if (rm && rm.tall) { // the stairs: solid from the side and from the high end
     const d = depthIn(rm, p.x), l = p.z - rm.shopZ; if (d > STAIR[0] - r && l > RUN[0] - r && l < RUN[1]) for (let k = 0; k < 3; k++) { const h = rampH(k, l); if (h <= y || h - 0.35 > y + 1.4) continue; if (d > STAIR[0] && l < RUN[0]) p.z = rm.shopZ + RUN[0] - r; else p.x = rm.faceX - rm.side * (STAIR[0] - r); hit = rm; break; }
   }
-  for (const m of movers) {
+  if (skip !== true) for (const m of movers) {
     if (m === skip || m.h <= y) continue; const dx = p.x - m.x, dz = p.z - m.z; if (dx * dx + dz * dz > 9) continue;
     const s = Math.sin(m.yaw), c = Math.cos(m.yaw), u = dx * c - dz * s, v = dx * s + dz * c, nu = clamp(u, -m.hw, m.hw), nv = clamp(v, -m.hl, m.hl); let eu = u - nu, ev = v - nv; const d2 = eu * eu + ev * ev;
     if (d2 >= r * r) continue; let k; hit = m;
@@ -378,14 +379,26 @@ export function cast3D(o, d, maxT, skip = null, at = null) {
 
 // ---- small things by the kerb on the side streets: post boxes, bins, newspaper boxes. They have their own dice, so nothing else moves
 export const kerbside = [];
+// everything out there that a car knocks flying. box: what stops people, if anything does. r: how far it reaches
+export const loose = [], TIP = 0.8; const near25 = new Map(), lkey = (x, z) => Math.floor(x / 25) * 1000 + Math.floor(z / 25), addLoose = (kind, x, z, yaw, r, box = null) => { const p = { i: loose.length, kind, x, z, yaw, r, box, off: false }; if (box) box.loose = true; loose.push(p); for (const k of new Set([[-4, -4], [4, -4], [-4, 4], [4, 4]].map(([a, b]) => lkey(x + a, z + b)))) near25.has(k) ? near25.get(k).push(p) : near25.set(k, [p]); };
+export const looseNear = (x, z) => near25.get(lkey(x, z)) || [], knock = (p, off) => { p.off = off; if (p.box) p.box.off = off; };
+export const touches = (c, p) => { const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw); return Math.abs(dx * k - dz * s) < c.hw + p.r && Math.abs(dx * s + dz * k) < c.hl + p.r; };
 {
   let k = 77; const d = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, no = new Set([...TILES, ...lookouts].filter((t) => t.wide).map((t) => t.c + ',' + t.r)), SIZE = { post: [0.3, 0.28, 1.25], bin: [0.3, 0.3, 0.98], news: [0.75, 0.22, 1.08] };
   for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const s of [-1, 1]) {
     if (PARK(c, r) || no.has(c + ',' + r)) continue; const z = s < 0 ? blockZ0(r) + 0.62 : blockZ0(r) + BD - 0.62; for (let n = 0; n < 2; n++) {
       const kind = ['bin', 'post', 'news', 'bin'][(d() * 4) | 0], x = blockX0(c) + 6 + d() * (BW - 12), [hw, hd, h] = SIZE[kind], near = (q, m) => Math.abs(q.x - x) < m + hw && Math.abs(q.z - z) < 3; if (d() < 0.45 || Math.abs(x - blockX0(c) - BW / 2) < 1.8 + hw || lots.some((l) => Math.abs(cars[l.car].x - x) < 3 + hw && Math.abs(l.z - z) < 34) || trees.some((q) => near(q, 1.6)) || hydrants.some((q) => near(q, 1.2)) || kerbside.some((q) => near(q, 2.4)) || alleys.some((a) => Math.abs(a.x - x) < a.w / 2 + 1 && Math.abs(a.z - z) < BD)) continue;
-      kerbside.push({ x, z, kind, s }); collider(x - hw, x + hw, z - hd, z + hd, h, 'metal', true);
+      kerbside.push({ x, z, kind, s }); addLoose(kind, x, z, s < 0 ? Math.PI : 0, kind === 'news' ? 0.45 : 0.26, collider(x - hw, x + hw, z - hd, z + hd, h, 'metal', true));
     }
   }
+}
+
+// nothing that would stop a person: hydrants, parking meters along the avenues, and rubbish put out against the walls
+{
+  let k = 4177; const d = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, no = new Set([...TILES, ...lookouts].filter((t) => t.wide).map((t) => t.c + ',' + t.r));
+  for (const h of hydrants) addLoose('hydrant', h.x, h.z, 0, 0.14);
+  for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const s of [-1, 1]) { if (PARK(c, r) || no.has(c + ',' + r) || d() < 0.45) continue; const x = s < 0 ? blockX0(c) + 0.34 : blockX0(c) + BW - 0.34; for (const f of [0.36, 0.5, 0.64]) { const z = blockZ0(r) + BD * f; if (![...hydrants, ...trees, ...kerbside].some((q) => Math.hypot(q.x - x, q.z - z) < 1.6)) addLoose('meter', x, z, s < 0 ? Math.PI / 2 : -Math.PI / 2, 0.08); } }
+  for (const b of buildings) if (d() < 0.2 && !b.gone && !b.y0 && !no.has(b.c + ',' + b.r)) addLoose('bags', b.x + (d() - 0.5) * 0.6 * b.w, b.z + b.face * (b.d / 2 + 0.34), b.face > 0 ? 0 : Math.PI, 0.4);
 }
 
 // ---- getting about: the streets are a grid, so nobody needs a path ---------
