@@ -5,6 +5,8 @@ import { scene, lit, scatter, U } from './world.js';
 import { canvasTex, rng, merge } from './geo.js';
 import { bodyParts, form } from './carbody.js';
 import { charred } from './wreck.js';
+import { FAC } from '../shared/config.js';
+import { years } from './spray.js';
 const PLAIN = 0, WOOD = 1, BURLAP = 2, PAINTED = 3, CONCRETE = 4, CLOTH = 5, STEEL = 6, CARD = 7, HALF = Math.PI / 2, DARK = 0x1d1f23, V2 = (x, y) => new THREE.Vector2(x, y);
 export const propMat = lit(new THREE.MeshLambertMaterial({ vertexColors: true }), {
   key: 'prop', vpars: 'attribute vec3 aT; varying vec2 vT; flat varying float vK;', vert: 'vT = aT.xy; vK = aT.z;', fpars: 'varying vec2 vT; flat varying float vK; vec3 bump = vec3(0.0);',
@@ -142,7 +144,7 @@ const rim = () => { const g = new THREE.CylinderGeometry(0.215, 0.215, 0.19, 16)
 // what is written on a container: its number, and what the gang sprayed across it
 const said = new Map();
 export function letterBox(x, z, w, d, h, tag, color) {
-  const key = tag, mat = said.get(key) || (() => { const m = lit(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, map: canvasTex(1024, 440, (c) => { c.clearRect(0, 0, 1024, 440); c.fillStyle = 'rgba(236,234,224,.86)'; c.font = '700 46px "Arial Narrow", Arial'; c.textAlign = 'right'; c.fillText('KGLU 482913 6', 990, 62); c.font = '700 34px "Arial Narrow", Arial'; c.fillText('22G1', 990, 104); if (!tag) return; c.save(); c.translate(430, 250); c.rotate(-0.06); c.font = '900 150px Impact, "Arial Black", Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(12,12,14,.92)'; c.lineWidth = 34; c.strokeText(tag, 0, 0, 780); c.strokeStyle = 'rgba(238,232,214,.95)'; c.lineWidth = 16; c.strokeText(tag, 0, 0, 780); c.fillStyle = color; c.fillText(tag, 0, 0, 780); c.globalAlpha = 0.5; for (let i = 0; i < 9; i++) { const X = -340 + i * 84; c.fillRect(X, 30, 5, 60 + (i * 37) % 70); } c.restore(); }) }), { key: 'plain' }); said.set(key, m); return m; })();
+  const key = tag, mat = said.get(key) || (() => { const m = lit(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, map: canvasTex(1024, 440, (c) => { c.clearRect(0, 0, 1024, 440); c.fillStyle = 'rgba(236,234,224,.86)'; c.font = '700 46px "Arial Narrow", Arial'; c.textAlign = 'right'; c.fillText('KGLU 482913 6', 990, 62); c.font = '700 34px "Arial Narrow", Arial'; c.fillText('22G1', 990, 104); if (!tag) return; const who = tag && color === '#' + FAC.A.color.toString(16).padStart(6, '0') ? 'A' : 'B', k = who === 'A' ? 131 : 149; c.save(); c.scale(0.86, 0.86); years(c, who, k, 'tbh', 1.2); c.restore(); }) }), { key: 'plain' }); said.set(key, m); return m; })();
   for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.5, h - 0.5), mat); m.position.set(x, h / 2, z + s * (d / 2 - 0.018)); if (s < 0) m.rotation.y = Math.PI; m.receiveShadow = true; scene.add(m); }
 }
 export function finish() { sacks.forEach((L, i) => { const near = scatter(sack(i * 7 + 3), propMat, L, true, 40), far = scatter(sack(i * 7 + 3, true), propMat, L); far.forEach((q, k) => { const n = near[k]; q.x = n.x; q.z = n.z; q.from = n.r; }); }); /* a plainer bag from far away */ for (const q of lots.values()) scatter(q.make(), q.mat, q.L, true, q.room ? 110 : 330); lots.clear(); }
