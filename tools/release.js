@@ -1,6 +1,7 @@
 // Packs the game for the launcher:  npm run release -- 0.3.0 [http://server-address]
 // The address is remembered in release/settings.json, so give it only when it changes.
-// Writes release/game-<version>.zip and release/latest.json. Players get it once both are pushed.
+// Writes release/game-<version>.zip, release/latest.json and a copy of it named after the version, which the launcher
+// asks for when GitHub's latest.json is behind the server. The release before stays, for the minute until the server updates.
 import { readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, posix, relative } from 'node:path';
@@ -28,7 +29,8 @@ add('three/LICENSE', 'node_modules/three/LICENSE');
 
 const data = zip([...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, d]) => ({ name, data: d }))), name = `game-${version}.zip`, S = JSON.parse(read('release/settings.json'));
 if (process.argv[3]) { S.server = new URL(process.argv[3]).origin; writeFileSync(at('release/settings.json'), JSON.stringify(S, null, 2) + '\n'); }
-for (const f of readdirSync(at('release'))) if (/^game-.*\.zip$/.test(f) && f !== name) rmSync(at('release/' + f));
+const num = (v) => v.split('.').reduce((s, n) => s * 10000 + +n, 0), of = (f) => f.match(/^(?:game-)?(\d+\.\d+\.\d+)\.(?:zip|json)$/)?.[1], had = readdirSync(at('release')), before = had.map(of).filter((v) => v && num(v) < num(version)).sort((a, b) => num(b) - num(a))[0];
+for (const f of had) if (of(f) && of(f) !== version && of(f) !== before) rmSync(at('release/' + f));
 writeFileSync(at('release/' + name), data);
-writeFileSync(at('release/latest.json'), JSON.stringify({ version, server: S.server, game: { url: S.files + name, sha256: createHash('sha256').update(data).digest('hex'), size: data.length }, runtime: S.runtime }, null, 2) + '\n');
+const info = JSON.stringify({ version, server: S.server, game: { url: S.files + name, sha256: createHash('sha256').update(data).digest('hex'), size: data.length }, runtime: S.runtime }, null, 2) + '\n'; for (const f of ['latest', version]) writeFileSync(at(`release/${f}.json`), info);
 console.log(`Version ${version}: ${files.size} files, ${(data.length / 1024).toFixed(0)} KB. Server: ${S.server}`);

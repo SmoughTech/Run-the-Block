@@ -1,0 +1,15 @@
+{
+  "version": "0.5.12",
+  "server": "http://64.177.44.187",
+  "game": {
+    "url": "https://raw.githubusercontent.com/SmoughTech/Run-the-Block/main/release/game-0.5.12.zip",
+    "sha256": "2222fb6b4ed730faaaefd5b3beede29c518e1a69f8013e38aff48689f2a3f8f6",
+    "size": 2973320
+  },
+  "runtime": {
+    "version": "45.8.2",
+    "url": "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip",
+    "sha256": "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3",
+    "size": 158598101
+  }
+}

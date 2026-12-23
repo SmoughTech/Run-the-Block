@@ -89,6 +89,7 @@ class Launcher : Form
             Directory.CreateDirectory(dir);
             try { using (WebClient w = Web()) json = await w.DownloadStringTaskAsync(new Uri(feed + "?t=" + DateTime.UtcNow.Ticks)); latest = Parse(json); }
             catch (Exception e) { wrong = e; json = null; string old = Mark("latest.json"); latest = null; if (old != "") latest = Parse(old); if (!Have(latest)) throw; } // offline: play what is here
+            string same = await Match(); if (same != null) { latest = Parse(same); json = same; wrong = null; }
             if (!Directory.Exists(GameDir(latest.game))) await Get(latest.game, "Downloading the game", GameDir(latest.game), null);
             if (!File.Exists(Exe(latest.runtime))) await Get(latest.runtime, "Downloading the game window (first time only)", RunDir(latest.runtime), "electron.exe");
             if (json != null) { File.WriteAllText(Path.Combine(dir, "latest.json"), json); Tidy(); }
@@ -100,6 +101,23 @@ class Launcher : Form
             busy = false; Button("Try again", true); Exception x = wrong ?? e; WebException w = x as WebException;
             Say(x is InvalidDataException ? "The download did not pass its safety check" : "The game could not be downloaded", w != null ? "Check your internet connection. (" + w.Message + ")" : x.Message, -1);
         }
+    }
+    // For a few minutes after a release, GitHub may still hand out the last latest.json, and the server turns away any
+    // version but its own. So ask the server which one it runs, and get that one's own file, which is never out of date.
+    // The server is only believed about the number: the links and fingerprints still come from the feed, over https.
+    async Task<string> Match()
+    {
+        try
+        {
+            string health = await Soon(latest.server + "/health"); Latest s = new JavaScriptSerializer().Deserialize<Latest>(health);
+            if (s == null || s.version == null || s.version == latest.version || !System.Text.RegularExpressions.Regex.IsMatch(s.version, "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$")) return null;
+            string json = await Soon(new Uri(new Uri(feed), s.version + ".json").AbsoluteUri); return Parse(json).version == s.version ? json : null;
+        }
+        catch { return null; } // no answer, or no such file: go on with what the feed said
+    }
+    static async Task<string> Soon(string url) // gives up after five seconds
+    {
+        using (WebClient w = Web()) { Task<string> t = w.DownloadStringTaskAsync(new Uri(url)); if (await Task.WhenAny(t, Task.Delay(5000)) != t) { w.CancelAsync(); throw new TimeoutException(); } return await t; }
     }
     static WebClient Web() { WebClient w = new WebClient(); w.Encoding = Encoding.UTF8; w.Headers[HttpRequestHeader.UserAgent] = "run-the-block-launcher"; w.Headers[HttpRequestHeader.CacheControl] = "no-cache"; return w; }
 

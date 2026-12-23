@@ -42,7 +42,7 @@ Players get `RunTheBlock.zip`, about 14 KB. Its launcher downloads the game (abo
 - **Publish a version:** `npm run release -- 0.3.0`, then commit and push. Launchers and the server both pick it up within a few minutes. The server restarts, so everyone online is disconnected and has to reopen the launcher.
 - Client and server must be the same version; the server turns others away with a message to update.
 
-The launcher reads `release/latest.json` from this repository's `main` branch, so the repository has to stay public.
+The launcher reads `release/latest.json` from this repository's `main` branch, then asks the game server which version it runs. If they differ, it gets `release/<version>.json` instead, because GitHub can serve an old `latest.json` for about five minutes after a push. The one before is kept for the minute until the server updates. So the repository has to stay public.
 
 ### Hosting on Vultr
 

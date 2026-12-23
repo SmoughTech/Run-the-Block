@@ -29,12 +29,12 @@ export function attach(server, game, store, admin) {
       const now = Date.now(); budget = Math.min(60, budget + (now - last) * 0.03); last = now; if (--budget < 0) return; // thirty messages a second, with some slack
       let m; try { m = JSON.parse(Buffer.from(data).toString()); } catch { return; } if (!m || typeof m !== 'object') return;
       if (m.t === 'pf' && !h) { // the start page: who you are, before you are in the city
-        if (m.v !== VERSION) return conn.json({ t: 'no', why: `This server runs version ${VERSION}. Close the game and open the launcher again to update, or reload the page.` }); if (typeof m.key !== 'string' || m.key.length < 16 || m.key.length > 80) return conn.json({ t: 'no', why: 'Your saved identity is unreadable. Reload the page.' });
+        if (m.v !== VERSION) return conn.json({ t: 'no', why: `This server runs version ${VERSION}. Close the game and open the launcher again to update, or reload the page. If you just did, wait five minutes and try again.` }); if (typeof m.key !== 'string' || m.key.length < 16 || m.key.length > 80) return conn.json({ t: 'no', why: 'Your saved identity is unreadable. Reload the page.' });
         acc = store.profile(m.key); if (admin?.banned(acc.key, ip)) { conn.json({ t: 'no', why: 'You are banned from this server.' }); ws.close(); return; } return conn.json(profileMsg(acc.profile, game));
       }
       if (m.t === 'ul' || m.t === 'wr' || m.t === 'lk') { if (h) h.character(m); else if (acc && change(acc.profile, m)) { store.touch(); conn.json(profileMsg(acc.profile, game)); } return; }
       if (m.t === 'hi') {
-        if (h) return; if (m.v !== VERSION) return conn.json({ t: 'no', why: `This server runs version ${VERSION}. Close the game and open the launcher again to update, or reload the page.` });
+        if (h) return; if (m.v !== VERSION) return conn.json({ t: 'no', why: `This server runs version ${VERSION}. Close the game and open the launcher again to update, or reload the page. If you just did, wait five minutes and try again.` });
         if (typeof m.key !== 'string' || m.key.length < 16 || m.key.length > 80) return conn.json({ t: 'no', why: 'Your saved identity is unreadable. Reload the page.' });
         const { key, profile } = store.profile(m.key); if (admin?.banned(key, ip)) { conn.json({ t: 'no', why: 'You are banned from this server.' }); ws.close(); return; } const old = game.humans.get(key); if (old) { game.removeHuman(old); old.conn.json({ t: 'no', why: 'You joined from another window.' }); old.conn.ws.close(); }
         if (game.humans.size >= MAX_PLAYERS) return conn.json({ t: 'no', why: 'The city is full (64 players). Try again in a minute.' });
