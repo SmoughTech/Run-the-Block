@@ -1,3 +1,4 @@
+import { HANGERS, places, hangStart, hangTick } from '../server/hang.js';
 import { beamOf } from '../shared/config.js';
 import { stomp } from '../server/drag.js';
 import test from 'node:test';
@@ -7,10 +8,10 @@ import { Game } from '../server/game.js';
 import { Human } from '../server/player.js';
 import { BTN, WEAPONS, PART_NAMES, PARTS } from '../shared/config.js';
 import { rayBody, fire, poseRig } from '../server/combat.js';
-import { kill, organHit, damagePart, refreshCap, fieldAid, bandage } from '../server/actor.js';
+import { kill, organHit, damagePart, refreshCap, fieldAid, bandage, describe } from '../server/actor.js';
 import { setOrder } from '../server/ai.js';
 import { reach, own } from '../server/turf.js';
-import { TILES, ROOM, spot, cars, movers, cast3D, aveX, stZ, props } from '../shared/city.js';
+import { TILES, ROOM, spot, cars, movers, cast3D, aveX, stZ, props, collide } from '../shared/city.js';
 import { writeCar, readCar, CAR_BYTES, writeSelf, readSelf, writeEnt, readEnt, SELF_BYTES } from '../shared/protocol.js';
 import { stepMove, copyMove } from '../shared/move.js';
 import { stepCar, CAR, over } from '../shared/car.js';
@@ -18,7 +19,7 @@ import { rollH } from '../shared/carshape.js';
 import { buildSkeleton, pose, GUN } from '../shared/rig.js';
 
 const conn = () => ({ ping: 0, sent: [], json(m) { this.sent.push(m); }, ws: { readyState: 3 } });
-function player(g, fac, key = fac + Math.random()) { const h = new Human(g, conn(), 'T' + key.slice(-3), { xp: 0, seed: 1 }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); return h; }
+function player(g, fac, key = fac + Math.random()) { const h = new Human(g, conn(), 'T' + key.slice(-3), { xp: 5000, seed: 1 }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); return h; }
 const quiet = (g) => { for (const a of g.actors) if (!a.human) a.gone = true; g.actors = g.actors.filter((a) => a.human); g.cmdT = 1e9; g.civT = 1e9; };
 let seq = 0; const press = (h, b, yaw = 0, pitch = 0, n = 1) => { for (let i = 0; i < n; i++) { h.cmds.push({ seq: ++seq, b, yaw, pitch, view: 0 }); h.g.step(); } };
 
@@ -105,7 +106,7 @@ test('blind fire keeps you down and goes all over the place', () => {
   const ends = []; g.near = (p, e) => { if (e[0] === 'sh') ends.push(e[3][0]); }; press(h, BTN.FIRE, -Math.PI / 2, 0, 74); assert.ok(a.blind && a.ready < 0.8 && a.cov === 2); assert.ok(ends.length > 22); assert.ok(ends.every((e) => Math.abs(e[0] - a.x) > 5 || e[1] > 1.45), 'over the roof or off the top of it, never into the windows'); const dir = ends.map((e) => Math.atan2(e[2] - a.z, a.x - e[0])), mean = dir.reduce((s, d) => s + d, 0) / dir.length, sd = Math.sqrt(dir.reduce((s, d) => s + (d - mean) ** 2, 0) / dir.length); assert.ok(sd > 0.045, `spread ${sd}`); press(h, BTN.AIM, -Math.PI / 2, 0, 20); assert.ok(!a.blind && a.ready > 0.9);
 });
 test('the line out of the barrel goes through what you are aiming at', () => {
-  const rig = buildSkeleton(), at = new Vector3(), o = new Vector3(), d = new Vector3(); for (const weapon of Object.keys(WEAPONS)) for (const seat of [-1, 1]) for (let yaw = -3; yaw < 3; yaw += 0.5) for (const pitch of [-0.5, 0, 0.5]) for (const far of [3, 12, 60]) {
+  const rig = buildSkeleton(), at = new Vector3(), o = new Vector3(), d = new Vector3(); for (const weapon of Object.keys(WEAPONS).filter((w) => !WEAPONS[w].melee)) for (const seat of [-1, 1]) for (let yaw = -3; yaw < 3; yaw += 0.5) for (const pitch of [-0.5, 0, 0.5]) for (const far of [3, 12, 60]) {
     at.set(Math.sin(yaw) * Math.cos(pitch) * far, 1.5 + Math.sin(pitch) * far, Math.cos(yaw) * Math.cos(pitch) * far); pose({ x: 0, y: 0, z: 0, yaw, pitch, cap: 'stand', speed: 0, ph: 0, t: 0, weapon, ready: 1, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, md: 0, cov: 0, rollK: -1, seat, carYaw: 0, aimAt: at }, rig, 0.03, true); rig.root.updateMatrixWorld(true);
     rig.holder.localToWorld(o.copy(GUN[weapon].muzzle)); d.set(0, 0, 1).transformDirection(rig.holder.matrixWorld); const k = at.clone().sub(o), off = k.addScaledVector(d, -k.dot(d)).length(); assert.ok(off < 0.01, `${weapon} misses by ${off}`); }
 });
@@ -176,4 +177,12 @@ test('the curb stomp: only at a curb, only on a living rival, and it can be stop
 test('the beam pulses in the old colour until a capture is half done, then in the new one', () => {
   assert.deepEqual(beamOf('A', 0, null), { f: 'A', pulse: false }); assert.deepEqual(beamOf('A', 49, 'B'), { f: 'A', pulse: true }); assert.deepEqual(beamOf('A', 50, 'B'), { f: 'B', pulse: true });
   assert.deepEqual(beamOf(null, 20, 'A'), { f: null, pulse: true }); assert.deepEqual(beamOf(null, 80, 'A'), { f: 'A', pulse: true }); assert.deepEqual(beamOf(null, 0, 'A'), { f: null, pulse: false });
+});
+test('hangers-on stay round their own base, count as civilians, run from shots, and are replaced from down the street', () => {
+  const g = new Game(), of = (f) => g.actors.filter((n) => n.hang === f && !n.dead), near = (n) => Math.hypot(n.x - g.hq[n.hang].capX, n.z - g.hq[n.hang].capZ);
+  for (const f of ['A', 'B']) { assert.equal(of(f).length, HANGERS); for (const p of places[f]) { const q = { x: p.x, z: p.z }; collide(q, 0.36); assert.ok(Math.hypot(q.x - p.x, q.z - p.z) < 0.02, `${f} ${JSON.stringify(p)}`); } }
+  assert.ok(of('A').every((n) => n.fac === 'C' && !n.weapon && describe(n).h === 'A')); quiet(g); hangStart(g); g.director = () => {}; const from = new Map(of('A').map((n) => [n, n.dest]));
+  for (let i = 0; i < 30 * 90; i++) g.step(); assert.ok(g.actors.every((n) => near(n) < 24), g.actors.map((n) => near(n).toFixed(0)).join()); assert.ok([...from].some(([n, p]) => n.dest !== p), 'they move about'); assert.ok(g.actors.every((n) => !n.car));
+  const n = of('A')[0]; g.noise(n.x + 4, n.z, null); assert.ok(n.panic); for (let i = 0; i < 30 * 12; i++) g.step(); assert.ok(near(n) > 12, `ran ${near(n)}`); for (let i = 0; i < 30 * 170; i++) g.step(); assert.ok(near(n) < 24, `back at ${near(n)}`);
+  n.gone = true; g.step(); g.time += 60; hangTick(g); assert.equal(of('A').length, HANGERS); const m = g.actors.at(-1); assert.ok(near(m) > 25); for (let i = 0; i < 30 * 130; i++) g.step(); assert.ok(near(m) < 24, `walked in to ${near(m)}`);
 });

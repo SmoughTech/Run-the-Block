@@ -1,4 +1,5 @@
 // What everyone who is not a player does with their day.
+import { nextPlace } from './hang.js';
 import { WEAPONS, FAC, angDiff, clamp } from '../shared/config.js';
 import { route, streetPoint, los2D, cast3D, collide, HEX_R, spot, roomSpot, roomOf, ROOM } from '../shared/city.js';
 import { phaseStep } from '../shared/rig.js';
@@ -6,6 +7,7 @@ import { BASE_R } from '../shared/config.js';
 import { rand, pick, d2 } from './util.js';
 import { fighting, fit, bodyState, refreshCap, dropGun } from './actor.js';
 import { aiShoot } from './combat.js';
+import { smoked } from './items.js';
 import { board, dropClaim, driveAI, riding as onTrip } from './drive.js';
 
 const live = (map, m, t) => { const e = map.get(m); return e !== undefined && e > t; };
@@ -19,7 +21,7 @@ export function leaveSquad(g, n, why) {
 // police shoot at whoever has just fired, and a crew backs its boss.
 export { roomOf, BASE_R };
 export function willShoot(g, n, m, d) {
-  if (m.fac === n.fac || m.fac === 'C' || !fighting(m) || m.shield > 0) return false;
+  if (m.fac === n.fac || m.fac === 'C' || !fighting(m) || m.shield > 0 || m.human?.disg) return false;
   const B = n.boss; if (B && (live(B.threats, m, g.time) || live(B.marks, m, g.time) || m.tgt === B)) return true;
   if (m === n.lastHitBy) return true;
   if (n.fac === 'P') return m.hotT > 0 || m.wantedT > 0 || (!!m.tgt && m.tgt.fac === 'P');
@@ -36,7 +38,7 @@ function pickTarget(g, n) {
   let best = null, bd = 1e9;
   for (const m of g.actors) {
     const dx = m.x - n.x, dz = m.z - n.z; if (m === n || dx > 38 || dx < -38 || dz > 38 || dz < -38) continue; const d = Math.hypot(dx, dz); if (d > 38 || !willShoot(g, n, m, d)) continue; const lh = m.car || n.car ? 1.5 : 0;
-    const sc = d * (m === n.tgt ? 0.7 : 1) * (m === n.lastHitBy ? 0.6 : 1); if (sc < bd && (m.y > 0.5 && !m.car ? seesUp(n, m, d) : los2D(n.x, n.z, m.x, m.z, lh))) { bd = sc; best = m; }
+    const sc = d * (m === n.tgt ? 0.7 : 1) * (m === n.lastHitBy ? 0.6 : 1); if (sc < bd && !(g.zones.length && smoked(g, n, m)) && (m.y > 0.5 && !m.car ? seesUp(n, m, d) : los2D(n.x, n.z, m.x, m.z, lh))) { bd = sc; best = m; }
   }
   return best;
 }
@@ -68,7 +70,7 @@ export function updateAI(g, n, dt) {
   if (riding && n.loaded && !(n.car.burn > 0)) { n.yaw = n.car.yaw; n.loadT = n.car.seats[0] ? 1.5 : n.loadT - dt; if (n.loadT <= 0 && Math.hypot(n.car.vx, n.car.vz) < 3) g.cars.leave(n); return; } // a casualty: stays put until whoever is driving gets out
   if (riding && (n.car.burn > 0 || (Math.abs(n.car.ro) > 0.6 && !n.car.rv)) && Math.hypot(n.car.vx, n.car.vz) < 7) { n.car.trip = null; g.cars.leave(n); return; }
   if (riding && !(n.boss && n.boss.car === n.car)) { const c = n.car; if (!onTrip(c)) { if (c.trip) { c.trip = null; if (c.police) c.fl &= ~2; } if (Math.hypot(c.vx, c.vz) < 6) { g.cars.leave(n); return; } } else if (n.seat === 0) { driveAI(g, n, dt); if (!n.car) return; } }
-  if (!riding && upright && !n.panic && !(n.boss && n.boss.car && d2(n, n.boss.car) < 40)) { lift = board(g, n, dt); if (lift === true) return; } else if (n.board) dropClaim(g, n);
+  if (!riding && upright && !n.panic && !n.hang && !(n.boss && n.boss.car && d2(n, n.boss.car) < 40)) { lift = board(g, n, dt); if (lift === true) return; } else if (n.board) dropClaim(g, n);
   let want = null, face = null, ready = 0, top = 3.4, t = null, td = 0;
   if (n.fac === 'C') {
     if (n.panic) { n.calmT -= dt; if (n.calmT <= 0 && n.bleed < 0.3) { n.panic = false; n.fleeTo = null; n.dest = null; } }
@@ -76,7 +78,8 @@ export function updateAI(g, n, dt) {
       if (n.panic || n.bleed > 0.3 || !upright) {
         if (!n.fleeTo) { const ax = n.x - g.shotX, az = n.z - g.shotZ, l = Math.hypot(ax, az) || 1; n.fleeTo = streetPoint(n.x + ax / l * 110, n.z + az / l * 110, 0, 30); }
         want = go(n.fleeTo); top = 3.6 * n.speedK; if (!want) { n.fleeTo = null; if (g.time - g.shotT > 6) n.cowerT = rand(2, 5); }
-      } else { n.waitT -= dt; if (!n.dest) { const drive = Math.random() < 0.4; n.dest = streetPoint(n.x, n.z, drive ? 170 : 30, drive ? 420 : 120); } if (n.waitT <= 0) { want = go(n.dest); top = 1.3; if (!want) { n.waitT = rand(2, 8); n.dest = null; } } }
+      } else if (n.hang) { if (!n.dest || (n.stay -= dt) <= 0) nextPlace(g, n); want = n.dest && go(n.dest); top = 1.3; if (!want && n.dest) face = n.dest.yaw + Math.sin(n.t * 0.6 + n.seed) * 0.35; }
+      else { n.waitT -= dt; if (!n.dest) { const drive = Math.random() < 0.4; n.dest = streetPoint(n.x, n.z, drive ? 170 : 30, drive ? 420 : 120); } if (n.waitT <= 0) { want = go(n.dest); top = 1.3; if (!want) { n.waitT = rand(2, 8); n.dest = null; } } }
     }
   } else {
     n.scanT -= dt;

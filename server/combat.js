@@ -4,7 +4,8 @@ import { Matrix4, Vector3 } from 'three';
 import { PARTS, PART_NAMES, partIdx, ORGANS, WEAPONS, FAC, REWIND_MAX_MS, clamp } from '../shared/config.js';
 import { buildSkeleton, pose } from '../shared/rig.js';
 import { MANTLE_T, STOMP_T } from '../shared/move.js';
-import { cast3D, cars as PARKED } from '../shared/city.js';
+import { cast3D, cars as PARKED, tall, labSpot } from '../shared/city.js';
+import { labHit } from './labs.js';
 import { seatGun } from '../shared/carshape.js';
 import { rand, pick, r2, r3, d2 } from './util.js';
 import { addBleed, damagePart, organHit, knockdown, dropGun, bodyState, rollK } from './actor.js';
@@ -49,12 +50,12 @@ export function bodiesOnRay(g, shooter, o, d, reach, ms, filter) {
 export const carAt = (c, ms) => { const H = c.hist; if (!ms || !H || !H.length || ms >= H[H.length - 1].ms) return c; let i = H.length - 1; while (i > 0 && H[i - 1].ms > ms) i--; if (i === 0) return H[0]; const A = H[i - 1], B = H[i], k = clamp((ms - A.ms) / (B.ms - A.ms || 1), 0, 1); return { x: A.x + (B.x - A.x) * k, z: A.z + (B.z - A.z) * k, yaw: A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k, ro: A.ro }; };
 const carsAt = (ms) => (c) => carAt(c, ms), mark = { n: 0 };
 // How far a bullet can get. Every gun shoots through glass and a rifle through the bodywork too, but only into the car: nothing comes out of the far side.
-const limit = (wh, W) => (!wh.shell ? wh.t : wh.shell.glass || (W.pierce && wh.shell.soft) ? wh.shell.end : wh.t), aboard = (a, wh) => !!a.car && a.car === wh.car;
+const limit = (wh, W) => (!wh.shell || (wh.shell.glass && wh.car && wh.car.seats[0]?.human?.fx.has('armor')) ? wh.t : wh.shell.glass || (W.pierce && wh.shell.soft) ? wh.shell.end : wh.t), aboard = (a, wh) => !!a.car && a.car === wh.car;
 // the first thing a line meets: what somebody is aiming at
 export function sight(g, shooter, o, d, W, ms, from) { const wh = cast3D(o, d, 150, shooter.car, carsAt(ms)), far = Math.min(120, limit(wh, W)); for (const h of bodiesOnRay(g, shooter, o, d, far, ms, (m) => canHurt(shooter, m))) if (h.t > from && (h.t <= wh.t || aboard(h.a, wh))) return h.t; return Math.min(120, wh.t); }
 const SURF = { concrete: 1, brick: 2, metal: 3 };
 function trace(g, shooter, o, d, W, k, ms) {
-  const wh = cast3D(o, d, 150, shooter.car, carsAt(ms)), reach = Math.min(150, limit(wh, W)); let pen = W.pen, flesh = false; const seen = new Set(); let t = Math.min(reach, 110), kind = wh.shell ? 5 : wh.t < 150 ? SURF[wh.surf] : 0; const S = wh.shell; let through = !(S && !S.glass);
+  const wh = cast3D(o, d, 150, shooter.car, carsAt(ms)), reach = Math.min(W.range || 150, limit(wh, W)); let pen = W.pen, flesh = false; const seen = new Set(); let t = Math.min(reach, W.range || 110), kind = wh.shell ? 5 : wh.t < 150 ? SURF[wh.surf] : 0; const S = wh.shell; let through = !(S && !S.glass);
   for (const h of bodiesOnRay(g, shooter, o, d, reach, ms, (m) => (m.dead ? m.fac !== shooter.fac : canHurt(shooter, m)))) {
     if (h.t > wh.t && !aboard(h.a, wh)) continue; if (!through && h.t > wh.t) { through = true; k *= 0.7; } if (seen.has(h.part + h.a.id)) continue; seen.add(h.part + h.a.id); flesh = true; hitPart(g, h, d, W, k, shooter); if (--pen <= 0) { t = h.t; kind = 4; break; } k *= 0.75;
   }
@@ -70,15 +71,19 @@ export function fire(g, shooter, o, dir, spread, k, ms) {
   for (let i = 0; i < W.pellets; i++) {
     const a = rand(0, 6.283), r = Math.sqrt(Math.random()) * spread, c = Math.cos(a) * r, s = Math.sin(a) * r, d = new Vector3(dir.x + rx * c + up.x * s, dir.y + up.y * s, dir.z + rz * c + up.z * s).normalize();
     const res = trace(g, shooter, o, d, W, k, ms); flesh = flesh || res.flesh; ends.push(res.end);
+    for (const t of tall) { const b = g.tiles[t.i].lab; if (!b) continue; const s = labSpot(t), e = res.end, X = e[0] - o.x, Y = e[1] - o.y, Z = e[2] - o.z, q = clamp(((s.x - o.x) * X + (s.y + 1.1 - o.y) * Y + (s.z - o.z) * Z) / (X * X + Y * Y + Z * Z || 1), 0, 1); labHit(g, { x: o.x + X * q, y: o.y + Y * q, z: o.z + Z * q }, 0.7, W.dmg * k, shooter); }
   }
-  g.near(shooter, ['sh', shooter.id, W.id, ends], 170); shooter.hotT = 9; shooter.crimT = 60; g.noise(shooter.x, shooter.z); return flesh;
+  g.near(shooter, ['sh', shooter.id, W.id, ends], 170); shooter.crimT = 60; if (!W.quiet) { shooter.hotT = 9; g.noise(shooter.x, shooter.z); } if (W.bolt) { const e = ends[0]; g.addPickup('i:bolt', e[0] - dir.x * 0.3, e[2] - dir.z * 0.3, 1); } return flesh;
 }
 export function hitPart(g, h, dir, W, k, shooter) {
-  const { a, part, lp, ld } = h; let dmg = W.dmg * k; const P = PARTS[part];
+  const { a, part, lp, ld } = h; let dmg = W.dmg * k * (a.human && !a.dead ? a.human.takes() : 1);
+  if (a.riot && !a.dead && a.cap === 'stand' && !WEAPONS[a.weapon]?.long && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) < -0.45 && part !== 'legLL' && part !== 'legRL') { g.near(a, ['rs', a.id]); return; } // it lands on the shield
+  if (!a.dead) a.hitWith = W.name; const P = PARTS[part];
   g.near(a, ['ht', a.id, partIdx[part], r3(lp.x), r3(lp.y), r3(lp.z), r2(ld.x), r2(ld.y), r2(ld.z), W.hole, r2(clamp(1 - (a.parts[part].hp - dmg) / a.parts[part].max, 0, 1)), W.pellets > 1 ? 1 : 0]);
   if (a.dead) { damagePart(g, a, part, dmg, dir); return; }
   g.onHit(shooter, a);
   const armoured = a.vest > 0 && (part === 'chest' || part === 'abdomen'); if (armoured) { a.vest = Math.max(0, a.vest - dmg); dmg *= 0.3; if (a.human) a.human.dirty = true; }
+  if (W.taser) { knockdown(a, 1, dir); a.onFloor = true; a.downT = a.human ? 3.2 : 6; a.stun = 1; if (a.human) a.human.dirty = true; g.near(a, ['zp', a.id]); return; }
   a.stun = Math.max(a.stun, a.human ? 0.12 : 0.35); a.shock += dmg; a.kx += dir.x * W.knock * 1.6; a.kz += dir.z * W.knock * 1.6;
   if (!armoured) {
     const hit = new Set(); for (const o of ORGANS[part] || []) { const vx = o.c[0] - lp.x, vy = o.c[1] - lp.y, vz = o.c[2] - lp.z, t = vx * ld.x + vy * ld.y + vz * ld.z; if (t > -o.r && vx * vx + vy * vy + vz * vz - t * t < o.r * o.r) hit.add(o.n); }

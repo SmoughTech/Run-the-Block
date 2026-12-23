@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { WebSocket } from 'ws';
+import { Game } from '../server/game.js';
+import { Store } from '../server/store.js';
+import { Human } from '../server/player.js';
+import { Admin } from '../server/admin.js';
+import { VERSION } from '../shared/config.js';
+import { paved, KERB, blockX0, blockZ0, aveX, stZ } from '../shared/city.js';
+const PW = 'test-' + Math.random();
+function setup(pw = PW) {
+  const dir = mkdtempSync(join(tmpdir(), 'rtb-')); if (pw) writeFileSync(join(dir, 'admin.txt'), pw + '\n'); const store = new Store(dir), g = new Game(store), log = { restarts: 0 }, ad = new Admin(g, store, { restart: () => ++log.restarts });
+  const join_ = (name, ip) => { const c = { ip, admin: false, ping: 0, sent: [], closed: 0, json(m) { this.sent.push(m); }, ws: { readyState: 1, close: () => { c.closed++; } } }, h = new Human(g, c, name, { xp: 0, seed: 1 }, 'key-' + name); g.humans.set(h.key, h); return { h, c, ask: (m) => { ad.handle(h, c, m); return c.sent.filter((x) => x.t === 'ad').at(-1); } }; };
+  return { dir, store, g, ad, log, join: join_, end: () => rmSync(dir, { recursive: true }) };
+}
+test('nothing works without the password, and guessing is locked out', () => {
+  const T = setup(), a = T.join('Mallory', '1.1.1.1'), b = T.join('Bob', '2.2.2.2');
+  for (const m of [{ a: 'ls' }, { a: 'kick', i: 1 }, { a: 'ban', i: 1 }, { a: 'restart' }, { a: 'unban', i: 1 }]) { const r = a.ask(m); assert.equal(r.in, 0); assert.ok(!r.p); } assert.equal(T.log.restarts, 0); assert.equal(b.c.closed, 0);
+  for (const p of ['x', null, {}, '', 7]) assert.equal(a.ask({ a: 'in', p }).in, 0); assert.match(a.ask({ a: 'in', p: PW }).why, /Too many/); assert.equal(T.join('Again', '1.1.1.1').ask({ a: 'in', p: PW }).in, 0, 'a new connection does not help'); assert.equal(b.ask({ a: 'in', p: PW }).in, 1, 'others are not locked out');
+  T.ad.now = () => Date.now() + 3601e3; assert.equal(a.ask({ a: 'in', p: PW }).in, 1); T.end(); const N = setup(''); assert.equal(N.join('A', '1.1.1.1').ask({ a: 'in', p: '' }).in, 0, 'no password set: closed'); N.end();
+});
+test('an admin sees where everyone is, kicks, bans and lifts bans', () => {
+  const T = setup(), a = T.join('Boss', '1.1.1.1'), b = T.join('Bob', '2.2.2.2'), k = T.join('Kid', '1.1.1.1'); b.h.join('A'); b.h.deploy(T.g.hq.A.i); const L = a.ask({ a: 'in', p: PW }), row = (n) => a.ask({ a: 'ls' }).p.find((q) => q.n === n);
+  assert.equal(L.p.length, 3); assert.equal(row('Bob').at, 'RED HOUSE'); assert.equal(row('Bob').x, Math.round(b.h.actor.x)); assert.equal(row('Kid').x, null); assert.ok(!JSON.stringify(L).includes('key-') && !JSON.stringify(L).includes('2.2.2.2'), 'no identities or addresses are sent');
+  a.ask({ a: 'kick', i: row('Boss').i }); assert.equal(a.c.closed, 0); a.ask({ a: 'kick', i: row('Kid').i }); assert.equal(k.c.closed, 1); assert.ok(!T.ad.banned('key-Kid', '1.1.1.1'));
+  a.ask({ a: 'ban', i: row('Bob').i }); assert.equal(b.c.closed, 1); assert.ok(T.ad.banned('key-Bob', '9.9.9.9') && T.ad.banned('new', '2.2.2.2') && !T.ad.banned('new', '3.3.3.3')); assert.ok(new Admin(T.g, new Store(T.dir), {}).banned('key-Bob', ''), 'kept over a restart');
+  a.ask({ a: 'ban', i: row('Kid').i }); assert.ok(T.ad.banned('key-Kid', '') && !T.ad.banned('key-Boss', '1.1.1.1'), 'an admin cannot ban their own house'); for (const b of a.ask({ a: 'ls' }).b) a.ask({ a: 'unban', i: b.i }); assert.ok(!T.ad.banned('key-Bob', '2.2.2.2')); a.ask({ a: 'restart' }); a.ask({ a: 'restart' }); assert.equal(T.log.restarts, 1); T.end();
+});
+test('the real server refuses a banned player, and a restart saves, tells everyone and stops', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rtb-')), port = 21000 + Math.floor(Math.random() * 9000); writeFileSync(join(dir, 'admin.txt'), PW); const p = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, ADMIN_PASSWORD: '', PORT: port, DATA_DIR: dir, INVOCATION_ID: 'x' } }), gone = new Promise((r) => p.on('exit', r));
+  try {
+    await new Promise((r) => p.stdout.on('data', r)); const open = async (n) => { const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`), got = [], wait = async (f) => { for (let i = 0; i < 800; i++) { const m = got.find(f); if (m) return m; await new Promise((r) => setTimeout(r, 10)); } throw new Error('no answer for ' + n); }; ws.on('message', (d, bin) => { if (!bin) got.push(JSON.parse(d)); }); await new Promise((r) => ws.on('open', r)); const send = (m) => ws.send(JSON.stringify(m)); send({ t: 'hi', v: VERSION, name: n, key: 'k'.repeat(20) + n }); return { send, wait, ws }; };
+    const a = await open('Boss'), b = await open('Bob'); await b.wait((m) => m.t === 'hi'); a.send({ t: 'ad', a: 'in', p: PW }); const L = await a.wait((m) => m.t === 'ad' && m.in); a.send({ t: 'ad', a: 'ban', i: L.p.find((q) => q.n === 'Bob').i }); await b.wait((m) => m.t === 'no' && /banned/.test(m.why)); const c = await open('Bob'); await c.wait((m) => m.t === 'no' && /banned/.test(m.why));
+    a.send({ t: 'ad', a: 'restart' }); await a.wait((m) => m.t === 'no' && /restarting/.test(m.why)); assert.equal(await gone, 0); assert.ok(existsSync(join(dir, 'war.json')) && Object.keys(JSON.parse(readFileSync(join(dir, 'profiles.json')))).length === 2);
+  } finally { p.kill(); rmSync(dir, { recursive: true, force: true }); }
+});
+test('the pavement is as high as it is drawn, and the road is flat', () => { assert.equal(paved(blockX0(3) + 1.5, blockZ0(4) + 20), KERB); assert.equal(paved(aveX(3), stZ(4) + 20), 0); assert.equal(paved(aveX(2), stZ(2)), 0); assert.equal(paved(503, 503), KERB); });

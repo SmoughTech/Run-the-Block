@@ -20,7 +20,16 @@ Open http://localhost:8080. The console also prints the address for other people
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `PORT` | `8080` | Port to listen on |
-| `DATA_DIR` | `./data` | Where ranks and the current war are saved |
+| `DATA_DIR` | `./data` | Where ranks, bans and the current war are saved |
+| `ADMIN_PASSWORD` | none | Password for the admin tool, if it is not in `admin.txt` |
+
+## Admin tool
+
+Press `~` in the game and enter the password. It lists everyone who is connected and where they are, can kick them, ban them or lift a ban, and has the only button that restarts the server. The war and ranks are saved first.
+
+- **Set the password:** put it in `admin.txt` in the data folder (`/var/lib/rtb` on a VPS). It takes effect at once. Never put it in this repository, which is public. Without one, nobody can get in.
+- Five wrong guesses lock that address out for an hour.
+- A ban covers the player's saved identity and their internet address, so others in the same home are kept out too. If an admin is playing from the same address, only the identity is banned.
 
 ## Giving it to players
 
@@ -49,17 +58,41 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 
 - There are 36 businesses, and you can walk into all of them. To take one, stand in the ring **inside**, with nobody from another side in there. It must **border turf your gang already holds**, so there is always a front line.
 - Hold **24 of the 36 for 15 minutes** without a break and your gang wins the city. After a minute, the map resets and the next war starts.
-- Your **rank** carries over between wars. It is for show: it never makes you stronger.
+- **Your character is permanent.** Level, skill points, unlocked outfits and looks carry over between wars, and winning a war pays a bonus. Money, guns, items and facilities do not. See [Levels and outfits](#levels-and-outfits).
 - You can have **one AI recruit** at a time. Gang members pay $100 for theirs each time; police get theirs free.
 - **Cash runs.** Each business also puts a bag of money by the safe in its back room from time to time. Carry it to your headquarters: you keep 30% to spend on weapons and upgrades, and the gang banks 70%. If you die, you drop the bag and anyone can take it.
 - **Pocket and gang money.** Gang members keep 60% of what they are paid for kills, captures and patching people up; the other 40% goes to the gang. Each time a player comes back after dying it costs the gang $50, or whatever it has left.
 - **Bubble craps.** Each hideout has a machine: stand at it and press E. The dice are thrown by a physics simulation on the server, and it takes line, come, odds, place, buy, lay, field, hardway, one-roll, hop, small/tall/all, fire, doubles and repeater bets, plus a $5 jackpot bet. Both hideouts share one jackpot, which grows with losing bets and carries over between wars. It is played only with money earned in the game.
-- **Your street is defended.** Each headquarters has barricades to spawn behind and guards on post. The precinct has a guard house at each end of its street. The barriers in the road drop only for a car with an officer driving, so a stolen squad car will not get you in or out. Green lights mark the ways through the barricades and red lights mark what is blocked.
+- **Your street is defended.** Each headquarters has barricades to spawn behind and guards on post. The precinct has a guard house at each end of its street. The barriers in the road drop only for a car with an officer driving, so a stolen squad car will not get you in or out. Green lights mark the ways through the barricades and red lights mark what is blocked. Friends of each gang hang around the hideout. They count as civilians, so leave them alone.
 - Each gang keeps at least **10 AI crew** besides its guards. Losses below that are replaced for free, one every few seconds.
 - Businesses pay the gang. That money buys a bigger crew and better guns. **A gang that banks $250,000 wins the war**, as does one that holds 24 of the 36 businesses for 15 minutes.
-- **Police** (up to 12 players) earn by shutting down businesses where there has been shooting. A closed business pays nobody.
+- **Police** (up to 12 players) earn by shutting down businesses. An officer who stays inside for about 12 seconds with no gang members there closes it, and it then belongs to nobody. A closed business pays nobody.
 - Call a target on the map. The most-voted district is where your side's AI crews attack.
 - Sides stay within 3 players of each other. There is no friendly fire. Shooting bystanders costs money and rank, and makes you wanted.
+
+### Levels and outfits
+
+Everything you do earns XP. Every level gives a skill point, and weapons and items unlock at set levels; you start with the pistol. Points buy outfits in a tree that grows from the bottom up: four classes (Runner, Medic, Driver, Chemist), two specializations from each, and one ultimate form from each of those. You can unlock all of them in time, but only the outfit you are wearing works. The tree is in `shared/classes.js`.
+
+### Items, trading and parties
+
+**You carry one two-handed weapon and one sidearm.** The one you are not using hangs across your back or on your hip, where everybody can see it. Buying or picking up another of the same kind drops the old one where you stand, with whatever is loaded in it. Ammo is packs in your pockets with a limit to each stack, and reloading uses them up.
+
+There are 12 weapons beyond the first four and more than 40 items: medicine, explosives, tools, gear and drugs (`shared/items.js`). Pockets hold 8 kinds, or 14 with a backpack, and you drop everything when you die. Hold **F** near somebody on your side to invite them to a party or open a trade. A party splits the personal share of whatever its members bring home or sell.
+
+### Upper floors and drug facilities
+
+Eight businesses have a second and third floor and an open roof, reached by the stairs in the back room or, from the street, with a grappling hook. You can jump out of the windows; the higher you are, the more it hurts. Only people on the ground floor count when a business is being taken. The AI does not use the upper floors.
+
+If your gang owns one of them, you can set up a facility at the bench on the second floor:
+
+| Facility | Price | Who | Each box of supplies makes |
+| --- | --- | --- | --- |
+| Grow house | $600 | Anyone from level 4 | 4 weed, worth $180 |
+| Pill press | $1,800 | Any Chemist outfit, level 8 | 3 downers, worth $240 |
+| Amphetamine lab | $4,000 | Cook or Mastermind outfit, level 12 | 3 amphetamines, worth $420 |
+
+Supplies come one box at a time and take both hands. Buy one at your base, carry it to the back of a car, load it (a trunk holds three), drive over, carry it upstairs and put it in. You cannot shoot with a box in your arms: drawing a gun puts it down. Anyone can take boxes out of a trunk. Then wait, and carry the product back to sell. The gang takes 40%. Rivals can rob a facility or shoot it to pieces, an amphetamine lab explodes when they do, and the smell or noise brings the police sooner or later. Police can close one by hand.
 
 ### Injuries
 
@@ -100,13 +133,16 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | Ctrl or V | Take cover against what you're looking at; press again, or walk away, to leave it |
 | Ctrl or V twice | Roll |
 | Right / left mouse | Aim (slows you down) / fire (doesn't) |
-| 1-4 or wheel, R | Switch weapon, reload |
-| E | Get in or out of a car, take a weapon or money; hold to patch up a teammate |
+| 1 / 2 or wheel, R | Two-handed weapon / sidearm, reload |
+| E | Get in or out of a car, take a weapon or money, use a facility, load or empty a trunk; hold to patch up a teammate |
 | H (hold) | Bandage yourself |
-| F | Recruit or dismiss your AI recruit |
+| F | Recruit or dismiss your AI recruit; hold near a player to trade or invite them to a party |
+| I | Inventory |
+| Z / J | Use the ready item / switch to the next one |
+| Y / N | Answer an invitation |
 | L / G | Police car: lights / siren |
 | B | Shop, at your base or a gun store |
-| M / Q | Map and target vote / mark a spot |
+| M / Q | Open or close the map (you can keep moving; hold Alt for the mouse) / mark a spot |
 | Enter / T | Talk to your side / everyone |
 | Tab | Scoreboard |
 | Esc, F11 | Pause and settings (including a frame limit) / full screen in the desktop game |
@@ -148,7 +184,7 @@ Measured on a home PC, with the server, 63 bots and one browser player all on it
 
 ## Not built yet
 
-- Controller support, voice chat, cosmetics
-- Accounts: a rank belongs to a random key in the player's browser, so clearing site data loses it
-- Admin tools: kick, ban, chat moderation
+- Controller support, voice chat
+- Accounts: a character belongs to a random key in the player's browser, so clearing site data loses it
+- Chat moderation
 - A signed launcher (Windows warns about unsigned ones), and Mac or Linux versions

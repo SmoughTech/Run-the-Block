@@ -17,15 +17,20 @@
   <div id="prompt"></div><div id="work"><span></span><div><i></i></div></div>
   <div id="me"><svg id="doll" viewBox="0 0 60 104" aria-hidden="true"></svg><div><div id="wounds"></div><div class="meter"><i id="blood"></i></div><div class="meter v"><i id="vest"></i></div><div id="kit"></div></div></div>
   <div id="crew"></div>
-  <div id="gun"><div id="bag"></div><div id="cash"></div><div id="ammo"><b></b><span></span></div><div id="slots"></div></div>
+  <div id="gun"><div id="bag"></div><div id="cash"></div><div id="ammo"><b></b><span></span></div><div id="slots"></div><div id="items"></div></div>
   <div id="down"><b></b><span></span></div>
   <div id="net"></div>
 </div>
 <form id="chat" hidden><label for="say"></label><input id="say" maxlength="140" autocomplete="off"></form>
-<section id="menu" class="screen">
-  <h1>Run the Block</h1>
-  <p class="lede">Two gangs, one precinct, sixty-four players. Walk in, clear each business out, and carry the takings home.</p>
-  <form id="enter"><label for="name">Street name</label><div><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Up to 16 letters"><button>Enter the city</button></div><p id="err" role="alert"></p></form>
+<section id="intro" class="screen"><p><b>Kinematic Games</b><span>presents</span></p></section>
+<section id="menu" class="screen" hidden>
+  <nav id="tabs" role="tablist"><button role="tab" data-t="play">Play</button><button role="tab" data-t="char">Character</button><button role="tab" data-t="skills">Skills and outfits</button><button role="tab" data-t="settings">Settings</button></nav>
+  <div id="t-play"><h1>Run the Block</h1>
+    <p class="lede">Two gangs, one precinct, sixty-four players. Walk in, clear each business out, and carry the takings home.</p><div id="level"></div>
+    <form id="enter"><label for="name">Street name</label><div><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Up to 16 letters"><button id="gofirst" disabled>Start</button></div><p id="err" role="alert"></p></form></div>
+  <div id="t-char" hidden><h2>Your character</h2><div id="sidesee"></div><div id="looks"></div><p id="wins" class="hint"></p><p class="hint">Drag to turn around. Your outfit can cover some of these.</p></div>
+  <div id="t-skills" hidden><h2>Skills and outfits</h2><p id="points2" class="hint"></p><div id="tree"></div><h3>Weapons unlock as you level up</h3><div id="guns"></div></div>
+  <div id="t-settings" hidden><h2>Settings</h2><div id="setbox"></div></div>
 </section>
 <section id="sides" class="screen" hidden>
   <h2>Pick a side</h2>
@@ -38,17 +43,25 @@
 </section>
 <section id="map" class="screen" hidden>
   <div class="mapwrap"><canvas id="big" width="1400" height="1400"></canvas></div>
-  <aside><h2 id="maptitle"></h2><p id="maphint"></p><div id="mapinfo"></div><button id="deploy" hidden></button><button id="mapside" class="ghost">Change side</button></aside>
+  <aside><h2 id="maptitle"></h2><p id="maphint"></p><div id="mapinfo"></div><button id="deploy" hidden></button><button id="mapchar" class="ghost">Character and outfits</button><button id="mapside" class="ghost">Change side</button></aside>
 </section>
 <section id="shop" class="screen" hidden><h2 id="shopname"></h2><p id="shopcash"></p><div id="goods"></div><p class="hint">B or Esc to leave</p></section>
 <section id="craps" class="screen" hidden><div class="crbar"><span id="crpt">OFF</span><span id="crhist"></span><b id="crsay"></b><span id="crwith"></span></div><div id="felt"></div><div class="crbar"><div id="chips"></div><span>Cash <b id="crcash"></b></span><span>On the table <b id="crbets"></b></span><button id="cragain" class="ghost">Same bets again</button><button id="crclear" class="ghost">Take bets down</button><button id="crleave" class="ghost">Leave (Esc)</button><button id="crroll">Roll (Space)</button></div></section>
 <section id="board" class="screen soft" hidden><h2 id="boardtitle"></h2><div id="rows"></div></section>
 <section id="pause" class="screen" hidden>
   <h2>Paused</h2><p class="hint">The city does not wait. You can still be shot.</p>
-  <div class="row"><button id="resume">Back to the street</button><button id="pside" class="ghost">Change side</button><button id="quit" class="ghost" hidden>Quit game</button></div>
+  <div class="row"><button id="resume">Back to the street</button><button id="pchar" class="ghost">Character and settings</button><button id="pside" class="ghost">Change side</button><button id="quit" class="ghost" hidden>Quit game</button></div>
   <div class="opts"><label>Graphics <select id="q"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label><label>Frame limit <select id="fps"><option value="30">30</option><option value="60">60</option><option value="120">120</option><option value="0">None</option></select></label><label>Volume <input id="vol" type="range" min="0" max="1" step="0.05"></label><label>Mouse speed <input id="sens" type="range" min="0.3" max="2.5" step="0.05"></label></div>
-  <dl class="keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Shift / C</dt><dd>Sprint / crouch</dd></div><div><dt>Space</dt><dd>Jump, vault or climb; handbrake in a car. Sprinting vaults low things and slides over hoods by itself</dd></div><div><dt>Ctrl</dt><dd>Take cover where you are aiming, or leave it. V does the same</dd></div><div><dt>Fire in cover</dt><dd>Without aiming: blind fire over the top or round the end. You stay hidden, and hit almost nothing</dd></div><div><dt>Ctrl twice</dt><dd>Roll the way you are moving</dd></div><div><dt>Right / left mouse</dt><dd>Aim / fire. At the wheel, only with a pistol or SMG</dd></div><div><dt>1–4, wheel</dt><dd>Switch weapon</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>H (hold)</dt><dd>Bandage yourself</dd></div><div><dt>E</dt><dd>Take a weapon or money, get in or out of a car; hold to patch up a teammate, play craps in your hideout</dd></div><div><dt>F</dt><dd>Recruit or dismiss a teammate. One at a time: $100 for gangs, free for police</dd></div><div><dt>G</dt><dd>Drag somebody who is down by the collar, or let go. You can still shoot, one-handed. E puts a friend in a car</dd></div><div><dt>F at a curb</dt><dd>While dragging a rival who is out of the fight: finish them</dd></div><div><dt>L / G</dt><dd>In a police car: lights / siren. They stay on when you get out</dd></div><div><dt>B</dt><dd>Shop and upgrades, at your base or inside a gun store</dd></div><div><dt>Q</dt><dd>Mark a spot for your side</dd></div><div><dt>M</dt><dd>Map: call a target</dd></div><div><dt>Tab</dt><dd>Scoreboard</dd></div><div><dt>Enter / T</dt><dd>Talk to your side / everyone</dd></div><div><dt>X (hold)</dt><dd>Give up when you cannot stand</dd></div></dl>
+  <dl class="keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Shift / C</dt><dd>Sprint / crouch</dd></div><div><dt>Space</dt><dd>Jump, vault or climb; handbrake in a car. Sprinting vaults low things and slides over hoods by itself</dd></div><div><dt>Ctrl</dt><dd>Take cover where you are aiming, or leave it. V does the same</dd></div><div><dt>Fire in cover</dt><dd>Without aiming: blind fire over the top or round the end. You stay hidden, and hit almost nothing</dd></div><div><dt>Ctrl twice</dt><dd>Roll the way you are moving</dd></div><div><dt>Right / left mouse</dt><dd>Aim / fire. At the wheel, only with a pistol or SMG</dd></div><div><dt>1–6, wheel</dt><dd>Switch weapon</dd></div><div><dt>I</dt><dd>Inventory</dd></div><div><dt>Z / J</dt><dd>Use the item that is ready / ready the next one</dd></div><div><dt>F (hold)</dt><dd>Beside a player on your side: party or trade. Y or N answers</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>H (hold)</dt><dd>Bandage yourself</dd></div><div><dt>E</dt><dd>Take a weapon or money, get in or out of a car; hold to patch up a teammate, play craps in your hideout</dd></div><div><dt>F</dt><dd>Recruit or dismiss a teammate. One at a time: $100 for gangs, free for police</dd></div><div><dt>G</dt><dd>Drag somebody who is down by the collar, or let go. You can still shoot, one-handed. E puts a friend in a car</dd></div><div><dt>F at a curb</dt><dd>While dragging a rival who is out of the fight: finish them</dd></div><div><dt>L / G</dt><dd>In a police car: lights / siren. They stay on when you get out</dd></div><div><dt>B</dt><dd>Shop and upgrades, at your base or inside a gun store</dd></div><div><dt>Q</dt><dd>Mark a spot for your side</dd></div><div><dt>M</dt><dd>Map: call a target</dd></div><div><dt>Tab</dt><dd>Scoreboard</dd></div><div><dt>Enter / T</dt><dd>Talk to your side / everyone</dd></div><div><dt>X (hold)</dt><dd>Give up when you cannot stand</dd></div></dl>
 </section>
+<section id="bag2" class="screen window" hidden><div><header><h2>Inventory</h2><button data-a="close" class="ghost">Close</button></header><p id="bagcount" class="hint"></p><div class="two"><div id="bagslots"></div><div id="bagabout"></div></div><div id="bagmake"></div></div></section>
+<section id="trade" class="screen window" hidden><div><header><h2 id="tradewho">Trade</h2><button id="tradex" class="ghost">Close</button></header><div class="three"><div><h3>What you have</h3><div id="tradehave"></div><label for="tradecash">Money to give</label><input id="tradecash" type="number" min="0" step="10" placeholder="0"></div><div><h3>You give</h3><div id="trademine"></div></div><div><h3>You get</h3><div id="tradetheirs"></div></div></div><footer><button id="tradeok">Agree to this trade</button><span id="tradestate"></span></footer></div></section>
+<section id="lab" class="screen window" hidden><div><header><h2>Set up a facility</h2><button data-k="x" class="ghost">Close</button></header><p class="hint" id="labwhere"></p><div id="labs"></div></div></section>
+<section id="meet" class="screen window" hidden><div class="small"><h2 id="meetwho"></h2><button id="meetparty" data-k="party">Invite to party</button><button data-k="trade">Trade</button><button id="meetleave" data-k="leave" class="ghost">Leave your party</button><button data-k="x" class="ghost">Never mind</button></div></section>
+<div id="blind"></div><div id="scope" hidden></div><div id="ask" hidden></div>
+<section id="admin" class="screen" hidden><h2>Admin</h2>
+  <form id="adin"><label for="adpw">Password</label><div><input id="adpw" type="password" autocomplete="off"><button>Unlock</button></div><p id="aderr" role="alert"></p></form>
+  <div id="adbody" hidden><div><p id="adstat"></p><table id="adlist"></table><p id="adnote" role="status"></p><table id="adbans"></table><div id="adre"></div></div><canvas id="admap" width="1400" height="1400"></canvas></div><p class="hint">~ or Esc to close</p></section>
 <section id="over" class="screen soft" hidden><h1></h1><p></p></section>
 <script type="module" src="main.js"></script>
 </body>

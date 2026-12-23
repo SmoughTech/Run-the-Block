@@ -1,4 +1,5 @@
 // The war itself: income, captures, the AI commanders, and who has won.
+import { payWar } from './progress.js';
 import { WEAPONS, FAC, CREW_MIN, LOCK_TIME, BAG_EVERY, BAG_CAP, WIN_SHARE, WIN_HOLD, TEAM_GOAL, INTERMISSION, rivalOf, clamp } from '../shared/config.js';
 import { collide, roomOf, spot, ROOM } from '../shared/city.js';
 import { rand, d2 } from './util.js';
@@ -17,11 +18,16 @@ function bagUp(g, t) {
 }
 export function tileTick(g) { // twice a second
   for (const t of g.biz) { t.present = { A: 0, B: 0, P: 0 }; t.men = { A: [], B: [], P: [] }; t.heat = Math.max(0, t.heat - 0.35); }
-  for (const n of g.actors) { if (n.fac === 'C' || !fit(n)) continue; const rm = roomOf(n.x, n.z), t = rm && g.tiles[rm.i]; if (t && t.kind !== 'hq') { /* you have to be inside */ t.present[n.fac]++; if (n.human) t.men[n.fac].push(n.human); } }
+  for (const n of g.actors) { if (n.fac === 'C' || !fit(n) || n.y > 3) continue; /* the ground floor is what counts */ const rm = roomOf(n.x, n.z), t = rm && g.tiles[rm.i]; if (t && t.kind !== 'hq') { /* you have to be inside */ t.present[n.fac]++; if (n.human) t.men[n.fac].push(n.human); } }
   for (const t of g.biz) {
     if (t.lockT > 0) { t.lockT -= 0.5; t.contested = false; continue; }
     const c = t.present; if (t.owner) { // the takings pile up in the safe, and every so often someone bags them
       t.safe = Math.min(t.income * BAG_CAP, t.safe + t.income * 0.5); t.bagT -= 0.5; if (t.bagT <= 0) { t.bagT = BAG_EVERY; bagUp(g, t); }
+    }
+    // an officer who stands in there with none of its gang left shuts it down: it belongs to nobody, and stays closed for a while
+    if (t.men.P.length && !c.A && !c.B && (t.owner || t.prog > 0)) {
+      t.contested = false; if (t.progFac !== 'P') { if (!t.owner || t.prog <= 6) { t.progFac = 'P'; t.prog = 0; if (t.owner) g.team(t.owner, ['fd', `Police are shutting down the ${t.name}`, 'gone']); } else { t.prog -= 6; continue; } }
+      t.prog += Math.min(8, 4 + 1.5 * (c.P - 1)); if (t.prog >= 100) { const was = t.owner; setOwner(g, t, null); t.lockT = LOCK_TIME; t.heat = 0; t.called = false; g.all(['fd', `Police have shut down the ${t.name}${was ? `. The ${FAC[was].name} have lost it` : ''}`, 'P']); for (const h of t.men.P) { g.award(h, 80, 100, 'Business shut down', true); h.stats.caps++; } g.saveSoon(); } continue;
     }
     const f = c.P > 0 ? null : (c.A > 0 && c.B === 0) ? 'A' : (c.B > 0 && c.A === 0) ? 'B' : null; t.contested = (c.A > 0 && c.B > 0) || (!!t.owner && c[rivalOf(t.owner)] > 0);
     if (f && f !== t.owner && reach(g, t, f)) {
@@ -38,7 +44,7 @@ function checkWin(g) {
   if (f !== W.leader) { if (f) g.all(['fd', `${FAC[f].name} control the city. Break them within ${Math.round(WIN_HOLD / 60)} minutes or they win the war`, f]); else if (W.leader) g.all(['fd', `${FAC[W.leader].name} have lost their grip on the city`, 'dead']); W.leader = f; W.hold = 0; }
   if (f) { W.hold += 0.5; if (W.hold >= WIN_HOLD) won(g, f, 'turf'); }
 }
-function won(g, f, how) { const W = g.war; W.over = INTERMISSION; W.winner = f; W.how = how; g.all(['win', f, W.no, how]); for (const h of g.humans.values()) if (h.fac === f) g.award(h, 500, 0, 'War won'); g.saveSoon(); }
+function won(g, f, how) { const W = g.war; W.over = INTERMISSION; W.winner = f; W.how = how; g.all(['win', f, W.no, how]); payWar(g, f); g.saveSoon(); }
 
 export function gangCommander(g, f) {
   const G = g.gang[f], hq = g.hq[f], rival = rivalOf(f), mine = g.actors.filter((n) => n.fac === f && !n.dead && !n.human && !n.guard), ownN = own(g, f), behind = Math.max(0, own(g, rival) - ownN), WAGE = 1.25;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILES, ROOM, MAP, SW, boxes, cars, route, collide, los2D, tileAt, roomOf, roomSpot, spot, castBoxes, castCover, cast3D, groundAt } from '../shared/city.js';
+import { TILES, ROOM, FH, MAP, SW, boxes, cars, route, collide, los2D, tileAt, roomOf, roomSpot, spot, castBoxes, castCover, cast3D, groundAt } from '../shared/city.js';
 const LANES = [{ ox: 9.5, oz: 7 }, { ox: -8.8, oz: -8.1 }, { ox: 2, oz: 7.6 }];
 function walk(p, g, l, max = 12000) { const o = {}, lane = { ...l }; for (let i = 0; i < max; i++) { const d = route(p.x, p.z, g.x, g.z, lane, o); if (!d) return Math.hypot(p.x - g.x, p.z - g.z) < 1.6; p.x += d.x * 0.15; p.z += d.z * 0.15; collide(p, 0.36); } return false; }
 
@@ -25,7 +25,7 @@ test('businesses are captured indoors, headquarters stand in the street, and eve
     for (const p of [{ x: t.capX, z: t.capZ }, { x: t.outX, z: t.outZ }, spot(t, ...ROOM.DROP), ...(t.posts || [])]) { const q = { x: p.x, z: p.z }; collide(q, 0.4); assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.01, `${t.name} ${JSON.stringify(p)}`); }
     for (let i = 0; i < 40; i++) { const p = roomSpot(t), q = { ...p }; collide(q, 0.36); assert.ok(roomOf(p.x, p.z) === t && Math.hypot(p.x - q.x, p.z - q.z) < 0.02); }
     const s = spot(t, 5, 3.9), o = spot(t, -3, 3.9); assert.ok(los2D(s.x, s.z, o.x, o.z), 'windows can be seen through'); const w = { x: s.x, z: s.z }; for (let i = 0; i < 80; i++) { w.x += t.side * 0.15; collide(w, 0.36); } assert.ok(roomOf(w.x, w.z), 'but not walked through');
-    const up = cast3D({ y: 1.5, ...spot(t, 5.2, 0) }, { x: 0, y: 1, z: 0 }, 50); assert.ok(Math.abs(up.t - (ROOM.H - 1.5)) < 0.01, 'there is a ceiling');
+    const up = cast3D({ y: 1.5, ...spot(t, 5.2, 0) }, { x: 0, y: 1, z: 0 }, 50); assert.ok(Math.abs(up.t - ((t.tall ? FH - 0.2 : ROOM.H) - 1.5)) < 0.01, 'there is a ceiling');
   }
 });
 test('the map ends in walls: nobody sees past the last street', () => {

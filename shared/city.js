@@ -63,6 +63,11 @@ for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) {
 export const ROOM = { D: 13.4, W: 8, DOOR: 1.3, H: 3.6, SILL: 0.9, WIN: [1.9, 6.9], HEAD: 3, PART: 8.8, GAP: [3.2, 5], SAFE: [12.5, -5], DROP: [11.3, -4.4], COUNTER: [2.6, 6.6, -4.6, -3.8], TABLE: [3.7, 5.1, 2, 3.4], SHELF: [3.4, 8.2, 6.5, 7.6] };
 export const spot = (t, d, l) => ({ x: t.faceX - t.side * d, z: t.shopZ + l });
 const rooms = new Map();
+// Eight businesses have two more floors and an open roof above them, with stairs along the back wall. FH: a storey; STAIR: how deep they stand; RUN: from the top step to the bottom one, along the front.
+export const FH = 3.6, STAIR = [11.9, 13.4], RUN = [0.5, 6.9], tall = [], LAB = [4.4, 4.4];
+export const FURN = [[1, 'crate', 1, 2.2, -7.7, -6.5, 1.1], [1, 'shelf', 4.6, 8, -7.8, -7.2, 2], [1, 'desk', 3.4, 5, -3.4, -2.4, 0.8], [1, 'bench', 3.5, 5.3, 3.9, 4.9, 0.85], [2, 'bed', 6.3, 8.5, -7.7, -6.2, 0.6], [2, 'desk', 1, 1.8, -1.8, -0.4, 0.8], [2, 'sofa', 3, 5.2, 6.9, 7.8, 0.8], [2, 'table', 3.5, 4.7, 4.4, 5.4, 0.5], [3, 'vent', 4, 5.8, -5.4, -3.6, 1.25], [3, 'vent', 6.4, 7.6, 2, 3.4, 1.1]];
+export const labSpot = (t) => Object.assign(spot(t, ...LAB), { y: FH }), storey = (y) => (y > 3 ? Math.floor(y / FH + 0.12) : 0);
+const rampH = (k, l) => (k + clamp((RUN[1] - l) / (RUN[1] - RUN[0]), 0, 1)) * FH;
 export function roomOf(x, z) {
   const c = Math.floor((x + MAP - AVE_W) / PX), r = Math.floor((z + MAP - ST_W) / PZ), t = rooms.get(c * 100 + r); if (!t) return null;
   const d = (t.faceX - x) * t.side; return d > 0 && d < ROOM.D && Math.abs(z - t.shopZ) < ROOM.W ? t : null;
@@ -72,24 +77,36 @@ export const machine = (t) => spot(t, (ROOM.TABLE[0] + ROOM.TABLE[1]) / 2, (ROOM
 export const depthIn = (t, x) => (t.faceX - x) * t.side;
 function carve(t) {
   const R = ROOM, box = (d0, d1, l0, l1, h, surf, low, y0) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1; collider(Math.min(a, b), Math.max(a, b), t.shopZ + l0, t.shopZ + l1, h, surf, low, y0); };
-  rooms.set(t.c * 100 + t.r, t);
+  rooms.set(t.c * 100 + t.r, t); const top = t.tall ? R.H : 200;
   const S = solid.find((q) => !q.cut && q.c === t.c && q.r === t.r && Math.abs((t.side > 0 ? q.x1 : q.x0) - t.faceX) < 0.01), deep = S.x1 - S.x0, hz = (S.z1 - S.z0) / 2; S.cut = true;
-  box(R.D, deep, -hz, hz, 200, 'brick'); box(0, R.D, -hz, -R.W, 200, 'brick'); box(0, R.D, R.W, hz, 200, 'brick'); box(0, R.D, -R.W, R.W, 200, 'brick', false, R.H);
+  box(R.D, deep, -hz, hz, 200, 'brick'); box(0, R.D, -hz, -R.W, 200, 'brick'); box(0, R.D, R.W, hz, 200, 'brick'); if (t.tall) upper(t); else box(0, R.D, -R.W, R.W, 200, 'brick', false, R.H);
   box(0, 0.3, -R.W, R.W, R.H, 'brick', false, R.HEAD);
-  for (const s of [-1, 1]) { const f = (a, b, ...k) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...k); f(R.DOOR, R.WIN[0], 200, 'brick'); f(R.WIN[1], R.W, 200, 'brick'); f(R.WIN[0], R.WIN[1], R.SILL, 'brick', true); }
-  box(R.PART, R.PART + 0.2, -R.W, R.GAP[0], 200, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[1], R.W, 200, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[0], R.GAP[1], R.H, 'concrete', false, 2.4);
+  for (const s of [-1, 1]) { const f = (a, b, ...k) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...k); f(R.DOOR, R.WIN[0], top, 'brick'); f(R.WIN[1], R.W, top, 'brick'); f(R.WIN[0], R.WIN[1], R.SILL, 'brick', true); }
+  box(R.PART, R.PART + 0.2, -R.W, R.GAP[0], top, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[1], R.W, top, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[0], R.GAP[1], R.H, 'concrete', false, 2.4);
   box(R.SAFE[0] - 0.5, R.SAFE[0] + 0.5, R.SAFE[1] - 0.6, R.SAFE[1] + 0.6, 1.4, 'metal'); box(R.COUNTER[0], R.COUNTER[1], R.COUNTER[2], R.COUNTER[3], 1.08, 'concrete', true); box(R.TABLE[0], R.TABLE[1], R.TABLE[2], R.TABLE[3], 0.8, 'concrete', true); box(R.SHELF[0], R.SHELF[1], R.SHELF[2], R.SHELF[3], 2.1, 'concrete');
   // the two buildings above keep their upper floors; what is left of them at street level is drawn in pieces
   const x0 = Math.min(t.faceX, t.faceX - t.side * R.D), x1 = Math.max(t.faceX, t.faceX - t.side * R.D);
   for (const b of buildings) {
     if (b.c !== t.c || b.r !== t.r) continue; const bx0 = b.x - b.w / 2, bx1 = b.x + b.w / 2; if (bx1 < x0 + 0.1 || bx0 > x1 - 0.1) continue;
-    b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1) => { if (a1 - a0 > 0.05 && c1 - c0 > 0.05) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, h: R.H, color: b.color }); };
+    b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1) => { if (a1 - a0 > 0.05 && c1 - c0 > 0.05) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, h: t.tall ? b.h : R.H, color: b.color, roof: !!t.tall }); }; if (t.tall) b.gone = true;
     put(bx0, Math.max(bx0, x0), z0, z1); put(Math.min(bx1, x1), bx1, z0, z1); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W)); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1); t.color = b.color;
   }
 }
+// the floors above: slabs, walls with windows, two rooms to a floor, rails round the stairs. up marks what only matters to somebody at that height
+function upper(t) {
+  const R = ROOM, W = R.W, box = (d0, d1, l0, l1, y0, y1, surf = 'concrete', low = false) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1, c = collider(Math.min(a, b), Math.max(a, b), t.shopZ + l0, t.shopZ + l1, y1, surf, low, y0); c.up = true; return c; };
+  tall.push(t); for (let k = 1; k <= 3; k++) {
+    const y = k * FH; box(0, STAIR[0], -W, W, y - 0.2, y); box(STAIR[0], R.D, -W, RUN[0], y - 0.2, y); box(STAIR[0], R.D, RUN[1], W, y - 0.2, y); box(STAIR[0] - 0.1, STAIR[0], RUN[0], RUN[1], y, y + 0.95, 'metal', true);
+    if (k === 3) { box(STAIR[0], R.D, RUN[1], RUN[1] + 0.1, y, y + 0.95, 'metal', true); box(0, 0.3, -4.9, 4.9, y, y + 2, 'metal'); for (const s of [-1, 1]) box(0, 0.3, s > 0 ? 4.9 : -W, s > 0 ? W : -4.9, y, y + 0.95, 'brick', true); continue; }
+    box(0, 0.3, -R.WIN[0], R.WIN[0], y, y + 3.4, 'brick'); for (const s of [-1, 1]) { const f = (a, b, ...q) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...q); f(R.WIN[1], W, y, y + 3.4, 'brick'); f(R.WIN[0], R.WIN[1], y, y + R.SILL, 'brick', true); f(R.WIN[0], R.WIN[1], y + 3, y + 3.4, 'brick'); }
+    for (const [a, b] of [[-W, -4.5], [-3.3, 3.3], [4.5, W]]) box(R.PART, R.PART + 0.2, a, b, y, y + 3.4); for (const a of [-4.5, 3.3]) box(R.PART, R.PART + 0.2, a, a + 1.2, y + 2.4, y + 3.4); box(0.3, R.PART, -0.1, 0.1, y, y + 3.4);
+  }
+  for (const [k, , d0, d1, l0, l1, h] of FURN) box(d0, d1, l0, l1, k * FH, k * FH + h, k === 3 ? 'metal' : 'brick', h < 1.3);
+  for (let k = 0; k < 3; k++) for (let i = 0; i < 8; i++) { const w = (RUN[1] - RUN[0]) / 8, c = box(STAIR[0], R.D, RUN[1] - (i + 1) * w, RUN[1] - i * w, Math.max(0.001, k * FH - 0.3), k * FH + (i + 0.5) * FH / 8); c.up = false; } // the steps, for bullets only
+}
 // somewhere sensible to stand: mostly the shop floor, sometimes the back room
 export function roomSpot(t, back = Math.random() < 0.25) {
-  const q = (a, b) => a + Math.random() * (b - a), p = back ? spot(t, q(9.7, 12), q(-3, 6.5)) : spot(t, q(1.2, 8), Math.random() < 0.7 ? q(-3, 1.4) : q(-7, -5.2)); collide(p, 0.42); return p;
+  const q = (a, b) => a + Math.random() * (b - a), p = back ? spot(t, q(9.7, t.tall ? 11.2 : 12), q(-3, 6.5)) : spot(t, q(1.2, 8), Math.random() < 0.7 ? q(-3, 1.4) : q(-7, -5.2)); collide(p, 0.42); return p;
 }
 function parkCar(x, z, color, yaw, police = false) { const box = collider(x - 0.9, x + 0.9, z - 2.15, z + 2.15, 1.49, 'metal'); box.car = cars.length; cars.push({ i: cars.length, x, z, color, yaw, police, box }); }
 
@@ -112,6 +129,7 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon
     if (!t.name) { const nm = NAMES[order[ni++ % NAMES.length]]; t.name = nm[0]; t.income = nm[1]; t.neon = sp(NEON); }
     let bb = null, bd = 1e9; for (const b of blocks) { const d = Math.hypot(b[2] - t.x, b[3] - t.z); if (d < bd && !used.has(b[0] + ',' + b[1])) { bd = d; bb = b; } }
     used.add(bb[0] + ',' + bb[1]);
+    { const over = buildings.filter((b) => b.c === bb[0] && b.r === bb[1] && Math.abs(b.x + (t.x >= bb[2] ? 1 : -1) * b.w / 2 - (bb[2] + (t.x >= bb[2] ? 1 : -1) * (BW / 2 - SW))) < 0.1); t.tall = t.kind === 'biz' && tall.length < 8 && t.i % 3 !== 1 && over.length === 2 && over.every((b) => b.h > 15 && !b.top && b.w > ROOM.D); }
     const side = t.x >= bb[2] ? 1 : -1, fx = bb[2] + side * (BW / 2 - SW), zc = bb[3];
     t.c = bb[0]; t.r = bb[1]; t.side = side; t.faceX = fx; t.shopZ = zc; t.shopX = fx + side * (SW + 1.2); t.outX = fx + side * 6.5; t.outZ = zc; carve(t);
     if (t.kind === 'hq') { t.capX = t.outX; t.capZ = zc; } else { const p = spot(t, 5.2, 0); t.capX = p.x; t.capZ = p.z; }
@@ -181,11 +199,14 @@ const LIM = MAP + SW - 0.4;
 export function collide(p, r, skip = null) {
   p.x = clamp(p.x, -LIM, LIM); p.z = clamp(p.z, -LIM, LIM); const y = (p.y || 0) + STEP; let hit = null;
   for (const b of cellAt(p.x, p.z)) {
-    if (b.off || b.y0 || b.h <= y) continue;
+    if (b.off || b.h <= y || (b.y0 && !(b.up && b.y0 < y + 1.2))) continue;
     const nx = clamp(p.x, b.minX, b.maxX), nz = clamp(p.z, b.minZ, b.maxZ), dx = p.x - nx, dz = p.z - nz, d2 = dx * dx + dz * dz;
     if (d2 >= r * r) continue; hit = b;
     if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = nx + dx / d * r; p.z = nz + dz / d * r; }
     else { const l = p.x - b.minX, rr = b.maxX - p.x, n = p.z - b.minZ, f = b.maxZ - p.z, m = Math.min(l, rr, n, f); if (m === l) p.x = b.minX - r; else if (m === rr) p.x = b.maxX + r; else if (m === n) p.z = b.minZ - r; else p.z = b.maxZ + r; }
+  }
+  const rm = roomOf(p.x, p.z); if (rm && rm.tall) { // the stairs: solid from the side and from the high end
+    const d = depthIn(rm, p.x), l = p.z - rm.shopZ; if (d > STAIR[0] - r && l > RUN[0] - r && l < RUN[1]) for (let k = 0; k < 3; k++) { const h = rampH(k, l); if (h <= y || h - 0.35 > y + 1.4) continue; if (d > STAIR[0] && l < RUN[0]) p.z = rm.shopZ + RUN[0] - r; else p.x = rm.faceX - rm.side * (STAIR[0] - r); hit = rm; break; }
   }
   for (const m of movers) {
     if (m === skip || m.h <= y) continue; const dx = p.x - m.x, dz = p.z - m.z; if (dx * dx + dz * dz > 9) continue;
@@ -199,7 +220,8 @@ export function collide(p, r, skip = null) {
 export const STEP = 0.3;
 // the highest thing under these feet
 export function groundAt(x, z, y, r = 0.22) {
-  let g = 0; for (const b of cellAt(x, z)) if (!b.off && !b.y0 && b.h > g && b.h <= y + STEP && x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) g = b.h; return g;
+  let g = 0; const rm = roomOf(x, z); if (rm && rm.tall && depthIn(rm, x) > STAIR[0] - 0.05) { const l = z - rm.shopZ; if (l > RUN[0] - 0.02 && l < RUN[1]) for (let k = 0; k < 3; k++) { const h = rampH(k, l); if (h <= y + STEP) g = h; } }
+  for (const b of cellAt(x, z)) if (!b.off && (!b.y0 || b.up) && b.h > g && b.h <= y + STEP && x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) g = b.h; return g;
 }
 // What is in the way along a flat ray, for climbing over: { t, out, nx, nz, h, car, hood, side }. t and out are where the ray enters and leaves it.
 const HOOD = 0.96, CAR_TOP = 1.52;
@@ -208,7 +230,7 @@ export function ledge(ax, az, dx, dz, maxT, y) {
   const car = (c, hw, hl) => { const rx = ax - c.x, rz = az - c.z; if (rx * rx + rz * rz > 25) return; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), u = rx * k - rz * s, v = rx * s + rz * k, du = dx * k - dz * s, dv = dx * s + dz * k; if (!slab(u, du, -hw, hw, v, dv, -hl, hl, best) || H.ax < 0) return;
     const t = H.t, a = H.ax, p = a ? 0 : H.sg, q = a ? H.sg : 0; slab(u + du * F, -du, -hw, hw, v + dv * F, -dv, -hl, hl, F); const e = F - H.t, mid = v + dv * (t + e) / 2, hood = mid > 1.0 || mid < -1.45, h = hood ? HOOD : CAR_TOP; if (h <= y + STEP) return; best = t; out = { t, out: e, nx: p * k + q * s, nz: -p * s + q * k, h, car: true, hood, side: a === 0 }; };
   for (const cell of new Set([cellAt(ax, az), cellAt(ax + dx * maxT, az + dz * maxT)])) for (const b of cell) {
-    if (b.off || b.y0 || b.h <= y + STEP) continue; if (b.car !== undefined) { car(cars[b.car], 0.9, 2.15); continue; }
+    if (b.off || (b.y0 && !(b.up && b.y0 < y + 1.5)) || b.h <= y + STEP) continue; if (b.car !== undefined) { car(cars[b.car], 0.9, 2.15); continue; }
     if (!slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) || H.ax < 0) continue; const t = H.t, a = H.ax, g = H.sg; slab(ax + dx * F, -dx, b.minX, b.maxX, az + dz * F, -dz, b.minZ, b.maxZ, F);
     best = t; out = { t, out: F - H.t, nx: a ? 0 : g, nz: a ? g : 0, h: b.h, car: false, hood: false, side: true };
   }
@@ -223,27 +245,29 @@ function slab(O0, D0, a0, b0, O1, D1, a1, b1, best) { // a flat ray against a re
   H.t = t0; H.ax = ax; H.sg = ax === 0 ? -Math.sign(D0) : ax === 1 ? -Math.sign(D1) : 0; return true;
 }
 // first box along a flat ray; low cover is ignored unless asked for
-export function castBoxes(ax, az, dx, dz, maxT, minH = 0, skipLow = true) {
+// fy: how high the feet are of whoever is looking, once that is upstairs
+const aloft = (b, fy, min) => b.h >= fy + min && (!b.y0 || (b.up && b.y0 < fy + 1.5));
+export function castBoxes(ax, az, dx, dz, maxT, minH = 0, skipLow = true, fy = 0) {
   let best = maxT; stamp++;
   for (let s = 0; s <= best + 12; s += 12) for (const b of cellAt(ax + dx * s, az + dz * s)) {
-    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || b.y0 || (b.low && skipLow) || b.h < minH) continue;
+    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || (b.low && skipLow) || (fy > 3 ? !aloft(b, fy, minH || 0.3) : b.y0 || b.h < minH)) continue;
     if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best)) best = H.t;
   }
-  if (minH < 1.49) for (const m of movers) { const rx = m.x - ax, rz = m.z - az, al = rx * dx + rz * dz; if (al < -3 || al > best + 3 || Math.abs(rx * dz - rz * dx) > 3) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best)) best = H.t; }
+  if (minH < 1.49 && fy < 3) for (const m of movers) { const rx = m.x - ax, rz = m.z - az, al = rx * dx + rz * dz; if (al < -3 || al > best + 3 || Math.abs(rx * dz - rz * dx) > 3) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best)) best = H.t; }
   return best;
 }
 export const CAR_COVER = 0.92; // you can see through the windows, so only what is below them hides you
 // something to hide behind along a flat ray: { t, nx, nz, h, low } or null. Poles and trees are too thin.
-export function castCover(ax, az, dx, dz, maxT) {
+export function castCover(ax, az, dx, dz, maxT, fy = 0) {
   let best = maxT, out = null; stamp++;
   for (let s = 0; s <= best + 12; s += 12) for (const b of cellAt(ax + dx * s, az + dz * s)) {
-    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || b.y0 || b.h < 0.75 || (b.maxX - b.minX < 0.45 && b.maxZ - b.minZ < 0.45)) continue;
-    if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) && H.ax >= 0) { best = H.t; out = { t: best, nx: H.ax ? 0 : H.sg, nz: H.ax ? H.sg : 0, h: b.car === undefined ? b.h : CAR_COVER, low: b.h < 1.6 }; }
+    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || (fy > 3 ? !aloft(b, fy, 0.75) : b.y0 || b.h < 0.75) || (b.maxX - b.minX < 0.45 && b.maxZ - b.minZ < 0.45)) continue;
+    if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) && H.ax >= 0) { best = H.t; out = { t: best, nx: H.ax ? 0 : H.sg, nz: H.ax ? H.sg : 0, h: b.car === undefined ? b.h - (fy > 3 ? fy : 0) : CAR_COVER, low: b.h - (fy > 3 ? fy : 0) < 1.6 }; }
   }
-  for (const m of movers) { const rx = m.x - ax, rz = m.z - az; if (rx * rx + rz * rz > (best + 3) ** 2) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best) && H.ax >= 0) { best = H.t; const u = H.ax ? 0 : H.sg, v = H.ax ? H.sg : 0; out = { t: best, nx: u * c + v * s, nz: -u * s + v * c, h: CAR_COVER, low: true }; } }
+  if (fy < 3) for (const m of movers) { const rx = m.x - ax, rz = m.z - az; if (rx * rx + rz * rz > (best + 3) ** 2) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best) && H.ax >= 0) { best = H.t; const u = H.ax ? 0 : H.sg, v = H.ax ? H.sg : 0; out = { t: best, nx: u * c + v * s, nz: -u * s + v * c, h: CAR_COVER, low: true }; } }
   return out;
 }
-export function los2D(ax, az, bx, bz, minH = 0) { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1; return castBoxes(ax, az, dx / l, dz / l, l, minH) >= l - 1e-6; }
+export function los2D(ax, az, bx, bz, minH = 0, fy = 0) { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1; return castBoxes(ax, az, dx / l, dz / l, l, minH, true, fy) >= l - 1e-6; }
 // a bullet against the scenery; returns distance, normal, surface and the car it struck, if any
 // at(m), if given, says where a moving car was. A car that is hit comes with shell: how the ray met it (see carshape.js).
 const _mn = [0, 0, 0], _mx = [0, 0, 0];
@@ -274,6 +298,9 @@ export function cast3D(o, d, maxT, skip = null, at = null) {
 
 // ---- getting about: the streets are a grid, so nobody needs a path ---------
 const aveIdx = (x) => clamp(Math.round((x - aveX(0)) / PX), 0, NX), stIdx = (z) => clamp(Math.round((z - stZ(0)) / PZ), 0, NZ);
+// The pavement is a little higher than the road. This only matters to how things are drawn and hit; everybody moves on the flat.
+export const KERB = 0.06;
+export function paved(x, z) { const d = Math.min(Math.abs(x - aveX(aveIdx(x))) - AVE_W / 2, Math.abs(z - stZ(stIdx(z))) - ST_W / 2); return KERB * Math.max(0, Math.min(1, (d + 0.12) / 0.16)); }
 // the nearest edge of the pavement: { x, z, nx, nz, d }, n pointing into the road
 export function curbNear(x, z) {
   const i = aveIdx(x), j = stIdx(z), dx = x - aveX(i), dz = z - stZ(j); let out = null; const put = (cx, cz, nx, nz, ok) => { const d = Math.hypot(cx - x, cz - z); if (ok && (!out || d < out.d)) out = { x: cx, z: cz, nx, nz, d }; };

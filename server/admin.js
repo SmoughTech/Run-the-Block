@@ -1,0 +1,37 @@
+// The dev tool: who is on and where, kick, ban, restart. Everything is checked here; the client only asks.
+// The password is never in the code: it comes from ADMIN_PASSWORD, or from admin.txt in the data folder.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { VERSION } from '../shared/config.js';
+const sha = (s) => createHash('sha256').update(s).digest(), TRIES = 5, LOCK = 3600e3;
+const home = (ip) => (ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') : ip) || 'local'; // an IPv6 household holds a whole range
+export class Admin {
+  constructor(game, store, { restart, perf = () => ({}) }) { Object.assign(this, { game, store, restart, perf, bans: store.read('bans.json') || [], wrong: new Map(), n: 0, going: false, now: Date.now }); }
+  password() { if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD; try { return readFileSync(join(this.store.dir, 'admin.txt'), 'utf8').trim(); } catch { return ''; } }
+  banned(key, ip) { const a = sha(home(ip)).toString('hex'); return this.bans.some((b) => b.key === key || (b.addr && b.addr === a)); }
+  login(h, c, p) {
+    const say = (why) => c.json({ t: 'ad', in: 0, why }), who = home(c.ip), now = this.now(); if (this.wrong.size > 5000) for (const [k, w] of this.wrong) if (w.until < now) this.wrong.delete(k);
+    let w = this.wrong.get(who); if (w && w.until < now) { this.wrong.delete(who); w = null; } if (w && w.n >= TRIES) return say(`Too many wrong passwords. Try again in ${Math.ceil((w.until - now) / 60e3)} min.`);
+    const real = this.password(); if (!real) return say('This server has no admin password yet. See "Admin tool" in the README.');
+    if (typeof p !== 'string' || !timingSafeEqual(sha(p), sha(real))) { if (!w) this.wrong.set(who, (w = { n: 0 })); w.n++; w.until = now + LOCK; console.log(`Admin: wrong password from ${h.name}`); return say(w.n >= TRIES ? 'Too many wrong passwords. Try again in an hour.' : `Wrong password. ${TRIES - w.n} left.`); }
+    this.wrong.delete(who); c.admin = true; console.log(`Admin: ${h.name} signed in`); this.list(h, c);
+  }
+  list(h, c, note) {
+    const g = this.game, P = [...g.humans.values()].map((q) => { q.no ||= ++this.n; const a = q.actor, on = a && !a.dead; return { i: q.no, n: q.name, f: q.fac, r: q.rank, k: q.conn.ping | 0, me: q === h ? 1 : 0, ad: q.conn.admin ? 1 : 0, at: on ? g.tileOf(a).name : '', x: on ? Math.round(a.x) : null, z: on ? Math.round(a.z) : null, c: on && a.car ? 1 : 0 }; });
+    c.json({ t: 'ad', in: 1, p: P, b: this.bans.map((b) => ({ i: b.id, n: b.name, d: b.at })), s: { v: VERSION, up: Math.round(process.uptime()), people: g.actors.length, going: this.going ? 1 : 0, ...this.perf() }, note });
+  }
+  save() { try { this.store.write('bans.json', this.bans); return true; } catch (e) { console.error('Could not save bans:', e.message); return false; } }
+  put(q, why) { q.conn.json({ t: 'no', why }); q.conn.ws.close(); }
+  handle(h, c, m) {
+    if (m.a === 'in') return this.login(h, c, m.p); if (!c.admin) return c.json({ t: 'ad', in: 0, why: '' }); if (m.a === 'ls') return this.list(h, c);
+    if (m.a === 'kick' || m.a === 'ban') {
+      const q = [...this.game.humans.values()].find((x) => x.no === m.i); if (!q) return this.list(h, c, 'They have already left.'); if (q === h) return this.list(h, c, 'That is you.');
+      if (m.a === 'kick') { this.put(q, 'You were kicked by an admin.'); console.log(`Admin: ${h.name} kicked ${q.name}`); return this.list(h, c, `${q.name} was kicked. They can join again.`); }
+      const at = home(q.conn.ip), shared = at === 'local' || [...this.game.humans.values()].some((x) => x.conn.admin && home(x.conn.ip) === at); // never lock an admin out of their own house
+      this.bans.push({ id: Math.max(0, ...this.bans.map((b) => b.id)) + 1, key: q.key, addr: shared ? '' : sha(at).toString('hex'), name: q.name, at: this.now() }); const ok = this.save(); this.put(q, 'You are banned from this server.'); console.log(`Admin: ${h.name} banned ${q.name}`); return this.list(h, c, ok ? `${q.name} is banned.` : `${q.name} is banned, but it could not be saved and will be forgotten after a restart.`);
+    }
+    if (m.a === 'unban') { const b = this.bans.find((x) => x.id === m.i); if (b) { this.bans.splice(this.bans.indexOf(b), 1); this.save(); console.log(`Admin: ${h.name} lifted the ban on ${b.name}`); } return this.list(h, c, b ? `${b.name} can join again.` : ''); }
+    if (m.a === 'restart') { if (this.going) return; if (!this.restart()) return this.list(h, c, 'The war could not be saved, so the server was not restarted.'); this.going = true; console.log(`Admin: ${h.name} restarted the server`); this.game.all(['fd', 'The server restarts in 5 seconds', 'gone']); this.list(h, c, 'Restarting in 5 seconds.'); }
+  }
+}

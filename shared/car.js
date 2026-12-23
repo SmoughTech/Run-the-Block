@@ -14,7 +14,9 @@ export const CAR = { hw: 0.92, hl: 2.15, h: 1.49, hp: 420, top: 25, back: 7.5 };
 // where people sit, from the middle of the car: u to its left, v forward
 export { SEATS };
 export const seatPos = (c, i, out = {}) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), [u, v] = SEATS[i]; out.x = c.x + u * k + v * s; out.z = c.z - u * s + v * k; return out; };
-export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, idle: 0, fl: 0, ro: 0, rv: 0, pull: 0, burn: 0, dents: [], ty: [0, 0, 0, 0], air: [0, 0, 0, 0], tw: [0, 0, 0, 0], hub: [0, 0, 0, 0] }) /* fl: a police car's lights (1) and siren (2) */;
+// how many boxes a trunk holds, and whether somebody is standing at the back of the car
+export const TRUNK = 3, atTrunk = (c, p) => { const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), v = -(dx * s + dz * k) - CAR.hl; return v > -0.2 && v < 1.3 && Math.abs(dx * k - dz * s) < 1.15; };
+export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, idle: 0, boxes: 0, fl: 0, ro: 0, rv: 0, pull: 0, tune: 1, nos: 0, plated: 0, bomb: null, burn: 0, dents: [], ty: [0, 0, 0, 0], air: [0, 0, 0, 0], tw: [0, 0, 0, 0], hub: [0, 0, 0, 0] }) /* fl: a police car's lights (1) and siren (2) */;
 export const carSpeed = (c) => c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
 // Tires, in the order of WHEELS: 0 sound, 1 flat, 2 down to the bare rim, 3 torn off.
 export const FLAT = 1, RIM = 2, OFF = 3, crippled = (c) => c.ty.includes(OFF) || c.ty.filter(Boolean).length > 2;
@@ -30,7 +32,7 @@ export function stepCar(c, b, dt) {
   } else {
   const W = tires(c);
   // engine and brakes: strong off the line, breathless near the top
-  if (gas > 0) v += (v < -0.5 ? 15 : (c.hp < 170 ? 0.5 + c.hp / 340 : 1) * 7.8 * (1 - Math.max(0, v) / (CAR.top * W.top)) + 0.4) * dt; else if (gas < 0) v = v > 0.5 ? Math.max(0, v - 15 * dt) : Math.max(-CAR.back, v - 5 * dt);
+  if (gas > 0) v += (v < -0.5 ? 15 : (c.hp < 170 ? 0.5 + c.hp / 340 : 1) * 7.8 * (c.tune || 1) * (1 - Math.max(0, v) / (CAR.top * Math.min(1.35, c.tune || 1) * W.top)) + 0.4) * dt; else if (gas < 0) v = v > 0.5 ? Math.max(0, v - 15 * dt) : Math.max(-CAR.back, v - 5 * dt);
   const drag = (hand ? 7 : gas ? 0.12 : driven ? 1.5 : 3.5) * dt + Math.abs(v) * (gas ? 0.012 : 0.09) * dt + (Math.abs(c.pull) * 9 + W.drag) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
   // the wheel takes time to come round, and turns less at speed
   const lock = 0.58 / (1 + Math.abs(v) * 0.075) * (0.5 + 0.5 * W.front), want = turn * lock + (Math.abs(v) > 0.5 ? c.pull + W.pull : 0); /* a bent wheel or a flat drags it to one side */ c.st += clamp(want - c.st, -1.9 * dt, 1.9 * dt) + (turn ? 0 : -c.st * Math.min(1, dt * 3));

@@ -1,8 +1,9 @@
 // A person: player, gang member, officer or bystander. Same body, same wounds.
-import { PARTS, PART_NAMES, partIdx, WEAPONS, FAC, clamp } from '../shared/config.js';
+import { PARTS, PART_NAMES, partIdx, WEAPONS, FAC, DT, clamp } from '../shared/config.js';
 import { F } from '../shared/protocol.js';
-import { newLane } from '../shared/city.js';
+import { newLane, collide, groundAt } from '../shared/city.js';
 import { newMove, ROLL_T } from '../shared/move.js';
+import { dressed } from './progress.js';
 import { rand, pick, r2, r3 } from './util.js';
 
 const freshParts = () => Object.fromEntries(PART_NAMES.map((n) => [n, { name: n, hp: PARTS[n].hp, max: PARTS[n].hp, state: 0 }])); // 0 ok, 1 broken, 2 gone
@@ -43,8 +44,9 @@ export function flagsOf(a) {
     | (a.floorDir > 0 ? F.FACEDOWN : 0) | (a.w.spine || a.pelvisBroken ? F.LEGSDEAD : 0) | (a.vest > 0 ? F.VEST : 0) | (a.busy ? F.BUSY : 0) | (a.shield > 0 ? F.SHIELD : 0) | (a.bleed > 0.6 ? F.BLEED : 0) | (a.bag ? F.CARRY : 0) | (a.drag || a.stomp > 0 ? F.DRAG : 0);
 }
 // everything a client needs when it first meets this person
-export function describe(a) {
-  return { i: a.id, f: a.fac, s: a.seed, n: a.human ? a.human.name : '', r: a.human ? a.human.rank : 0, p: PART_NAMES.map((n) => a.parts[n].state).join(''), e: a.emit, d: a.dead ? 1 : 0, b: a.boss ? a.boss.id : 0 };
+export function describe(a, g = a.human && a.human.g) {
+  if (a.human?.disg) return { i: a.id, f: 'C', s: a.seed, n: '', r: 0, p: PART_NAMES.map((n) => a.parts[n].state).join(''), e: a.emit, d: a.dead ? 1 : 0, b: 0, h: 0 };
+  return { i: a.id, f: a.fac, s: a.seed, n: a.human ? a.human.name : '', r: a.human ? a.human.rank : 0, p: PART_NAMES.map((n) => a.parts[n].state).join(''), e: a.emit, d: a.dead ? 1 : 0, b: a.boss ? a.boss.id : 0, h: a.hang || 0, ...(a.human ? dressed(g, a.human.profile, a.human.fit) : null) };
 }
 
 // ---------------------------------------------------------------- wounds -----
@@ -52,8 +54,20 @@ export function addBleed(g, a, rate, part, lp, ld, spurt, internal) {
   a.bleed += rate; if (internal) a.internal += rate;
   const e = [partIdx[part], r3(lp.x), r3(lp.y), r3(lp.z), r2(-ld.x), r2(-ld.y), r2(-ld.z), r2(rate), spurt ? 1 : 0]; if (a.emit.length < 10) { a.emit.push(e); g.near(a, ['em', a.id, e]); }
 }
-export function dropGun(g, a) { if (!a.weapon) return; g.addPickup(a.weapon, a.x, a.z); if (a.human) a.human.lostGun(a.weapon); a.weapon = null; a.reloadT = 0; }
+export function dropGun(g, a) { if (!a.weapon) return; g.addPickup(a.weapon, a.x, a.z, a.human && a.human.owned[a.weapon] ? a.human.owned[a.weapon].mag + 1 : 0, -1, a.y); if (a.human) a.human.lostGun(a.weapon); a.weapon = null; a.reloadT = 0; }
+export const xfOf = (a) => (a.riot ? 1 : 0) | (a.human && a.human.inv.some((s) => s.i === 'mask') ? 2 : 0) | (a.human && a.human.inv.some((s) => s.i === 'pack') ? 4 : 0) | (a.human && a.human.buff.sick ? 8 : 0);
 export const rollK = (a) => (a.roll > 0 ? 1 - a.roll / ROLL_T : -1);
+// Thrown through the air: a player's own movement carries him, everybody else and every body is carried here
+export function launch(a, vx, vy, vz) {
+  if (a.car || a.dragger || a.stomped > 0) return; a.y = Math.max(a.y || 0, 0.08); a.vy = vy; a.cov = a.pk = a.mt = 0; a.roll = Math.min(0, a.roll || 0); if (a.human && !a.dead) { a.vx = vx; a.vz = vz; } else { a.fl = true; a.fx = vx; a.fz = vz; }
+}
+export function flingTick(g) {
+  for (const a of g.actors) {
+    if (!a.fl) continue; if (a.car || a.dragger) { a.fl = false; a.vy = 0; continue; } const ox = a.x, oz = a.z; a.x += a.fx * DT; a.z += a.fz * DT; collide(a, 0.3); const ax = (a.x - ox) / DT, az = (a.z - oz) / DT; if (Math.hypot(ax - a.fx, az - a.fz) > 1.5) { a.fx = ax * 0.4; a.fz = az * 0.4; } // into a wall
+    a.vy -= 15 * DT; a.y += a.vy * DT; const f = groundAt(a.x, a.z, a.y); if (a.y > f + 0.02 || a.vy > 0) continue; a.y = f; a.vy = a.vy < -5 ? -a.vy * 0.22 : 0; // one bounce, then he slides to a stop
+    const v = Math.hypot(a.fx, a.fz), k = v > 0.3 ? Math.max(0, 1 - 10 * DT / v) : 0; a.fx *= k; a.fz *= k; if (!k && !a.vy) { a.fl = false; a.vx = a.vz = 0; if (!a.dead) a.y = f > 0.3 ? f : 0; }
+  }
+}
 export function knockdown(a, t, dir) {
   if (a.car || a.dead || a.cap === 'crawl' || a.cap === 'helpless' || a.cap === 'out') return;
   if (a.human) { if (a.t < (a.noKnock || 0)) return; t *= 0.5; a.noKnock = a.t + t + 4; } // players are not chain-stunned
@@ -62,7 +76,8 @@ export function knockdown(a, t, dir) {
   a.downT = Math.max(a.downT, t); a.cap = 'floored';
 }
 export function kill(g, a, dir, why) {
-  if (a.dead) return; if (a.car) g.cars.leave(a); a.dead = true; a.y = 0; a.cov = a.roll = 0; dropGun(g, a); g.dropBag(a);
+  if (a.how) why = a.how; // a blade or a bat, wherever it landed
+  if (a.dead) return; if (a.car) g.cars.leave(a); a.dead = true; if (!a.fl) { if (a.y > 0.05 || a.vy) { a.fl = true; a.fx = a.vx || 0; a.fz = a.vz || 0; } else a.y = 0; } a.cov = a.roll = a.mt = 0; dropGun(g, a); g.dropBag(a);
   if (a.cap === 'stand' || a.cap === 'hop' || a.cap === 'kneel' || a.cap === 'rising') a.floorDir = dir && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) > 0 ? 1 : -1;
   a.cap = 'dead'; a.tgt = null; g.near(a, ['die', a.id]); g.onDeath(a, why);
 }
@@ -98,7 +113,7 @@ export function damagePart(g, a, name, dmg, dir) {
 }
 export function stompHead(g, a, dir) { for (const n of ['jaw', 'head']) { a.parts[n].hp = 0; if (a.parts[n].state !== 2) setPart(g, a, n, 2, dir); } tell(g, a, 'Curb stomped', 'gone'); kill(g, a, dir, 'curb stomped'); }
 // Losing the right arm costs you anything but a pistol, which goes to the left hand.
-function armLost(g, a) { a.leftOK = okLimb(a, 'armL'); a.rightOK = false; if (a.weapon && !(a.human && a.weapon === 'pistol' && a.leftOK)) dropGun(g, a); }
+function armLost(g, a) { a.leftOK = okLimb(a, 'armL'); a.rightOK = false; if (a.weapon && !(a.human && WEAPONS[a.weapon].side && a.leftOK)) dropGun(g, a); }
 
 export function bandage(g, a) { // stops outside bleeding; what is bleeding inside needs someone else's hands
   a.bleed = a.internal; a.w.gut = a.w.heart ? a.w.gut : 0; for (const k of Object.keys(a.w)) if (/carotid|iliac|femoral|brachial|liver/.test(k)) delete a.w[k];

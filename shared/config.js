@@ -1,5 +1,5 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-export const VERSION = '0.4.1'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.5.0'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -24,14 +24,33 @@ export const BTN = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, AIM: 32, FI
 export const CAPS = ['stand', 'hop', 'kneel', 'floored', 'groundfire', 'rising', 'crawl', 'helpless', 'out', 'dead'];
 export const capIdx = Object.fromEntries(CAPS.map((c, i) => [c, i]));
 
+// lvl: the character level that unlocks it for good. Until then it cannot be bought, picked up or traded for
 export const WEAPONS = {
-  pistol:  { id: 1, name: 'Pistol',  slot: 1, dmg: 26, pellets: 1, mag: 12, reserve: 60,  rate: 0.17, auto: false, spread: 0.004, bloom: 0.004, pen: 1, hole: 0.03,  recoil: 0.014, reload: 1.2, knock: 0.6, long: false, burst: [1, 2], gap: [0.5, 1.0], emag: 9,  price: 100, pref: 13 },
-  smg:     { id: 2, name: 'SMG',     slot: 2, dmg: 17, pellets: 1, mag: 28, reserve: 140, rate: 0.07, auto: true,  spread: 0.013, bloom: 0.004, pen: 1, hole: 0.026, recoil: 0.009, reload: 1.6, knock: 0.35, long: false, burst: [4, 7], gap: [0.7, 1.2], emag: 24, price: 220, pref: 11 },
-  shotgun: { id: 3, name: 'Shotgun', slot: 3, dmg: 13, pellets: 9, mag: 6,  reserve: 30,  rate: 0.9,  auto: false, spread: 0.05,  bloom: 0,     pen: 1, hole: 0.024, recoil: 0.06,  reload: 2.2, knock: 0.9, long: true,  burst: [1, 1], gap: [1.3, 1.9], emag: 5,  price: 250, pref: 8 },
-  ak47:    { id: 4, name: 'AK-47',   slot: 4, dmg: 24, pellets: 1, mag: 30, reserve: 120, rate: 0.1,  auto: true,  spread: 0.006, bloom: 0.005, pen: 2, pierce: true, hole: 0.03,  recoil: 0.013, reload: 1.9, knock: 0.5, long: true,  burst: [3, 5], gap: [0.8, 1.4], emag: 24, price: 400, pref: 19 },
+  pistol:  { id: 1, name: 'Pistol',  slot: 1, dmg: 26, pellets: 1, mag: 12, reserve: 60,  rate: 0.17, auto: false, spread: 0.004, bloom: 0.004, pen: 1, hole: 0.03,  recoil: 0.014, reload: 1.2, knock: 0.6, long: false, burst: [1, 2], gap: [0.5, 1.0], emag: 9,  lvl: 1, price: 100, pref: 13 },
+  smg:     { id: 2, name: 'SMG',     slot: 2, dmg: 17, pellets: 1, mag: 28, reserve: 140, rate: 0.07, auto: true,  spread: 0.013, bloom: 0.004, pen: 1, hole: 0.026, recoil: 0.009, reload: 1.6, knock: 0.35, long: false, burst: [4, 7], gap: [0.7, 1.2], emag: 24, lvl: 3, price: 220, pref: 11 },
+  shotgun: { id: 3, name: 'Shotgun', slot: 3, dmg: 13, pellets: 9, mag: 6,  reserve: 30,  rate: 0.9,  auto: false, spread: 0.05,  bloom: 0,     pen: 1, hole: 0.024, recoil: 0.06,  reload: 2.2, knock: 0.9, long: true,  burst: [1, 1], gap: [1.3, 1.9], emag: 5,  lvl: 6, price: 250, pref: 8 },
+  ak47:    { id: 4, name: 'AK-47',   slot: 4, dmg: 24, pellets: 1, mag: 30, reserve: 120, rate: 0.1,  auto: true,  spread: 0.006, bloom: 0.005, pen: 2, pierce: true, hole: 0.03,  recoil: 0.013, reload: 1.9, knock: 0.5, long: true,  burst: [3, 5], gap: [0.8, 1.4], emag: 24, lvl: 10, price: 400, pref: 19 },
+  revolver:{ id: 5, name: 'Revolver', slot: 1, dmg: 54, pellets: 1, mag: 6, reserve: 36, rate: 0.36, auto: false, spread: 0.003, bloom: 0.012, pen: 2, hole: 0.036, recoil: 0.04, reload: 2.2, knock: 1.0, long: false, emag: 6, lvl: 4, price: 190, about: 'Six heavy rounds' },
+  mpistol: { id: 6, name: 'Machine pistol', slot: 2, dmg: 15, pellets: 1, mag: 20, reserve: 120, rate: 0.055, auto: true, spread: 0.02, bloom: 0.006, pen: 1, hole: 0.026, recoil: 0.011, reload: 1.3, knock: 0.3, long: false, emag: 20, lvl: 5, price: 210, about: 'Empties itself in a second' },
+  sawed:   { id: 7, name: 'Sawed-off', slot: 3, dmg: 14, pellets: 10, mag: 2, reserve: 20, rate: 0.3, auto: false, spread: 0.095, bloom: 0, pen: 1, hole: 0.024, recoil: 0.08, reload: 1.9, knock: 1.1, long: false, emag: 2, lvl: 8, price: 230, about: 'Two shells, one hand' },
+  hunting: { id: 8, name: 'Hunting rifle', slot: 4, dmg: 98, pellets: 1, mag: 5, reserve: 25, rate: 1.35, auto: false, spread: 0.001, bloom: 0, pen: 3, pierce: true, hole: 0.036, recoil: 0.07, reload: 2.4, knock: 1.2, long: true, emag: 5, lvl: 14, price: 580, scope: 14, about: 'Scoped, slow and very hard' },
+  lmg:     { id: 9, name: 'LMG', slot: 4, dmg: 22, pellets: 1, mag: 80, reserve: 160, rate: 0.085, auto: true, spread: 0.014, bloom: 0.004, pen: 2, pierce: true, hole: 0.03, recoil: 0.012, reload: 4.4, knock: 0.6, long: true, emag: 80, lvl: 18, price: 950, slow: 0.82, about: 'Eighty rounds. Slows you down' },
+  silenced:{ id: 10, name: 'Silenced pistol', slot: 1, dmg: 27, pellets: 1, mag: 12, reserve: 48, rate: 0.19, auto: false, spread: 0.003, bloom: 0.004, pen: 1, hole: 0.03, recoil: 0.012, reload: 1.3, knock: 0.5, long: false, emag: 12, lvl: 9, price: 280, quiet: true, about: 'Nobody hears it' },
+  crossbow:{ id: 11, name: 'Crossbow', slot: 3, dmg: 120, pellets: 1, mag: 1, reserve: 10, rate: 0.4, auto: false, spread: 0.002, bloom: 0, pen: 1, hole: 0.03, recoil: 0.02, reload: 1.9, knock: 0.9, long: true, emag: 1, lvl: 12, price: 380, quiet: true, bolt: true, about: 'Silent. Bolts can be picked up again' },
+  taser:   { id: 12, name: 'Taser', slot: 1, dmg: 1, pellets: 1, mag: 1, reserve: 8, rate: 0.5, auto: false, spread: 0.002, bloom: 0, pen: 1, hole: 0.01, recoil: 0.01, reload: 1.6, knock: 0, long: false, emag: 1, lvl: 2, price: 120, quiet: true, range: 10, taser: true, about: 'Drops someone alive, up close' },
+  bat:     { id: 13, name: 'Baseball bat', slot: 5, dmg: 58, pellets: 1, mag: 1, reserve: 0, rate: 0.6, auto: true, spread: 0, bloom: 0, pen: 1, hole: 0.04, recoil: 0, reload: 1, knock: 1.4, long: false, emag: 1, lvl: 2, price: 60, melee: true, reach: 2, about: 'Knocks people down' },
+  knife:   { id: 14, name: 'Knife', slot: 5, dmg: 46, pellets: 1, mag: 1, reserve: 0, rate: 0.42, auto: true, spread: 0, bloom: 0, pen: 1, hole: 0.03, recoil: 0, reload: 1, knock: 0.2, long: false, emag: 1, lvl: 5, price: 80, melee: true, stab: true, reach: 1.8, about: 'Silent, and deadly from behind' },
+  crowbar: { id: 15, name: 'Crowbar', slot: 5, dmg: 50, pellets: 1, mag: 1, reserve: 0, rate: 0.65, auto: true, spread: 0, bloom: 0, pen: 1, hole: 0.04, recoil: 0, reload: 1, knock: 1.1, long: false, emag: 1, lvl: 3, price: 70, melee: true, pry: true, reach: 1.9, about: 'Also breaks into safes, loudly' },
+  bazooka: { id: 16, name: 'Bazooka', slot: 6, dmg: 0, pellets: 1, mag: 1, reserve: 0, rate: 1, auto: false, spread: 0.004, bloom: 0, pen: 1, hole: 0.04, recoil: 0.09, reload: 2.5, knock: 0, long: true, emag: 1, lvl: 20, price: 1800, rocket: true, slow: 0.88, about: 'One shot. Destroys any car' },
 };
+// everybody has room for one two-handed weapon (slot 1) and one sidearm (slot 2). ammo: what it is loaded from, out of the pockets
+export const SIDES = ['pistol', 'revolver', 'silenced', 'taser', 'mpistol', 'sawed', 'knife'], LONGS = Object.keys(WEAPONS).filter((w) => !SIDES.includes(w));
+for (const w in WEAPONS) Object.assign(WEAPONS[w], { side: SIDES.includes(w), slot: SIDES.includes(w) ? 2 : 1, ammo: { pistol: 'a9', silenced: 'a9', smg: 'a9', mpistol: 'a9', revolver: 'amag', shotgun: 'ashell', sawed: 'ashell', ak47: 'arifle', hunting: 'arifle', lmg: 'arifle', crossbow: 'abolt', taser: 'adart' }[w] });
+// what hangs on somebody and what fills their arms, in one byte
+export const stowCode = (owned, hand, crate) => { let c = crate ? 128 : 0; for (const w in owned) if (w !== hand) c |= WEAPONS[w].side ? (SIDES.indexOf(w) + 1) << 4 : LONGS.indexOf(w) + 1; return c; };
+export const stowRead = (c) => ({ long: LONGS[(c & 15) - 1] || null, side: SIDES[(c >> 4 & 7) - 1] || null, crate: c > 127 });
 export const WEAPON_BY_ID = [null, ...Object.keys(WEAPONS)];
-export const PRICE = { vest: 300, bandage: 25, ammo: 40, patch: 60 };
+export const PRICE = { vest: 300, bandage: 25, patch: 60 };
 // bought once with your own money and yours until the war ends
 export const UPGRADES = {
   shoes:  { name: 'Running shoes', about: 'Move 8% faster', price: 350 },
@@ -40,7 +59,7 @@ export const UPGRADES = {
   grip:   { name: 'Steady grip', about: 'A third less spread and kick', price: 500 },
   medic:  { name: 'Medic kit', about: 'Bandage and patch up twice as fast', price: 300 },
 };
-export const magOf = (w, up) => Math.round(WEAPONS[w].mag * (up?.mags ? 1.5 : 1));
+export const magOf = (w, up) => Math.round(WEAPONS[w].mag * (up?.mags && WEAPONS[w].mag > 2 ? 1.5 : 1));
 
 export const FAC = {
   A: { name: 'REDS',   one: 'Red',      color: 0xe8402f, css: '#ff6a55', spread: 0.058 },

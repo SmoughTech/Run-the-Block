@@ -26,7 +26,7 @@ app.whenReady().then(() => {
   win.removeMenu(); win.once('ready-to-show', () => { win.maximize(); win.show(); });
   const wc = win.webContents; wc.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
   wc.on('will-navigate', (e) => e.preventDefault()); wc.session.setPermissionRequestHandler((_, what, done) => done(what === 'pointerLock' || what === 'fullscreen'));
-  wc.on('before-input-event', (e, k) => { if (k.type === 'keyDown' && (k.key === 'F11' || (k.key === 'Enter' && k.alt))) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); } });
+  wc.on('before-input-event', (e, k) => { if (k.type === 'keyDown' && (k.key === 'F11' || (k.key === 'Enter' && k.alt))) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); } else if (k.type === 'keyDown' && !k.isAutoRepeat && /^(Escape|[bimBIM`~])$/.test(k.key)) wc.executeJavaScript('window.rtb?.grab?.()', true).catch(() => {}); /* counts as the player asking, so that closing a menu from the keyboard gives the mouse back */ });
   win.loadURL('rtb://game/');
 });
 app.on('window-all-closed', () => app.quit());

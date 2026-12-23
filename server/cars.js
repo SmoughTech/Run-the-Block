@@ -1,23 +1,26 @@
 // Every parked car can be taken. One that has been moved is "live": it has weight and
 // momentum, blocks and hits things, and goes home once it has been left alone a while.
 import { load } from './drag.js';
+import { boom, softer } from './items.js';
 import { DT, BTN, clamp } from '../shared/config.js';
 import { cars as PARKED, movers, collide, los2D } from '../shared/city.js';
-import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, FLAT, RIM, OFF } from '../shared/car.js';
+import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, atTrunk, FLAT, RIM, OFF } from '../shared/car.js';
 import { WHEELS } from '../shared/carshape.js';
 import { rand, d2, r2 } from './util.js';
-import { damagePart, knockdown } from './actor.js';
+import { damagePart, knockdown, launch } from './actor.js';
 const MAX_LIVE = 48, IDLE = 150, DOOR = 2.7, BLAST = 9, AIR = 24, TREAD = 260, BARE = 700, NAMES = ['Front left', 'Front right', 'Rear left', 'Rear right'];
 
 export class Cars {
   constructor(g) { this.g = g; this.live = new Map(); this.claims = new Map(); movers.length = 0; for (const c of PARKED) c.box.off = false; }
   wake(i) {
     let c = this.live.get(i); if (c) return c; const p = PARKED[i]; if (!p) return null;
-    if (this.live.size >= MAX_LIVE) { const old = [...this.live.values()].filter((k) => !k.seats.some(Boolean)).sort((a, b) => b.idle - a.idle)[0]; if (!old) return null; this.home(old); }
+    if (this.live.size >= MAX_LIVE) { const old = [...this.live.values()].filter((k) => !k.seats.some(Boolean) && !k.boxes).sort((a, b) => b.idle - a.idle)[0]; if (!old) return null; this.home(old); }
     c = newCar(i, p.x, p.z, p.yaw, p.color, p.police); p.box.off = true; this.live.set(i, c); movers.push(c); this.g.all(['cl', i]); return c;
   }
-  home(c) { for (const a of c.seats) if (a) this.leave(a); this.live.delete(c.i); const k = movers.indexOf(c); if (k >= 0) movers.splice(k, 1); PARKED[c.i].box.off = false; this.g.all(['cb', c.i]); for (const a of this.g.actors) if (!a.dead && d2(a, c) < 6) collide(a, 0.38); }
-  reset() { this.claims.clear(); for (const c of [...this.live.values()]) this.home(c); }
+  home(c) { for (; c.boxes > 0; c.boxes--) this.g.addPickup('i:supplies', c.x + c.boxes * 0.6 - 1.2, c.z, 1); for (const a of c.seats) if (a) this.leave(a); this.live.delete(c.i); const k = movers.indexOf(c); if (k >= 0) movers.splice(k, 1); PARKED[c.i].box.off = false; this.g.all(['cb', c.i]); for (const a of this.g.actors) if (!a.dead && d2(a, c) < 6) collide(a, 0.38); }
+  reset() { this.claims.clear(); for (const c of [...this.live.values()]) { c.boxes = 0; this.home(c); } }
+  // the car whose trunk he is standing at; full: only one with something in it
+  trunk(a, full) { if (a.y > 0.8 || a.car) return null; for (const c of this.live.values()) if (c.hp > 0 && (!full || c.boxes) && Math.abs(c.ro) < 0.5 && Math.hypot(c.vx, c.vz) < 1.5 && atTrunk(c, a)) return c; if (full) return null; const p = PARKED.find((q) => !q.box.off && Math.abs(q.x - a.x) < 5 && Math.abs(q.z - a.z) < 5 && atTrunk(q, a)); return p ? this.wake(p.i) : null; }
   // the car whose door is within reach
   near(a) {
     let best = null, bd = DOOR; const gap = (x, z, yaw) => { const dx = a.x - x, dz = a.z - z, s = Math.sin(yaw), k = Math.cos(yaw); return Math.hypot(Math.max(0, Math.abs(dx * k - dz * s) - CAR.hw), Math.max(0, Math.abs(dx * s + dz * k) - CAR.hl)); };
@@ -33,7 +36,7 @@ export class Cars {
     if (!D && c.seats.some((p) => p && p.fac !== a.fac)) for (const p of [...c.seats]) if (p) this.leave(p);
     const s = c.seats.findIndex((p) => !p); if (s < 0) return 'That car is full'; this.sit(a, c, s); return null;
   }
-  sit(a, c, s) { c.seats[s] = a; a.car = c; a.seat = s; a.y = a.vy = a.cov = a.roll = a.pk = a.mt = a.mk = 0; a.vx = a.vz = a.kx = a.kz = 0; a.crouch = false; this.place(a); if (a.human) a.human.dirty = true; this.g.near(a, ['dr', c.i]); }
+  sit(a, c, s) { c.seats[s] = a; a.car = c; a.seat = s; a.y = a.vy = a.cov = a.roll = a.pk = a.mt = a.mk = 0; a.vx = a.vz = a.kx = a.kz = 0; a.crouch = false; this.place(a); if (a.human) a.human.dirty = true; this.g.near(a, ['dr', c.i]); if (c.bomb && s === 0 && a.fac !== c.bomb.f && a.fac !== 'C') { const b = c.bomb; c.bomb = null; boom(this.g, { x: c.x, y: 0.5, z: c.z }, b.by.gone ? null : b.by, 7, 1.6, 'Car bomb'); this.hurt(c, 9999, b.by.gone ? null : b.by); } }
   leave(a) {
     const c = a.car; if (!c) return; a.loaded = false; c.seats[a.seat] = null; const seat = a.seat; a.car = null; a.seat = -1; if (seat === 0) c.b = 0; const k = Math.cos(c.yaw), s = Math.sin(c.yaw), u0 = SEATS[seat][0] > 0 ? 1 : -1; let best = null, bd = 1e9;
     for (const [u, v] of [[u0 * 1.4, SEATS[seat][1]], [-u0 * 1.4, SEATS[seat][1]], [u0 * 1.4, -1.6], [0, -2.7], [0, 2.7]]) { const p = { x: c.x + u * k + v * s, z: c.z - u * s + v * k }, x = p.x, z = p.z; collide(p, 0.4); const d = Math.hypot(p.x - x, p.z - z); if (d < bd - 0.05) { bd = d; best = p; } }
@@ -44,6 +47,7 @@ export class Cars {
   lights(a, bit) { const c = a.car; if (!c || !c.police || a.seat > 1 || c.hp <= 0) return; c.fl ^= bit; }
   drive(c, b) { c.stepped = true; this.step(c, b); }
   step(c, b) {
+    const fx = wheelFx(c); c.nos = Math.max(0, c.nos - DT); c.tune = (fx?.has('tune') ? 1.12 : 1) * (c.nos > 0 ? 1.9 : 1); if (fx?.has('mend') && c.hp > 0 && c.hp < CAR.hp) c.hp = Math.min(CAR.hp, c.hp + 5 * DT);
     const g = this.g, k = stepCar(c, b, DT), who = c.seats[0] || c.last; if (c.seats[0]) { c.last = c.seats[0]; c.idle = 0; }
     if (k && k.v > 1.5) {
       const w = k.with; let o = w && w.seats ? w : null; if (w && w.car !== undefined && k.v > 2) o = this.wake(w.car); // a parked car takes the blow and moves
@@ -66,14 +70,15 @@ export class Cars {
   tire(c, i, to) {
     if (to <= c.ty[i]) return; c.ty[i] = to; c.tw[i] = 0; const h = c.seats[0] && c.seats[0].human; if (h) this.g.feed(h, `${NAMES[i]} ${to === FLAT ? 'tire is flat' : to === RIM ? 'tire is gone: you are on the rim' : 'wheel came off'}`, to === OFF ? 'gone' : 'warn');
   }
-  shoot(c, i, n) { c.idle = 0; if (c.ty[i] === FLAT) { c.tw[i] += n * 2; if (c.tw[i] > TREAD) this.tire(c, i, RIM); } else if (!c.ty[i] && (c.air[i] += n) >= AIR) this.tire(c, i, FLAT); }
+  shoot(c, i, n) { c.idle = 0; if (wheelFx(c)?.has('solid')) return; if (c.ty[i] === FLAT) { c.tw[i] += n * 2; if (c.tw[i] > TREAD) this.tire(c, i, RIM); } else if (!c.ty[i] && (c.air[i] += n) >= AIR) this.tire(c, i, FLAT); }
   // the tank goes up
   blow(c) {
+    c.boxes = 0;
     const g = this.g, by = c.by && !c.by.gone ? c.by : null; c.burn = 0; c.blown = true; c.hp = 0; { const a = c.i & 3, b = (a + 1 + (c.i >> 2) % 3) & 3; for (let i = 0; i < 4; i++) this.tire(c, i, i === a || i === b ? OFF : RIM); } g.near(c, ['ex', c.i, r2(c.x), r2(c.z)], 260); g.shotX = c.x; g.shotZ = c.z; g.shotT = g.time;
     const inside = c.seats.filter(Boolean); for (const a of inside) this.leave(a);
     for (const a of [...g.actors]) {
-      const d = d2(a, c), was = inside.includes(a); if (a.dead || a.car || d > BLAST || a.shield > 0 || (by && a !== by && a.fac === by.fac) || (!was && d > 2.5 && !los2D(c.x, c.z, a.x, a.z, 2))) continue; const k = was ? 1 : 1 - d / BLAST, l = d || 1, dir = { x: (a.x - c.x) / l, y: 0.3, z: (a.z - c.z) / l };
-      if (by && a !== by) g.onHit(by, a); a.kx += dir.x * 13 * k; a.kz += dir.z * 13 * k; knockdown(a, 1 + 2 * k, dir); a.blood = Math.max(1, a.blood - 75 * k); for (const [p, m] of [['chest', 330], ['legLL', 90], ['armLL', 90], ['head', 120]]) if (!a.dead) damagePart(g, a, p, m * k * k, dir);
+      const d = d2(a, c), was = inside.includes(a); if (a.dead || a.car || d > BLAST || a.shield > 0 || (by && a !== by && a.fac === by.fac) || (!was && d > 2.5 && !los2D(c.x, c.z, a.x, a.z, 2))) continue; const k = (was ? 1 : 1 - d / BLAST) * softer(a), l = d || 1, dir = { x: (a.x - c.x) / l, y: 0.3, z: (a.z - c.z) / l };
+      if (by && a !== by) g.onHit(by, a); knockdown(a, 1.4 + 2 * k, dir); launch(a, dir.x * 11 * k, 6.5 * k, dir.z * 11 * k); a.blood = Math.max(1, a.blood - 75 * k); for (const [p, m] of [['chest', 330], ['legLL', 90], ['armLL', 90], ['head', 120]]) if (!a.dead) damagePart(g, a, p, m * k * k, dir);
     }
     for (const p of PARKED) if (!p.box.off && d2(p, c) < 5.5) this.wake(p.i);
     for (const o of this.live.values()) { const d = d2(o, c); if (o === c || d > 7.5) continue; const k = 1 - d / 7.5, l = d || 1, ux = (o.x - c.x) / l, uz = (o.z - c.z) / l; o.vx += ux * 9 * k; o.vz += uz * 9 * k; o.w += rand(-2, 2) * k; o.rv += rand(-1, 1) * 2.4 * k; const s = Math.sin(o.yaw), q = Math.cos(o.yaw), hu = -(ux * q - uz * s), hv = -(ux * s + uz * q); this.dent(o, clamp(hu * 2, -0.9, 0.9), clamp(hv * 2, -2.1, 2.1), -hu, -hv, 13 * k); this.hurt(o, 420 * k, by); }
@@ -81,13 +86,16 @@ export class Cars {
   mow(c, sp, who) { // whoever is in the way
     const g = this.g, s = Math.sin(c.yaw), k = Math.cos(c.yaw), ux = c.vx / sp, uz = c.vz / sp;
     for (const a of g.actors) {
-      if (a.car || a.dead || a.y > 1.2 || g.time - (a.mownT || -9) < 0.7) continue; const dx = a.x - c.x, dz = a.z - c.z; if (dx * dx + dz * dz > 9) continue; if (Math.abs(dx * k - dz * s) > c.hw + 0.42 || Math.abs(dx * s + dz * k) > c.hl + 0.45 || dx * ux + dz * uz < 0) continue;
-      a.mownT = g.time; a.kx += ux * sp * 0.75; a.kz += uz * sp * 0.75; const dir = { x: ux, y: 0, z: uz }, foe = !who || a.fac !== who.fac; knockdown(a, foe ? rand(1, 2.4) : 0.7, dir); g.near(a, ['bump', a.id, r2(sp)], 70); if (!foe || a.shield > 0) continue;
+      if (a.car || a.y > 1.2 || (a.dead && sp < 2.5) || g.time - (a.mownT || -9) < 0.7) continue; const dx = a.x - c.x, dz = a.z - c.z; if (dx * dx + dz * dz > 9) continue; if (Math.abs(dx * k - dz * s) > c.hw + 0.42 || Math.abs(dx * s + dz * k) > c.hl + 0.45 || dx * ux + dz * uz < 0) continue;
+      a.mownT = g.time; const dir = { x: ux, y: 0, z: uz }, foe = !who || a.fac !== who.fac, low = a.dead || (a.cap !== 'stand' && a.cap !== 'hop'), off = clamp((dx * k - dz * s) / c.hw, -1, 1) * sp * 0.14, over = sp > 10 && Math.random() < 0.5;
+      // standing, he is thrown ahead of the bumper or up over the roof; lying down, he is dragged along and spat out to the side
+      if (!low) knockdown(a, foe ? rand(1.6, 2.6) + sp * 0.06 : 0.7, dir); const f = low ? 0.5 : !foe ? 0.45 : over ? 0.3 : 0.95, up = low ? 0.8 + sp * 0.05 : !foe ? 1.2 : over ? 4.5 + sp * 0.17 : 1.6 + sp * 0.2;
+      launch(a, ux * sp * f + k * off, Math.min(8, up), uz * sp * f - s * off); g.near(a, ['bump', a.id, r2(sp)], 70); if (a.dead) { c.vx *= 0.985; c.vz *= 0.985; continue; } if (!foe || a.shield > 0) continue; a.hitWith = 'Run over';
       if (who && !who.gone) { g.onHit(who, a); who.hotT = 6; who.crimT = 60; } const hard = sp - 3;
       damagePart(g, a, Math.random() < 0.5 ? 'legLL' : 'legRL', hard * 7, dir); if (!a.dead && sp > 9) { a.bleed += hard * 0.08; damagePart(g, a, 'pelvis', hard * 7, dir); } if (!a.dead && sp > 11) damagePart(g, a, Math.random() < 0.3 ? 'head' : 'chest', hard * 8, dir); c.vx *= 0.94; c.vz *= 0.94;
     }
   }
-  hurt(c, n, by) { if (c.hp <= 0) return; c.hp -= n; c.idle = 0; if (c.hp > 0) return; c.hp = c.fl = 0; c.trip = null; c.burn = rand(4.5, 6.5); c.by = by; for (const a of c.seats) if (a && a.human) this.g.feed(a.human, 'The car is on fire. Get out!', 'gone'); }
+  hurt(c, n, by) { if (c.hp <= 0) return; const fx = wheelFx(c); c.hp -= n * (fx?.has('armor') ? 0.25 : fx?.has('plate') ? 0.5 : 1) * (c.plated ? 0.5 : 1); c.idle = 0; if (c.hp > 0) return; c.hp = c.fl = 0; c.trip = null; c.burn = rand(4.5, 6.5); c.by = by; for (const a of c.seats) if (a && a.human) this.g.feed(a.human, 'The car is on fire. Get out!', 'gone'); }
   tick() { // after everyone has moved
     for (const c of [...this.live.values()]) {
       (c.hist ||= []).push({ ms: this.g.ms, x: c.x, z: c.z, yaw: c.yaw, ro: c.ro }); if (c.hist.length > 16) c.hist.shift();
@@ -95,8 +103,9 @@ export class Cars {
       if (Math.abs(c.ro) > 0.6 && !c.rv) { if (!c.told) { c.told = true; const h = c.seats[0] && c.seats[0].human; if (h) this.g.feed(h, 'Rolled over: rock it with A and D, or get out', 'warn'); } } else c.told = false;
       if (!c.stepped && (c.seats[0] || !still(c))) this.step(c, 0); else if (!c.stepped) { c.vx = c.vz = c.w = 0; } c.stepped = false;
       for (const a of c.seats) if (a) { if (a.dead || a.gone || (!a.loaded && a.cap !== 'stand' && a.cap !== 'hop')) this.leave(a); else this.place(a); }
-      if (c.seats.some(Boolean)) continue; c.idle += DT; const p = PARKED[c.i]; if (c.idle > IDLE * (c.fl && c.last && c.last.human ? 4 : 1) + (c.hp > 0 ? 0 : -90) && !this.g.actors.some((a) => a.human && !a.dead && (d2(a, c) < 45 || d2(a, p) < 45))) this.home(c);
+      if (c.seats.some(Boolean)) continue; c.idle += DT; const p = PARKED[c.i]; if (c.idle > IDLE * (c.boxes ? 8 : c.fl && c.last && c.last.human ? 4 : 1) + (c.hp > 0 ? 0 : -90) && !this.g.actors.some((a) => a.human && !a.dead && (d2(a, c) < 45 || d2(a, p) < 45))) this.home(c);
     }
   }
 }
 export { carSpeed, BTN, clamp };
+export const wheelFx = (c) => c.seats[0]?.human?.fx; // what the driver's outfit does for the car
