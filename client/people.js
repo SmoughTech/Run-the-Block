@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { PARTS, PART_NAMES, FAC, WEAPONS, WEAPON_BY_ID, stowRead, clamp, angDiff, rankName } from '../shared/config.js';
 import { buildSkeleton, pose, limbOK, giveFeet, giveHands, GUN } from '../shared/rig.js';
-import { ROLL_T, MANTLE_T, STOMP_T, cameraAt, eyeHeight, CAR_EYE, CAR_FAR } from '../shared/move.js';
-import { cast3D, paved } from '../shared/city.js';
+import { ROLL_T, mantleT, STOMP_T, cameraAt, eyeHeight, CAR_EYE, CAR_FAR } from '../shared/move.js';
+import { cast3D, paved, ledge } from '../shared/city.js';
 import { seatPos } from '../shared/car.js';
 import { live } from './cars.js';
 import { F } from '../shared/protocol.js';
 import { scene, lit, vcMat } from './world.js';
+import { supplyGeo, propMat } from './props.js';
 import { loft, box, cyl, merge, rng, canvasTex, paint } from './geo.js';
 import { fitName, chain } from '../shared/classes.js';
 import { rand, V, particle, spray, chunks, splat, gib, flash, COL } from './fx.js';
@@ -43,7 +44,6 @@ const ringGeo = new THREE.RingGeometry(0.42, 0.5, 24).rotateX(-Math.PI / 2), rin
 function nameplate(p) { const t = canvasTex(256, 64, (g) => { g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 6; g.font = '600 30px Bahnschrift, Arial'; g.fillStyle = FAC[p.fac].css; g.fillText(p.name, 128, 28); g.font = '400 19px Bahnschrift, Arial'; g.fillStyle = '#d8dbe2'; g.fillText(p.title || (p.fit ? fitName(p.fit, p.fac) : rankName(p.fac, p.rank)), 128, 52); }); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, sizeAttenuation: true })); s.scale.set(1.1, 0.275, 1); return s; }
 
 const carry = (z, y, p) => ({ z: z.normalize(), p, m: new THREE.Matrix4().makeBasis(y.clone().cross(z).normalize(), y, z) }), SLING = carry(V(0.62, 0.78, 0), V(-0.78, 0.62, 0).normalize(), V(0, 0.1, -0.2)), HOLSTER = carry(V(0, -1, 0), V(0, 0, 1), V(-0.205, 0.02, 0.02));
-const crateGeo = merge([box(0.42, 0.28, 0.32, 0, 0, 0, 0xa07c4c), box(0.425, 0.285, 0.05, 0, 0, 0, 0xc9b27a), box(0.43, 0.02, 0.33, 0, 0.135, 0, 0x7d5e38)]);
 const NOTHING = new THREE.BufferGeometry(); // the parts are only cut out for somebody who gets hurt
 const _cam = {}, _dir = V(), seatX = (s) => (s % 2 ? -1 : 1);
 export class Person {
@@ -53,7 +53,7 @@ export class Person {
     this.quiet = !!d.o && chain(d.o).includes('scout'); this.bones = PART_NAMES.map((n) => rig.parts[n].node); this.body = new THREE.SkinnedMesh(O.body, cleanMat); this.body.boundingSphere = BOUNDS; this.body.castShadow = true; this.body.bind(new THREE.Skeleton([...this.bones, ...giveHands(rig)], INV), new THREE.Matrix4()); rig.root.add(this.body);
     if (O.tag) rig.parts.chest.node.add(new THREE.Mesh(tagGeo, policeTag)); this.vest = new THREE.Mesh(vestGeo(O.fat), vcMat); this.vest.visible = false; rig.parts.chest.node.add(this.vest);
     this.sack = new THREE.Mesh(bagGeo, vcMat); this.sack.visible = false; this.sack.castShadow = true; this.sack.position.set(0, -0.06, -0.24); this.sack.rotation.z = 0.7; rig.parts.chest.node.add(this.sack);
-    this.box = new THREE.Mesh(crateGeo, vcMat); this.box.visible = false; this.box.castShadow = true; this.box.position.set(0, -0.02, 0.36); rig.j.chest.g.add(this.box); this.sl = 0; this.worn = {};
+    this.box = new THREE.Mesh(supplyGeo, propMat); this.box.visible = false; this.box.castShadow = true; this.box.position.set(0, -0.02, 0.36); rig.j.chest.g.add(this.box); this.sl = 0; this.worn = {};
     this.ring = new THREE.Mesh(ringGeo, ringMat[d.f]); this.ring.position.y = 0.1; this.ring.renderOrder = 3; this.ring.visible = d.f !== 'C'; rig.root.add(this.ring); if (d.n && !isMe && d.f === myFac) { this.plate = nameplate(this); rig.root.add(this.plate); }
     [...d.p].forEach((s, i) => { if (s !== '0') this.setPart(i, +s, 0, 0, true); }); if (d.d) { rig.height.p = 0.13; rig.pitch.p = Math.PI / 2; }
   }
@@ -85,7 +85,7 @@ export class Person {
   muzzle(out) { if (!this.shown || !this.gun) return out.set(this.x + Math.sin(this.yaw) * 0.6, (this.cap === 'stand' ? 1.4 : 0.4) + this.y, this.z + Math.cos(this.yaw) * 0.6); return this.rig.holder.localToWorld(out.copy(GUN[this.weapon].muzzle)); }
   update(dt, dist, near = dist) { // near: how close he looks, which a scope makes less than how far he is
     const f = this.flags, rig = this.rig; this.t += dt; this.shown = near < (this.shown ? 61 : 58) || this.me; rig.root.visible = !this.hide; if (this.shown !== !!rig.root.parent) this.shown ? scene.add(rig.root) : scene.remove(rig.root); /* out of the scene, its joints cost nothing */ this.recoil *= 1 - Math.min(1, dt * 12); if (this.pumpK > 0) { this.pumpK += dt * 2; if (this.pumpK >= 1) this.pumpK = 0; } if (this.swingK >= 0) { this.swingK += dt * 2.3; if (this.swingK >= 1) this.swingK = -1; } this.gear();
-    if (!this.me) this.rollK = this.rolling ? Math.min(0.99, Math.max(0, this.rollK) + dt / ROLL_T) : -1; if (!this.me) this.mant = this.mk ? Math.min(0.99, Math.max(0, this.mant) + dt / MANTLE_T[this.mk]) : -1; if (this.mant >= 0 && !this.vaulted) { this.vaulted = true; if (dist < 30) play('cover', this); } else if (this.mant < 0) this.vaulted = false;
+    if (!this.me) this.rollK = this.rolling ? Math.min(0.99, Math.max(0, this.rollK) + dt / ROLL_T) : -1; if (!this.me) { if (!this.mk) this.mant = -1; else { if (this.mant < 0) { this.mant = 0; const h = this.yaw + this.md, L = ledge(this.x, this.z, Math.sin(h), Math.cos(h), 1.4, this.y); this.over = { x: this.x, z: this.z, y: this.y, n: L ? L.t : 0.45, f: L ? L.out : this.mk === 3 ? 2.25 : 0.95 }; } const o = this.over, d = Math.hypot(this.x - o.x, this.z - o.z); this.mant = Math.min(0.99, this.mant + dt / mantleT(this.mk, this.ch - o.y)); this.na = o.n - d; this.fa = o.f - d; this.g0 = o.y; } } // where the edges are, for his hands and feet if (this.mant >= 0 && !this.vaulted) { this.vaulted = true; if (dist < 30) play('cover', this); } else if (this.mant < 0) this.vaulted = false;
     if (!this.shown) { rig.gait = null; this.crowd(); return; }
     if (!rig.gait || !this.was || Math.hypot(this.x - this.was.x, this.z - this.was.z) > 2) { giveFeet(rig, this.x, this.z, this.yaw); this.was = { x: this.x, z: this.z }; this.vx = this.vz = 0; }
     { // how hard they are speeding up, in their own terms: the body leans into it
@@ -98,7 +98,7 @@ export class Person {
     this.setGun(WEAPON_BY_ID[this.wid]); this.hang(); const rt = f & F.READY ? 1 : f & F.HALF ? 0.5 : 0.05; if (!this.me) this.ready += (rt - this.ready) * Math.min(1, dt * 12);
     this.crouch = !!(f & F.CROUCH); this.gut = !!(f & F.GUT); this.dazed = !!(f & F.DAZED); this.weak = !!(f & F.WEAK); this.lungs = f & F.LUNGS ? 1 : 0; this.panic = !!(f & F.PANIC); this.legsDead = !!(f & F.LEGSDEAD); this.floorDir = f & F.FACEDOWN ? 1 : -1; this.busy = !!(f & F.BUSY); this.leftOK = limbOK(rig.limbs.armL); this.rightOK = limbOK(rig.limbs.armR); this.vest.visible = !!(f & F.VEST) && !this.look.vested; this.sack.visible = !!(f & F.CARRY);
     if (this.hurtPart && !this.weapon) { this.clutch = this.clutch || V(); this.clutch.copy(this.hurtPart.lp); this.hurtPart.node.localToWorld(this.clutch); rig.j.chest.g.worldToLocal(this.clutch); this.clutch.z += 0.03; } else this.clutch = null;
-    this.lookAlong(dt); pose(this, rig, Math.min(dt, 1 / 30), false); if (this.gun) { this.gun.visible = this.mant < 0 && this.stompK < 0 && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
+    this.lookAlong(dt); pose(this, rig, Math.min(dt, 1 / 30), false); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
     this.ring.visible = this.fac !== 'C' && this.cap !== 'dead' && !this.me && this.seat < 0; this.ring.position.y = 0.1 - this.y - (rig.lift || 0); if (rig.gait.tap) { rig.gait.tap = false; if (dist < 12) play('step', this, 0.16); }
     if (this.plate) { this.plate.visible = this.cap !== 'dead'; this.plate.position.y = rig.height.p + 1.18; }
     if (this.cap === 'stand' && this.speed > 1.2 && !this.air && this.seat < 0 && this.rollK < 0 && this.mant < 0) { const s = Math.floor(this.ph / Math.PI); if (s !== this.stepPh) { this.stepPh = s; if (dist < 26) play('step', this, (this.crouch ? 0.25 : 1) * (this.quiet ? 0.2 : 1) * Math.min(1.2, this.speed / 5)); } } this.bleed(dt, dist);

@@ -9,8 +9,8 @@ export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.62, ROLL_REST = 0.3, DOUBLE_
 const GRAB = 3.4, SLIDE = 9;
 // cov: 0 none, 1 tall cover, 2 low cover. ca: the way the cover faces. cs: -1/1 at its end on that side.
 // et: how long you have been trying to leave. pk: how far you are leaning out. roll > 0 rolling, < 0 getting over it.
-export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, dk: 0, ch: 0, mt: 0, mk: 0, mh: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0 });
-export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, dk: s.dk, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
+export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, dk: 0, ch: 0, mt: 0, mk: 0, mh: 0, nt: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0 });
+export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, dk: s.dk, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, nt: s.nt, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
 export const isSprint = (b) => !!(b & BTN.SPRINT) && !!(b & BTN.FWD) && !(b & (BTN.AIM | BTN.CROUCH | BTN.BANDAGE | BTN.USE | BTN.FIRE));
 // dk: ducked while in cover, which Ctrl switches. Out of cover he is down for as long as Ctrl or C is held; a tap of Ctrl is too short to count, so a roll does not start with a dip.
 const DUCK_AFTER = 0.12, held = (s, b) => !!(b & BTN.COVER) && s.roll <= 0 && s.tap < DOUBLE_TAP - DUCK_AFTER;
@@ -18,8 +18,10 @@ export const ducked = (s, b, cap) => cap === 'stand' && (s.cov ? !!s.dk : !!(b &
 export const tucked = (s) => !!s.cov && (s.cov === 1 || !!s.dk); // behind it and out of sight; standing up behind something low is not
 export const airborne = (s) => s.vy !== 0 || s.y > groundAt(s.x, s.z, s.y) + 0.02;
 
-// ---- getting over things. mk: 1 vaulting, 2 climbing on top, 3 sliding over a car. mt: time left; mh: how high it is; o and t: from where to where.
-export const MANTLE_T = [0, 0.56, 0.95, 0.78];
+// ---- getting over things. mk: 1 vaulting, 2 climbing on top, 3 sliding over a car. mt: time left; mh: how high it is; nt: how far ahead of him its near edge was; o and t: from where to where.
+// y is where his feet would be if he stood with his hips where they are now: his hips are what goes over, and his hands and feet find the thing themselves (rig.js).
+export const HIPS = 0.88, mantleT = (kind, rise) => (kind === 1 ? 0.6 : kind === 3 ? (rise > 1.2 ? 31 / 30 : 25 / 30) : 0.72 + 0.24 * clamp(rise, 1, 2.75));
+const PAST = 0.5, ONTO = 0.45; // how far beyond the far edge he lands, and how far in from the near edge he ends up standing
 const ease = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, _mo = { x: 0, y: 0, z: 0 }, _md = { x: 0, y: 0, z: 0 }, _mq = { x: 0, y: 0, z: 0 };
 // dragging: where the left hand holds the collar, in the dragger's own space, and how far behind it the hips trail. Stamping: how long it takes, and when the foot lands.
 export const HAND = { x: 0.36, y: 0.56, z: -0.06 }, HAUL = 0.5, STOMP_T = 1.7, STOMP_HIT = 1.02;
@@ -27,23 +29,29 @@ export const HAND = { x: 0.36, y: 0.56, z: -0.06 }, HAUL = 0.5, STOMP_T = 1.7, S
 export const WILD = { kick: 4.2, bloom: 0.035, max: 0.14 };
 export const bloomAfter = (b, W, one) => (W.long && one ? Math.min(WILD.max, b + WILD.bloom) : Math.min(Math.max(0.03, b), b + W.bloom));
 export const bloomRest = (b, dt) => Math.max(0, b - dt * (b > 0.03 ? 0.13 : 0.04));
-export const CLIMB_IN = 0.87; // a climb first closes up to the edge, then goes this far onto it
 function mantle(s, dx, dz, reach, auto, fast) {
   let L = ledge(s.x, s.z, dx, dz, reach, s.y); if (!L || -(dx * L.nx + dz * L.nz) < 0.6) return false; dx = -L.nx; dz = -L.nz; L = ledge(s.x, s.z, dx, dz, reach, s.y); if (!L) return false; // straight across it
   const rise = L.h - s.y, deep = L.out - L.t, over = L.car ? L.side && (L.hood || !auto) : rise <= 1.4 && deep <= 1.7, on = !L.car && !auto && rise <= 2.75 && deep >= 0.6 && !(rise > 1.2 && inside(s.x, s.z, s.y));
   const go = (kind) => {
-    const d = kind === 2 ? L.t + 0.45 : L.out + 0.5, x = s.x + dx * d, z = s.z + dz * d, low = groundAt(x, z, s.y), y = kind === 2 ? L.h : s.y > 3 && s.y - low > 1 ? s.y : low; /* out of an upstairs window: over the sill, and then down */ _mq.x = x; _mq.z = z; _mq.y = y; if (auto && inside(x, z, s.y) !== inside(s.x, s.z, s.y)) return false; /* a window takes a jump */ collide(_mq, 0.36); if (Math.hypot(_mq.x - x, _mq.z - z) > 0.05) return false;
+    const d = kind === 2 ? L.t + ONTO : L.out + PAST, x = s.x + dx * d, z = s.z + dz * d, low = groundAt(x, z, s.y), y = kind === 2 ? L.h : s.y > 3 && s.y - low > 1 ? s.y : low; /* out of an upstairs window: over the sill, and then down */ _mq.x = x; _mq.z = z; _mq.y = y; if (auto && inside(x, z, s.y) !== inside(s.x, s.z, s.y)) return false; /* a window takes a jump */ collide(_mq, 0.36); if (Math.hypot(_mq.x - x, _mq.z - z) > 0.05) return false;
     _mo.x = s.x; _mo.y = L.h + 0.5; _mo.z = s.z; _md.x = dx; _md.z = dz; if (cast3D(_mo, _md, d + 0.3).t < d + 0.2) return false; // room for him above it
-    s.mk = kind; s.mt = MANTLE_T[kind]; s.mh = L.h; s.ox = s.x; s.oy = s.y; s.oz = s.z; s.tx = x; s.ty = y; s.tz = z; s.cov = 0; s.pk = 0; s.et = 0; s.vy = 0; return true;
+    s.mk = kind; s.mt = mantleT(kind, L.h - s.y); s.mh = L.h; s.nt = L.t; s.ox = s.x; s.oy = s.y; s.oz = s.z; s.tx = x; s.ty = y; s.tz = z; s.cov = 0; s.pk = 0; s.et = 0; s.vy = 0; return true;
   };
   if (L.car) return over && go(3);
   return over && (auto || fast || deep < 1) && go(1) || on && go(2) || over && go(1);
 }
 function overIt(s, dt) {
-  s.mt = Math.max(0, s.mt - dt); const T = MANTLE_T[s.mk], k = 1 - s.mt / T, X = s.tx - s.ox, Z = s.tz - s.oz, up = Math.min(1, CLIMB_IN / (Math.hypot(X, Z) || 1)), q = s.mk === 2 ? (1 - up) * ease(0, 0.2, k) + up * ease(0.5, 0.95, k) : k, base = s.oy + (s.ty - s.oy) * k; s.x = s.ox + X * q; s.z = s.oz + Z * q; s.vx = s.mk === 2 ? 0 : X / T; s.vz = s.mk === 2 ? 0 : Z / T; s.vy = 0;
-  s.y = s.mk === 1 ? base + Math.max(0, s.mh - 0.3 - (s.oy + s.ty) / 2) * Math.sin(Math.PI * k) ** 0.7 : s.mk === 2 ? s.oy + (s.ty - s.oy) * ease(0.12, 0.72, k) : s.oy + (s.mh - 0.06 - s.oy) * ease(0, 0.28, k) + (s.ty - s.mh + 0.06) * ease(0.74, 1, k);
+  const rise = s.mh - s.oy, T = mantleT(s.mk, rise), X = s.tx - s.ox, Z = s.tz - s.oz, D = Math.hypot(X, Z) || 1, n = s.nt, f = D - PAST; s.mt = s.mt - dt < 0.002 ? 0 : s.mt - dt; const k = 1 - s.mt / T; let d, y, out = D / T;
+  if (s.mk === 2) { // hang close to the wall, pull up until the arms are straight, get a foot on top, stand
+    const press = Math.max(HIPS, rise + 0.05), a = n - 0.32; d = a * ease(0, 0.2, k) + 0.44 * ease(0.5, 0.78, k) + (D - a - 0.44) * ease(0.74, 1, k);
+    y = s.oy + (press - HIPS) * ease(0.1, 0.55, k) + (rise + 0.5 - press) * ease(0.48, 0.8, k) + (HIPS - 0.5) * ease(0.72, 1, k);
+  } else if (s.mk === 1) { d = D * (k + 0.045 * Math.sin(k * Math.PI * 2)); out *= 1.28; /* fast in, slower while his hands take the weight, fast out */ y = s.oy + Math.max(0, rise + 0.24 - HIPS) * ease(0, Math.max(0.2, n - 0.05), d) * (1 - ease(f + 0.05, D, d)) + (s.ty - s.oy) * ease(f, D, d); } // his hips clear it by a hand's breadth
+  else { const ku = rise > 1.2 ? 0.28 : 0.16, a = Math.max(0, n - 0.16), q = Math.max(0, (k - ku) / (1 - ku)); d = k < ku ? a * k / ku : a + (D - a) * q * (1.25 - 0.25 * q); out = (D - a) * 0.75 / (T * (1 - ku)); /* the metal drags at him */ y = s.oy + (rise + 0.13 - HIPS) * ease(0, ku + 0.03, k) * (1 - ease(f + 0.02, D - 0.02, d)) + (s.ty - s.oy) * ease(f, D, d); } // sitting on the metal from one side to the other
+  s.x = s.ox + X * d / D; s.z = s.oz + Z * d / D; s.y = y; s.vx = s.mk === 2 ? 0 : X / D * out; s.vz = s.mk === 2 ? 0 : Z / D * out; s.vy = 0;
   if (!s.mt) { s.x = s.tx; s.y = s.ty; s.z = s.tz; s.mk = 0; }
 }
+// for drawing him: how far through it he is, and how far ahead of him the near and the far edge are now
+export function overNow(s, out, late = 0) { const D = Math.hypot(s.tx - s.ox, s.tz - s.oz), d = Math.hypot(s.x - s.ox, s.z - s.oz); out.mant = clamp(1 - (s.mt - late) / mantleT(s.mk, s.mh - s.oy), 0, 0.99); out.na = s.nt - d; out.fa = s.mk === 2 ? s.nt - d + 1.2 : D - PAST - d; out.g0 = s.oy; return out; }
 
 // c: { b, yaw }  body: { cap, slow, armed, busy }
 export function stepMove(s, c, body, dt) {
@@ -66,14 +74,14 @@ export function stepMove(s, c, body, dt) {
     }
   }
   if ((pressed & BTN.CROUCH) && s.cov) s.dk = s.dk ? 0 : 1; if (!s.cov && held(s, b)) b |= BTN.CROUCH;
-  if ((pressed & BTN.JUMP) && able && s.roll <= 0 && (s.cov ? mantle(s, -Math.sin(s.ca), -Math.cos(s.ca), 1, false, false) : mantle(s, l > 0 ? mx : fx, l > 0 ? mz : fz, 1.1, false, isSprint(b)))) return;
+  if ((pressed & BTN.JUMP) && able && s.roll <= 0 && (s.cov ? mantle(s, -Math.sin(s.ca), -Math.cos(s.ca), 1, false, false) : mantle(s, l > 0 ? mx : fx, l > 0 ? mz : fz, 1.1, false, isSprint(b)))) { overIt(s, dt); return; }
   if ((pressed & BTN.JUMP) && s.roll <= 0 && ground && !body.busy && (stand || cap === 'hop')) { s.vy = JUMP_V * (stand ? 1 : 0.6) * Math.min(1, 0.4 + 0.6 * body.slow); s.cov = 0; s.pk = 0; }
   const aiming = !!(b & BTN.AIM) && body.armed && s.roll <= 0;
   // running at something low takes you over it; so does walking into it for a moment
   if (able && s.roll <= 0 && !s.cov && s.vy === 0) {
     if (l > 0 && body.slow > 0.65 && !(b & (BTN.AIM | BTN.FIRE | BTN.CROUCH | BTN.USE | BTN.BANDAGE))) {
       const sp = isSprint(b) && s.vx * mx + s.vz * mz > SPEED.run * 0.8; if (sp) s.et = 0; else if (ledge(s.x, s.z, mx, mz, 0.5, s.y)) s.et = Math.max(0, s.et) + dt; else s.et = 0;
-      if ((sp || s.et > 0.26) && mantle(s, mx, mz, sp ? 0.85 : 0.6, true, true)) return; if (s.et > 0.26) s.et = 0;
+      if ((sp || s.et > 0.26) && mantle(s, mx, mz, sp ? 0.85 : 0.6, true, true)) { overIt(s, dt); return; } if (s.et > 0.26) s.et = 0;
     } else s.et = 0;
   }
   let top = 0;
@@ -121,7 +129,7 @@ export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1, fy 
   return out;
 }
 const up = (cap) => cap === 'stand' || cap === 'hop';
-export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.mt > 0 ? (s.mk === 3 ? 1.1 : 1.4) : s && s.cov === 2 && crouch ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
+export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.mt > 0 ? 1.5 : s && s.cov === 2 && crouch ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
 export const gunHeight = (cap, crouch, s) => (up(cap) ? (s && s.cov === 2 ? 1.56 : crouch ? 1.2 : 1.42) : 0.4) + (s ? s.y : 0);
 export function shotSpread(W, aim, speed, bloom, crouch, oneHand, s, grip) {
   const blind = s && s.cov ? (1 - aim) * 0.03 : 0, air = s && s.vy ? 0.04 : 0;

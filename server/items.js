@@ -3,7 +3,7 @@ import { ITEMS, SLOTS, PACK, NEAR, fly, throwFrom, SPEEDS } from '../shared/item
 import { hurl } from './trunk.js';
 import { WEAPONS, FAC, DT, VEST_HP, PART_NAMES, BAG_CUT, clamp } from '../shared/config.js';
 import { ROOM, FH, high, storey, spot, roomOf, inside, los2D, cast3D, streetPoint, cars as PARKED } from '../shared/city.js';
-import { MANTLE_T } from '../shared/move.js';
+import { mantleT } from '../shared/move.js';
 import { labHit } from './labs.js';
 import { CAR, FLAT } from '../shared/car.js';
 import { rand, d2, r2 } from './util.js';
@@ -119,7 +119,7 @@ export function disarm(h) { const g = h.g, a = h.actor; if (!h.fx.has('bombs')) 
 // up the front of a building with an open roof, or up a wall to any floor of it
 function hook(h, spend, no) {
   const g = h.g, a = h.actor, o = { x: a.x, y: a.y + 1.6, z: a.z }, c = Math.cos(a.pitch), d = { x: Math.sin(a.yaw) * c, y: Math.sin(a.pitch), z: Math.cos(a.yaw) * c }, q = cast3D(o, d, 34), x = o.x + d.x * q.t, z = o.z + d.z * q.t, t = high.find((b) => Math.abs(x - b.faceX) < 1.3 && Math.abs(z - b.shopZ) < 8.2); if (!t || roomOf(a.x, a.z) || q.t > 33 || (a.x - t.faceX) * t.side > 22) return no('Aim at the front of a building with an open roof, from the street');
-  const p = spot(t, 1.1, clamp(z - t.shopZ, -7.4, 7.4)); spend(); Object.assign(a, { ox: a.x, oy: a.y, oz: a.z, tx: p.x, ty: FH * 3, tz: p.z, mh: FH * 3 + 0.95, mk: 2, mt: MANTLE_T[2], cov: 0, pk: 0, vy: 0 }); g.near(a, ['gh', a.id, r2(p.x), r2(FH * 3 + 1), r2(p.z)], 120);
+  const p = spot(t, 1.1, clamp(z - t.shopZ, -7.4, 7.4)); spend(); Object.assign(a, { ox: a.x, oy: a.y, oz: a.z, tx: p.x, ty: FH * 3, tz: p.z, mh: FH * 3 + 0.95, nt: Math.max(0.4, Math.hypot(p.x - a.x, p.z - a.z) - 1.1), mk: 2, mt: mantleT(2, 9), cov: 0, pk: 0, vy: 0 }); g.near(a, ['gh', a.id, r2(p.x), r2(FH * 3 + 1), r2(p.z)], 120);
 }
 // ---- hand to hand ----
 export function melee(h, W) {

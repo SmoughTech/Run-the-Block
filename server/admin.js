@@ -8,7 +8,7 @@ import { XP_SPEEDS, levelOf } from '../shared/classes.js';
 import { wipe, maxOut, startOver, MAX_LEVEL } from './progress.js';
 import { setOrder } from './ai.js';
 import { streetPoint } from '../shared/city.js';
-const EXTRA = { B: 'Green', A: 'Red', P: 'police officer' }, CROWD = 260;
+const EXTRA = { B: 'Mamba', A: 'Cinder', P: 'police officer' }, CROWD = 260;
 const sha = (s) => createHash('sha256').update(s).digest(), TRIES = 5, LOCK = 3600e3;
 const home = (ip) => (ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') : ip) || 'local'; // an IPv6 household holds a whole range
 export class Admin {

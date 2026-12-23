@@ -93,9 +93,9 @@ test('in cover your whole body is below or behind it, blind fire included; only 
   const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor, v = new Vector3(); Object.assign(a, { x: 0, z: 0, y: 0, ca: 0, yaw: Math.PI, sd: 1, speed: 0, ready: 0.5, weapon: 'ak47' });
   for (const ch of [0.8, 0.92, 1.05, 1.25]) for (const blind of [false, true]) { Object.assign(a, { cov: 2, crouch: true, ch, blind }); const rig = poseRig(a, a); for (const n of PART_NAMES) { if (blind && n.startsWith('arm')) continue; const s = PARTS[n].size; for (let k = 0; k < 8; k++) { rig.parts[n].node.localToWorld(v.set((k & 1 ? 1 : -1) * s[0] / 2, (k & 2 ? 1 : -1) * s[1] / 2, (k & 4 ? 1 : -1) * s[2] / 2)); assert.ok(v.y < ch - 0.02, `${n} at ${v.y} behind ${ch}`); assert.ok(v.z > -0.43, `${n} is inside the wall`); } } }
 });
-test('in cover you face the way you move, whichever side the cover is on', () => {
+test('in cover you face the way you move, whichever side the cover is on, and stand flat against a wall', () => {
   const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor, v = new Vector3(); for (const [cov, crouch] of [[1, false], [1, true], [2, true]]) for (const ca of [0, 1.2, -2.5]) for (const sd of [-1, 1]) for (const speed of [0, 2]) {
-    Object.assign(a, { x: 0, z: 0, y: 0, cov, crouch, ch: 1.05, ca, sd, speed, yaw: ca + Math.PI, md: -sd * Math.PI / 2, ready: 0.5, blind: false }); const rig = poseRig(a, a); v.set(0, 0, 1).transformDirection(rig.root.matrixWorld); assert.ok((v.x * Math.cos(ca) - v.z * Math.sin(ca)) * sd > 0.5, `cover ${cov}, facing ${ca}, side ${sd}`); }
+    Object.assign(a, { x: 0, z: 0, y: 0, cov, crouch, ch: 1.05, ca, sd, speed, yaw: ca + Math.PI, md: -sd * Math.PI / 2, ready: 0.5, blind: false }); const rig = poseRig(a, a); v.set(0, 0, 1).transformDirection(rig.root.matrixWorld); if (!speed) assert.ok(v.x * Math.sin(ca) + v.z * Math.cos(ca) > 0.95, `standing still his back is flat on it: facing ${ca}, side ${sd}`); else assert.ok((v.x * Math.cos(ca) - v.z * Math.sin(ca)) * sd > 0.5, `cover ${cov}, facing ${ca}, side ${sd}`); }
 });
 test('behind tall cover the gun hangs low, and comes up to aim', () => {
   for (const weapon of ['pistol', 'smg', 'ak47', 'shotgun', 'hunting']) for (const crouch of [false, true]) for (const sd of [-1, 1]) {

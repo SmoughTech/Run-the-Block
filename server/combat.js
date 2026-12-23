@@ -3,7 +3,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { PARTS, PART_NAMES, partIdx, ORGANS, WEAPONS, FAC, REWIND_MAX_MS, clamp } from '../shared/config.js';
 import { buildSkeleton, pose } from '../shared/rig.js';
-import { MANTLE_T, STOMP_T } from '../shared/move.js';
+import { overNow, STOMP_T } from '../shared/move.js';
 import { cast3D, cars as PARKED, tall, labSpot } from '../shared/city.js';
 import { labHit } from './labs.js';
 import { seatGun } from '../shared/carshape.js';
@@ -11,7 +11,7 @@ import { rand, pick, r2, r3, d2 } from './util.js';
 import { addBleed, damagePart, organHit, knockdown, dropGun, bodyState, rollK } from './actor.js';
 
 const rig = buildSkeleton(), _inv = new Matrix4(), _o = new Vector3(), _d = new Vector3(), STATE = ['ok', 'broken', 'gone'];
-export function snapshotPose(a) { return { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: a.cap, speed: a.speed, ph: a.ph, crouch: a.crouch, floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: a.mt > 0 ? 1 - a.mt / MANTLE_T[a.mk] : -1, air: a.vy !== 0, seat: a.seat, carYaw: a.car ? a.car.yaw : 0 }; }
+export function snapshotPose(a) { const s = { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: a.cap, speed: a.speed, ph: a.ph, crouch: a.crouch, floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: -1, air: a.vy !== 0, seat: a.seat, carYaw: a.car ? a.car.yaw : 0 }; if (s.mk) { overNow(a, s); s.ch = a.mh; } return s; }
 // where somebody was at a given moment on the server clock
 export function poseAt(a, ms) {
   const H = a.hist; if (!ms || !H.length || ms >= H[H.length - 1].ms) return snapshotPose(a);
@@ -22,7 +22,7 @@ export function poseAt(a, ms) {
 export function poseRig(a, s) {
   if (s === a) s = snapshotPose(a);
   for (const n of PART_NAMES) rig.parts[n].state = STATE[a.parts[n].state];
-  pose({ y: s.y, md: s.md, cov: s.cov, ca: s.ca, ch: s.ch, blind: s.blind, tps: !!a.human, sd: s.sd, rollK: s.rollK, x3: s.x3, hd: s.hd, dragging: s.dragging, stompK: s.stompK, mk: s.mk, mant: s.mant, air: s.air, seat: s.seat, carYaw: s.carYaw, x: s.x, z: s.z, yaw: s.yaw, pitch: s.pitch, cap: s.cap, speed: s.speed, ph: s.ph, t: a.t, crouch: s.crouch, floorDir: s.floorDir, gut: !!(a.w.gut || a.w.heart), dazed: a.dazed > 0, weak: a.blood < 70, lungs: a.w.lungs, legsDead: !!(a.w.spine || a.pelvisBroken), panic: a.panic,
+  pose({ y: s.y, md: s.md, cov: s.cov, ca: s.ca, ch: s.ch, blind: s.blind, tps: !!a.human, sd: s.sd, rollK: s.rollK, x3: s.x3, hd: s.hd, dragging: s.dragging, stompK: s.stompK, mk: s.mk, mant: s.mant, na: s.na, fa: s.fa, g0: s.g0, air: s.air, seat: s.seat, carYaw: s.carYaw, x: s.x, z: s.z, yaw: s.yaw, pitch: s.pitch, cap: s.cap, speed: s.speed, ph: s.ph, t: a.t, crouch: s.crouch, floorDir: s.floorDir, gut: !!(a.w.gut || a.w.heart), dazed: a.dazed > 0, weak: a.blood < 70, lungs: a.w.lungs, legsDead: !!(a.w.spine || a.pelvisBroken), panic: a.panic,
     weapon: a.weapon, ready: s.ready, reloadK: a.reloadK, recoil: 0, pumpK: 0, leftOK: a.leftOK, rightOK: a.rightOK, clutch: null, busy: a.busy }, rig, 0.03, true);
   rig.root.updateMatrixWorld(true); return rig;
 }

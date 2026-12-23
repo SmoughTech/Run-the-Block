@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as C from '../shared/city.js';
 import { FAC, beamOf } from '../shared/config.js';
 import { box, cyl, merge, canvasTex, rng, paint } from './geo.js';
-import { WALL, ROAD, PAVE, TRIM, ALLEY, ROOMS, tagTex, nameTex, treeGeo } from './surfaces.js';
+import { WALL, ROAD, PAVE, TRIM, ALLEY, ROOMS, treeGeo } from './surfaces.js';
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -71,11 +71,11 @@ export function instances(geo, mat, list, shadow = true) { // list: [x, y, z, sx
 }
 
 // the same for detailed things all over town, in squares of 125 m: only the squares in view are drawn, and small things not at all from far off
-const plots = []; export function scatter(geo, mat, list, shadow = true, range = 330) {
+const plots = []; export function scatter(geo, mat, list, shadow = true, range = 330) { const from = plots.length;
   const by = new Map(); for (const v of list) { const k = Math.floor(v[0] / 125) * 100 + Math.floor(v[2] / 125); by.has(k) ? by.get(k).push(v) : by.set(k, [v]); }
-  for (const L of by.values()) { const im = instances(geo, mat, L, shadow); im.computeBoundingSphere(); im.frustumCulled = true; plots.push({ im, x: im.boundingSphere.center.x, z: im.boundingSphere.center.z, r: range + im.boundingSphere.radius }); }
+  for (const L of by.values()) { const im = instances(geo, mat, L, shadow); im.computeBoundingSphere(); im.frustumCulled = true; plots.push({ im, x: im.boundingSphere.center.x, z: im.boundingSphere.center.z, r: range + im.boundingSphere.radius, from: 0 }); } return plots.slice(from);
 }
-function cullPlots(p) { for (const q of plots) q.im.visible = Math.hypot(q.x - p.x, q.z - p.z) < q.r; }
+function cullPlots(p) { for (const q of plots) { const d = Math.hypot(q.x - p.x, q.z - p.z); q.im.visible = d < q.r && d >= q.from; } }
 
 // ---- ground ----------------------------------------------------------------
 const road = canvasTex(1024, 640, (g, w, h) => {
@@ -98,7 +98,7 @@ vec3 mirror(vec3 p, vec3 R) {
   for (int k = 0; k < 3; k++) { float a = first.x + float(k) * step1.x, b = first.y + float(k) * step1.y; if (a > 0.0 && a < best && abs(mod(q.y + r.y * a + P.y * 0.5, P.y) - P.y * 0.5) > hw.y) { best = a; side = 0.0; } if (b > 0.0 && b < best && abs(mod(q.x + r.x * b + P.x * 0.5, P.x) - P.x * 0.5) > hw.x) { best = b; side = 1.0; } }
   if (best > 400.0) return sky; vec3 h = p + R * best; vec4 m = textureLod(uCity, (h.xz + normalize(r) * 1.6) / ${f(CS)} + 0.5, 0.0); if (h.y > m.a * 170.0) return sky;
   float u = (side > 0.5 ? h.x : h.z) + 200.0; vec2 g = vec2(u / 2.7, (h.y - 4.6) / 3.3), c = fract(g); vec3 wall = m.rgb * (uSkyHi * 0.5 + uSkyLo + uDay * 0.35 + SODIUM * 0.55 * exp(-h.y * 0.13)); float win = step(0.22, c.x) * step(c.x, 0.78) * step(0.22, c.y) * step(c.y, 0.84), n = h21(floor(g) + floor(h.xz * 0.02));
-  if (h.y > 4.6) wall = mix(wall, uSkyHi * uDay * 0.35 + vec3(1.0, 0.72, 0.38) * step(0.8, n) * (0.1 + 0.9 * uLamps), win); else wall = mix(wall * 0.6, vec3(1.0, 0.75, 0.45) * 0.4 * (0.1 + 0.9 * uLamps), step(0.45, h21(vec2(floor(u / 4.2), 5.0))) * step(0.5, h.y) * step(h.y, 3.5)); return mix(wall, sky, smoothstep(90.0, 300.0, best) * 0.7);
+  if (h.y > 4.6) wall = mix(wall, uSkyHi * uDay * 0.35 + vec3(1.0, 0.72, 0.38) * step(0.8, n) * (0.1 + 0.9 * uLamps), win); else wall *= 0.7; return mix(wall, sky, smoothstep(90.0, 300.0, best) * 0.7);
 }`, WET = `
   if (uWet > 0.01 && wN.y > 0.9) {
     float dist = distance(cameraPosition, vWP), near = 1.0 - smoothstep(18.0, 42.0, dist), n3 = vnoise(vWP.xz * 2.1), n4 = vnoise(vWP.xz * 9.0), level = 0.5 * vnoise(vWP.xz * 0.11) + 0.27 * vnoise(vWP.xz * 0.45 + 7.0) + 0.15 * n3 + 0.08 * n4;
@@ -122,7 +122,7 @@ vec3 mirror(vec3 p, vec3 R) {
 const signX = (b) => b.x - (b.seed > 0.5 ? 1 : -1) * (b.w / 2 - 0.9), stairX = (b) => b.x + (b.seed - 0.5) * b.w * 0.4; // see the signs below
 // ---- buildings -------------------------------------------------------------
 const wallMat = lit(new THREE.MeshLambertMaterial(), {
-  key: 'wall', uniforms: { uTags: { value: tagTex }, uNames: { value: nameTex } }, vpars: 'varying vec3 vBP; flat varying vec3 vBN; flat varying float vSeed; flat varying float vTall; flat varying vec3 vBS;',
+  key: 'wall', vpars: 'varying vec3 vBP; flat varying vec3 vBN; flat varying float vSeed; flat varying float vTall; flat varying vec3 vBS;',
   vert: 'vec3 bs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBP = position * bs; vBP.y += bs.y * 0.5; vBN = normal; vSeed = floor(mod(instanceMatrix[3].x * 3.7 + instanceMatrix[3].z * 1.3, 97.0)); vTall = bs.y; vBS = bs;',
   fpars: WALL.pars, color: WALL.color, emis: WALL.emis, out: 'outgoingLight *= 1.0 - uWet * (0.16 + 0.24 * vnoise(vec2(vWP.x + vWP.z, vWP.y * 0.12) * 1.4));',
 });
@@ -164,15 +164,16 @@ export const lampHeads = [], lampMat = new THREE.MeshBasicMaterial();
   { const Y = 0x3a3520, L = [cyl(0.07, 0.11, 5.5, 0, 2.75, 0, iron, 0, 0, 0, 12), cyl(0.17, 0.2, 0.34, 0, 0.22, 0, iron, 0, 0, 0, 12), cyl(0.035, 0.055, 3.1, -1.55, 5.42, 0, iron, 0, 0, Math.PI / 2 - 0.02, 8), box(0.34, 0.95, 0.22, -3, 5.04, 0.03, Y), box(0.5, 1.12, 0.02, -3, 5.04, 0.05, 0x121314), box(0.3, 0.42, 0.2, 0, 2.7, -0.16, Y), box(0.22, 0.14, 0.01, 0, 2.78, -0.265, 0x6b2416), box(0.22, 0.14, 0.01, 0, 2.62, -0.265, 0x1c2a22), box(0.09, 0.15, 0.06, 0, 1.15, -0.12, 0x8a7a2a), cyl(0.02, 0.02, 0.02, 0, 1.15, -0.16, 0xb8bcc2, Math.PI / 2, 0, 0, 8)]; for (const y of [5.32, 5.04, 4.76]) L.push(cyl(0.1, 0.1, 0.02, -3, y, -0.09, y === 5.04 ? 0x4a3510 : 0x14100e, Math.PI / 2, 0, 0, 12), box(0.26, 0.02, 0.2, -3, y + 0.125, -0.17, Y), box(0.02, 0.14, 0.16, -3.12, y + 0.06, -0.15, Y), box(0.02, 0.14, 0.16, -2.88, y + 0.06, -0.15, Y)); scatter(merge(L), vcMat, tl); } const tm = new THREE.MeshBasicMaterial(); tm.color.setScalar(2.4); instances(new THREE.BoxGeometry(1, 1, 1), tm, tlr, false);
   scatter(treeGeo(), vcMat, C.trees.map((t) => [t.x, 0, t.z, t.s * 0.62, 0.8 + t.s * 0.12, t.s * 0.62, t.x]));
   const st = lit(new THREE.MeshLambertMaterial(), { key: 'stone', color: 'diffuseColor.rgb *= 0.75 + 0.4 * vnoise(vWP.xz * 4.0 + vWP.y * 5.0);' }); instances(new THREE.BoxGeometry(1, 1, 1), st, C.walls.map((w) => [w.x, w.h / 2, w.z, w.w, w.h, w.d, 0, 0x85837c]));
-  const js = new THREE.Shape(); [[-0.3, 0], [0.3, 0], [0.3, 0.2], [0.13, 0.42], [0.09, 1.05], [-0.09, 1.05], [-0.13, 0.42], [-0.3, 0.2]].forEach(([x, y], i) => (i ? js.lineTo(x, y) : js.moveTo(x, y))); instances(new THREE.ExtrudeGeometry(js, { depth: 2.5, bevelEnabled: false }).translate(0, 0, -1.25), st, C.barriers.map((b) => [b.x, 0, b.z, 1, 1, 1, 0, 0xa6a49b]));
   scatter(merge([box(1.4, 1.05, 2.4, 0, 0.62, 0, 0x2f5a43), box(1.5, 0.08, 2.5, 0, 1.18, 0, 0x1b2320, 0, 0, 0.09), box(1.5, 0.12, 2.5, 0, 0.98, 0, 0x264936), ...[-0.95, -0.32, 0.32, 0.95].map((z) => box(1.46, 0.86, 0.07, 0, 0.56, z, 0x2a513c)), box(1.5, 0.02, 0.03, 0, 1.225, 0, 0x0c100e, 0, 0, 0.09), box(0.03, 0.3, 0.5, 0.735, 0.55, 0.62, 0xc9c4b0), box(0.3, 0.12, 2.5, 0.68, 0.7, 0, 0x264936), ...[-0.9, 0.9].map((z) => cyl(0.1, 0.1, 1.3, 0, 0.1, z, 0x111111, 0, 0, Math.PI / 2)), paint(new THREE.IcosahedronGeometry(0.4, 0).translate(0.3, 0.3, 1.65), 0x15171a), paint(new THREE.IcosahedronGeometry(0.34, 0).translate(-0.25, 0.26, 1.8), 0x1d2024)]), vcMat, C.dumpsters.map((d) => [d.x, 0, d.z, 1, 1, 1, d.side > 0 ? 0 : Math.PI]));
   { const c = 0xa32c22, m = 0xb9b4a4; scatter(merge([cyl(0.17, 0.18, 0.05, 0, 0.085, 0, c, 0, 0, 0, 12), cyl(0.105, 0.12, 0.44, 0, 0.32, 0, c, 0, 0, 0, 12), cyl(0.135, 0.135, 0.04, 0, 0.55, 0, c, 0, 0, 0, 12), cyl(0.085, 0.125, 0.09, 0, 0.615, 0, c, 0, 0, 0, 12), cyl(0.04, 0.085, 0.05, 0, 0.685, 0, c, 0, 0, 0, 12), cyl(0.028, 0.028, 0.05, 0, 0.73, 0, m, 0, 0, 0, 5), cyl(0.055, 0.055, 0.34, 0, 0.44, 0, m, 0, 0, Math.PI / 2, 8), cyl(0.075, 0.075, 0.08, 0, 0.4, 0.13, m, Math.PI / 2, 0, 0, 10), cyl(0.024, 0.024, 0.03, 0, 0.4, 0.18, m, Math.PI / 2, 0, 0, 5)]), vcMat, C.hydrants.map((h) => [h.x, 0, h.z, 1, 1, 1, 0]), false); }
 }
 // ---- the businesses --------------------------------------------------------
+const holders = () => (holders.L ||= Object.fromEntries(['', 'A', 'B'].map((f) => [f, canvasTex(512, 128, (c, w, h) => { const k = f ? css(FAC[f].color) : '#8d8f8b'; c.fillStyle = '#17181b'; c.fillRect(0, 0, w, h); c.fillStyle = k; c.fillRect(0, 0, w, 10); c.fillRect(0, h - 10, w, 10); c.font = '800 66px Bahnschrift, "Arial Narrow", Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(f ? FAC[f].name : 'UNCLAIMED', w / 2, h / 2 + 4, w - 40); })])));
 const css = (n) => '#' + n.toString(16).padStart(6, '0'); export const shops = [];
 export const glowTex = canvasTex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 2, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.85)'); r.addColorStop(0.4, 'rgba(255,255,255,.28)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
 {
   const awn = merge([box(15.6, 0.08, 1.7, 0, 0, 0, 0xffffff, 0.32), box(15.6, 0.34, 0.05, 0, -0.42, 0.8, 0xe0e0e0)]), ban = merge([box(1.5, 4.6, 0.06, 0, 0, 0, 0xffffff), box(1.7, 0.1, 0.12, 0, 2.35, 0, 0x202226)]);
+  const flag = merge([cyl(0.035, 0.045, 5.6, 0, 2.8, 0.9, 0x55585c, 0, 0, 0, 8), ...Array.from({ length: 7 }, (_, i) => box(0.02, 1.15 - i * 0.02, 0.27, Math.sin(i * 0.9) * 0.05 * i / 3, 4.9 - i * 0.025, 1.06 + i * 0.26, i % 2 ? 0xffffff : 0xe4e4e4, 0, Math.cos(i * 0.9) * 0.16))]);
   for (const t of C.TILES) {
     const g = new THREE.Group(); g.position.set(t.faceX, 0, t.shopZ); g.rotation.y = t.side * Math.PI / 2; scene.add(g);
     const sign = canvasTex(1024, 192, (c, w, h) => { const k = css(t.neon); c.fillStyle = '#0a0b0e'; c.fillRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = k; c.shadowBlur = 30; c.strokeStyle = k; c.lineWidth = 7; c.strokeRect(22, 22, w - 44, h - 44); c.font = `700 ${t.name.length > 11 ? 92 : 112}px Bahnschrift, "Arial Narrow", Arial`; c.fillStyle = '#fff'; c.fillText(t.name, w / 2, h / 2 + 6); c.shadowBlur = 0; c.globalAlpha = 0.5; c.fillStyle = k; c.fillText(t.name, w / 2, h / 2 + 6); });
@@ -181,11 +182,15 @@ export const glowTex = canvasTex(128, 128, (g) => { const r = g.createRadialGrad
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(19, 11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: t.neon, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })); pool.position.set(0, 0.075, 3.4); g.add(pool);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.35, 163, 10, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(0xffffff) }, k: { value: 0.12 } }, vertexShader: 'varying float y; void main(){ y = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float y; uniform vec3 c; uniform float k; void main(){ gl_FragColor = vec4(c, k * (1.0 - y)); }' })); beam.position.set(0, 81.55, 2.4); g.add(beam);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.66, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })); ring.position.set(t.capX, 0.09, t.capZ); ring.renderOrder = 1; if (t.kind !== 'hq') scene.add(ring);
-    shops.push({ t, own, beam, ring, neon: new THREE.Color(t.neon) });
+    let held = null; if (t.kind === 'gun') { // a gang's forward base says whose it is: a board over the door and two flags out on poles
+      held = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: holders()[''] })); held.position.set(0, 3.25, 1.76); held.scale.setScalar(0.62); g.add(held);
+      for (const x of [-7.6, 7.6]) { const p = new THREE.Mesh(flag, own); p.position.set(x, 0, 0.5); p.castShadow = true; g.add(p); }
+    }
+    shops.push({ t, own, beam, ring, held, neon: new THREE.Color(t.neon) });
   }
 }
 export function setBeam(i, q) { const s = shops[i], b = beamOf(q[0] || null, q[1], q[2] || null); s.pulse = b.pulse; s.base = b.f ? 0.2 : 0.045; s.beam.material.uniforms.c.value.set(b.f ? FAC[b.f].color : 0xffffff); }
-export function tintShop(i, owner) { const s = shops[i], c = owner ? FAC[owner].color : 0x8d8f8b; s.own.color.set(c); s.ring.material.color.set(owner ? c : 0xffffff); }
+export function tintShop(i, owner) { if (shops[i].held) shops[i].held.material.map = holders()[owner || '']; const s = shops[i], c = owner ? FAC[owner].color : 0x8d8f8b; s.own.color.set(c); s.ring.material.color.set(owner ? c : 0xffffff); }
 // ---- rain ------------------------------------------------------------------
 export const RN = 2600, rain = (() => { const p = new Float32Array(RN * 6), k = new Float32Array(RN * 2); for (let i = 0; i < RN; i++) { const x = Math.random() * 40, y = Math.random() * 22, z = Math.random() * 40; p.set([x, y, z, x, y, z], i * 6); k[i * 2 + 1] = 1; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('end', new THREE.BufferAttribute(k, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uRoom: U.uRoom, uRain: { value: 0.7 }, cam: { value: camera.position } }, vertexShader: 'attribute float end; uniform float uTime, uRain; uniform vec4 uRoom[4]; uniform vec3 cam; varying float a; void main(){ vec3 p = position; p.y -= uTime * 17.0; p.x += uTime * 1.6; p = mod(p - cam + vec3(20.0, 8.0, 20.0), vec3(40.0, 22.0, 40.0)) - vec3(20.0, 8.0, 20.0) + cam; p += end * vec3(-0.04, 0.5, 0.0); a = (0.12 + 0.2 * uRain) * step(fract(position.x * 7.3 + position.z * 3.1), uRain) * (1.0 - smoothstep(8.0, 20.0, distance(p, cam))); for (int i = 0; i < 4; i++) { float dp = (uRoom[i].x - p.x) * uRoom[i].z; if (dp > 0.0 && dp < 13.4 && abs(p.z - uRoom[i].y) < (uRoom[i].w > 3.5 && p.y > 3.6 && p.y < 7.0 ? 21.3 : 8.0) && p.y < (uRoom[i].w > 2.0 ? 10.8 : 99.0)) a = 0.0; } gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }', fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(0.72, 0.8, 1.0, a); }' })); m.frustumCulled = false; scene.add(m); return m; })(); export const rainMat = rain.material;

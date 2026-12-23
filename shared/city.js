@@ -65,7 +65,7 @@ export const spot = (t, d, l) => ({ x: t.faceX - t.side * d, z: t.shopZ + l });
 const rooms = new Map();
 // Eight businesses have two more floors and an open roof above them, with stairs along the back wall. FH: a storey; STAIR: how deep they stand; RUN: from the top step to the bottom one, along the front.
 export const FH = 3.6, STAIR = [11.9, 13.4], RUN = [0.5, 6.9], tall = [], high = [], lookouts = [], LAB = [4.4, 4.4];
-export const FURN = [[1, 'crate', 1, 2.2, -7.7, -6.5, 1.1], [1, 'shelf', 4.6, 8, -7.8, -7.2, 2], [1, 'desk', 3.4, 5, -3.4, -2.4, 0.8], [1, 'bench', 3.5, 5.3, 3.9, 4.9, 0.85], [2, 'bed', 6.3, 8.5, -7.7, -6.2, 0.6], [2, 'desk', 1, 1.8, -1.8, -0.4, 0.8], [2, 'sofa', 3, 5.2, 6.9, 7.8, 0.8], [2, 'table', 3.5, 4.7, 4.4, 5.4, 0.5], [3, 'vent', 4, 5.8, -5.4, -3.6, 1.25], [3, 'vent', 6.4, 7.6, 2, 3.4, 1.1]];
+export const FURN = [[1, 'crate', 1, 2.2, -7.7, -6.5, 1.1], [1, 'crate', 4.6, 5.8, -7.8, -6.7, 1.1], [1, 'desk', 3.4, 5, -3.4, -2.4, 0.8], [1, 'bench', 3.5, 5.3, 3.9, 4.9, 0.85], [2, 'bed', 6.3, 8.5, -7.7, -6.2, 0.6], [2, 'desk', 1, 1.8, -1.8, -0.4, 0.8], [2, 'sofa', 3, 5.2, 6.9, 7.8, 0.8], [2, 'table', 3.5, 4.7, 4.4, 5.4, 0.5], [3, 'vent', 4, 5.8, -5.4, -3.6, 1.25], [3, 'vent', 6.4, 7.6, 2, 3.4, 1.1]];
 // The bases have the same floors, fitted out for defence: something to get behind a few steps back from every window.
 const NEST = (k) => [[k, 'sand', 3.4, 4.1, -6.2, -3.4, 1.05], [k, 'sand', 3.4, 4.1, 3.2, 6, 1.05]];
 export const BASEFURN = [...NEST(1), ...NEST(2), [1, 'crate', 1, 2.2, -7.9, -6.95, 1.1], [1, 'desk', 6.4, 8, 2.4, 3.4, 0.8], [2, 'bed', 6.3, 8.5, -7.7, -6.2, 0.6], [2, 'sofa', 5.4, 7.6, 6.9, 7.8, 0.8], [3, 'vent', 4, 5.8, -5.4, -3.6, 1.25], [3, 'vent', 6.4, 7.6, 2, 3.4, 1.1]];
@@ -91,6 +91,8 @@ export function inside(x, z, y = 0) {
 export const homeOf = (x, z, y = 0) => { const r = inside(x, z, y); return r && !r.look ? r : null; };
 // the craps machine stands where other places have a table
 export const machine = (t) => spot(t, (ROOM.TABLE[0] + ROOM.TABLE[1]) / 2, (ROOM.TABLE[2] + ROOM.TABLE[3]) / 2), SEAT_R = 2.6;
+// An outpost is a gang's forward base: whoever holds it can buy there, indoors or behind the sandbags in front.
+export const atPost = (t, x, z) => t.kind === 'gun' && (roomOf(x, z)?.i === t.i || (Math.abs(z - t.shopZ) < 11 && (x - t.faceX) * t.side > 0 && (x - t.faceX) * t.side < 9));
 export const depthIn = (t, x) => (t.faceX - x) * t.side;
 function carve(t) {
   const R = ROOM, box = (d0, d1, l0, l1, h, surf, low, y0) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1; collider(Math.min(a, b), Math.max(a, b), t.shopZ + l0, t.shopZ + l1, h, surf, low, y0); };
@@ -101,7 +103,7 @@ function carve(t) {
   for (const s of [-1, 1]) { const f = (a, b, ...k) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...k); f(R.DOOR, R.WIN[0], top, 'brick'); f(R.WIN[1], R.W, top, 'brick'); f(R.WIN[0], R.WIN[1], R.SILL, 'brick', true); }
   if (!t.look) {
   box(R.PART, R.PART + 0.2, -R.W, R.GAP[0], top, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[1], R.W, top, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[0], R.GAP[1], R.H, 'concrete', false, 2.4);
-  box(R.SAFE[0] - 0.5, R.SAFE[0] + 0.5, R.SAFE[1] - 0.6, R.SAFE[1] + 0.6, 1.4, 'metal'); box(R.COUNTER[0], R.COUNTER[1], R.COUNTER[2], R.COUNTER[3], 1.08, 'concrete', true); box(R.TABLE[0], R.TABLE[1], R.TABLE[2], R.TABLE[3], 0.8, 'concrete', true); if (t.kind !== 'hq' || t.fac === 'P') box(R.SHELF[0], R.SHELF[1], R.SHELF[2], R.SHELF[3], 2.1, 'concrete');
+  box(R.SAFE[0] - 0.5, R.SAFE[0] + 0.5, R.SAFE[1] - 0.6, R.SAFE[1] + 0.6, 1.4, 'metal'); box(R.COUNTER[0], R.COUNTER[1], R.COUNTER[2], R.COUNTER[3], 1.08, 'concrete', true); box(R.TABLE[0], R.TABLE[1], R.TABLE[2], R.TABLE[3], 0.8, 'concrete', true); if (t.kind === 'biz') { box(3.4, 4.65, 6.55, 7.65, 1.1, 'brick', true); box(6.95, 8.2, 6.55, 7.65, 1.1, 'brick', true); } else if (t.kind === 'gun' || t.fac === 'P') box(R.SHELF[0], R.SHELF[1], R.SHELF[2], R.SHELF[3], 2.1, 'concrete');
   }
   // the two buildings above keep their upper floors; what is left of them at street level is drawn in pieces
   const x0 = Math.min(t.faceX, t.faceX - t.side * R.D), x1 = Math.max(t.faceX, t.faceX - t.side * R.D);
@@ -149,11 +151,11 @@ for (let r = -3; r <= 3; r++) for (let q = -6; q <= 6; q++) {
   TILES.push({ i: TILES.length, x, z, kind: 'biz', fac: null });
 }
 const nearest = (x, z) => TILES.reduce((b, t) => (Math.hypot(t.x - x, t.z - z) < Math.hypot(b.x - x, b.z - z) ? t : b));
-Object.assign(nearest(-430, -430), { kind: 'hq', fac: 'A', name: 'RED HOUSE', income: 0, neon: 0xff3b30 });
-Object.assign(nearest(430, 430), { kind: 'hq', fac: 'B', name: 'GREEN ROOM', income: 0, neon: 0x34e07a });
+Object.assign(nearest(-430, -430), { kind: 'hq', fac: 'A', name: 'THE FURNACE', income: 0, neon: 0xff3b30 });
+Object.assign(nearest(430, 430), { kind: 'hq', fac: 'B', name: 'THE SNAKE PIT', income: 0, neon: 0x34e07a });
 Object.assign(nearest(0, 0), { kind: 'hq', fac: 'P', name: 'POLICE PRECINCT', income: 0, neon: 0x5b95ff });
-Object.assign(nearest(-430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon: 0xffb02e });
-Object.assign(nearest(430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon: 0xffb02e });
+Object.assign(nearest(-430, 0), { kind: 'gun', name: 'WEST OUTPOST', income: 4, neon: 0xffb02e });
+Object.assign(nearest(430, 0), { kind: 'gun', name: 'EAST OUTPOST', income: 4, neon: 0xffb02e });
 {
   const order = NAMES.map((n, i) => [sr(), i]).sort((a, b) => a[0] - b[0]).map((e) => e[1]); let ni = 0;
   for (const t of TILES) {
@@ -164,8 +166,9 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon
     const side = t.x >= bb[2] ? 1 : -1, fx = bb[2] + side * (BW / 2 - SW), zc = bb[3];
     t.c = bb[0]; t.r = bb[1]; t.side = side; t.faceX = fx; t.shopZ = zc; t.shopX = fx + side * (SW + 1.2); t.outX = fx + side * 6.5; t.outZ = zc; carve(t);
     if (t.kind === 'hq') { t.capX = t.outX; t.capZ = zc; } else { const p = spot(t, 5.2, 0); t.capX = p.x; t.capZ = p.z; }
+    if (t.kind === 'gun') t.posts = [-2.6, 2.6].map((l) => ({ ...spot(t, -1.5, l), yaw: Math.atan2(-t.side, 0) }));
     if (t.fac === 'P') for (const dz of [-9, -3, 3, 9]) { const z = zc + dz; parkCar(t.shopX, z, 0xd2d6dc, 0, true); }
-    else for (const dz of [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
+    else for (const dz of [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z, sand: t.kind === 'gun' }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
 }
 for (const h of TILES) if (h.kind === 'hq') { const c = h.c + h.side, t = { look: true, kind: 'look', tall: true, i: h.i, fac: h.fac, name: 'LOOKOUT', neon: h.neon, c, r: h.r, side: -h.side, shopZ: h.shopZ, faceX: blockX0(c) + (h.side > 0 ? SW : BW - SW) }; carve(t); lookouts.push(t); }
@@ -256,11 +259,11 @@ export function groundAt(x, z, y, r = 0.22) {
   for (const b of cellAt(x, z)) if (!b.off && (!b.y0 || b.up) && b.h > g && b.h <= y + STEP && x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) g = b.h; return g;
 }
 // What is in the way along a flat ray, for climbing over: { t, out, nx, nz, h, car, hood, side }. t and out are where the ray enters and leaves it.
-const HOOD = 0.96, CAR_TOP = 1.52;
+const CAR_TOP = 1.52, lidAt = (v) => (v > 0 ? 0.99 - Math.max(0, v - 0.92) * 0.085 : 1 - Math.max(0, -1.4 - v) * 0.11); // the hood and the trunk fall away a little toward the ends of the car
 export function ledge(ax, az, dx, dz, maxT, y) {
   let best = maxT, out = null; const F = 14, street = y < FH * 2 && !inside(ax, az, Math.max(y, FH));
   const car = (c, hw, hl) => { const rx = ax - c.x, rz = az - c.z; if (rx * rx + rz * rz > 25) return; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), u = rx * k - rz * s, v = rx * s + rz * k, du = dx * k - dz * s, dv = dx * s + dz * k; if (!slab(u, du, -hw, hw, v, dv, -hl, hl, best) || H.ax < 0) return;
-    const t = H.t, a = H.ax, p = a ? 0 : H.sg, q = a ? H.sg : 0; slab(u + du * F, -du, -hw, hw, v + dv * F, -dv, -hl, hl, F); const e = F - H.t, mid = v + dv * (t + e) / 2, hood = mid > 1.0 || mid < -1.45, h = hood ? HOOD : CAR_TOP; if (h <= y + STEP) return; best = t; out = { t, out: e, nx: p * k + q * s, nz: -p * s + q * k, h, car: true, hood, side: a === 0 }; };
+    const t = H.t, a = H.ax, p = a ? 0 : H.sg, q = a ? H.sg : 0; slab(u + du * F, -du, -hw, hw, v + dv * F, -dv, -hl, hl, F); const e = F - H.t, mid = v + dv * (t + e) / 2, hood = mid > 1.0 || mid < -1.45, h = hood ? lidAt(mid) : CAR_TOP + (c.police && Math.abs(mid + 0.25) < 0.36 ? 0.14 : c.color === 0xf2b818 && Math.abs(mid + 0.25) < 0.3 ? 0.16 : 0); /* over the light bar, or the sign on a taxi */ if (h <= y + STEP) return; best = t; out = { t, out: e, nx: p * k + q * s, nz: -p * s + q * k, h, car: true, hood, side: a === 0 }; };
   for (const cell of new Set([cellAt(ax, az), cellAt(ax + dx * maxT, az + dz * maxT)])) for (const b of cell) {
     if (b.off || (b.y0 && !(b.up && b.y0 < y + 1.5)) || b.h <= y + STEP) continue; if (b.car !== undefined) { car(cars[b.car], 0.9, 2.15); continue; }
     if (!slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) || H.ax < 0) continue; const t = H.t, a = H.ax, g = H.sg; slab(ax + dx * F, -dx, b.minX, b.maxX, az + dz * F, -dz, b.minZ, b.maxZ, F);

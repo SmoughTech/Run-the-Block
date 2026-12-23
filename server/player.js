@@ -5,7 +5,7 @@ import { levelOf } from '../shared/classes.js';
 import { los2D } from '../shared/city.js';
 import { RESPAWN_COST, DT, BTN, SPEED, WEAPONS, FAC, RESPAWN, SPAWN_SHIELD, AID_TIME, BANDAGE_TIME, MAX_BANDAGES, VEST_HP, PRICE, BAG_CUT, PARTS, PART_NAMES, MAX_POLICE, TEAM_GAP, rankOf, SQUAD_MAX, RECRUIT_COST, rivalOf, clamp, BASE_R, UPGRADES, magOf } from '../shared/config.js';
 import { ducked, tucked, CAR_EYE, CAR_FAR, stepMove, cameraAt, eyeHeight, gunHeight, shotSpread, isSprint, canUseGun, blindMode, blindTop, blindGun, BLIND_SPREAD, bloomAfter, bloomRest } from '../shared/move.js';
-import { collide, homeOf, roomOf, roomSpot } from '../shared/city.js';
+import { atPost, collide, homeOf, roomOf, roomSpot } from '../shared/city.js';
 import { phaseStep } from '../shared/rig.js';
 import { Vector3 } from 'three';
 import { TRUNK } from '../shared/car.js';
@@ -90,13 +90,13 @@ export class Human {
       if (W.melee || W.rocket) { this.say('You already have one', 'warn'); return; } if (n && put(this.inv, W.ammo, n) === n) { this.say('Your pockets are full', 'warn'); return; } g.takePickup(p); this.dirty = true; return; }
     g.takePickup(p); this.arm(p.type, { mag: n, res: 0 }); if (!p.v && W.ammo) put(this.inv, W.ammo, Math.min(W.mag, 30)); this.dirty = true;
   }
-  shopTile() { const a = this.actor; if (!a || a.dead) return null; const t = this.g.tileOf(a); if (t.kind === 'hq' ? Math.hypot(a.x - t.capX, a.z - t.capZ) > BASE_R && !homeOf(a.x, a.z, a.y) : !roomOf(a.x, a.z)) return null; if (t.kind === 'hq' && t.fac === this.fac) return t; if (t.kind === 'gun' && (!t.owner || t.owner === this.fac)) return t; return null; }
+  shopTile() { const a = this.actor; if (!a || a.dead) return null; const t = this.g.tileOf(a); if (t.kind === 'gun') return t.owner === this.fac && atPost(t, a.x, a.z) ? t : null; return t.kind === 'hq' && t.fac === this.fac && (Math.hypot(a.x - t.capX, a.z - t.capZ) <= BASE_R || homeOf(a.x, a.z, a.y)) ? t : null; }
   buy(item) {
     if (item === 'sell') { deal(this); return; } if (item.startsWith('lab:')) { setUp(this, item.slice(4)); return; }
     const a = this.actor, t = this.shopTile(); if (!t) return; if (Object.hasOwn(UPGRADES, item)) { const U = UPGRADES[item]; if (this.up[item]) return; if (this.cash < U.price) { this.say(`Not enough money: that is $${U.price}`, 'warn'); return; } this.cash -= U.price; this.up[item] = 1; this.dirty = true; this.say(`${U.name}: yours until the war ends`, 'good'); return; }
     if (item.startsWith('i:')) { const id = item.slice(2), I = Object.hasOwn(ITEMS, id) && ITEMS[id]; if (!I || !I.price) return; if (this.level < I.lvl) { this.say(`${I.name}: unlocks at level ${I.lvl}`, 'warn'); return; } if (this.cash < I.price) { this.say(`Not enough money: that is $${I.price}`, 'warn'); return; } if (I.keep && count(this, id)) return; if (id === 'supplies') { if (a.crate) this.say('Your arms are full. Put that one in a car first', 'warn'); else if (this.lift()) this.cash -= I.price; return; } if (!this.fitsIn(id, I.pack || 1)) { this.say('Your pockets are full', 'warn'); return; } put(this.inv, id, I.pack || 1); this.cash -= I.price; this.dirty = true; return; }
     const W = Object.hasOwn(WEAPONS, item) ? WEAPONS[item] : null, cost = W ? W.price : Object.hasOwn(PRICE, item) && PRICE[item]; if (W?.ammo && this.owned[item]) { this.buy('i:' + W.ammo); return; } if (!cost || (W && this.locked(item))) return;
-    if (item === 'ak47' && !this.owned.ak47 && t.kind !== 'gun' && !this.g.biz.some((b) => b.kind === 'gun' && b.owner === this.fac) && this.fac !== 'P') { this.say('AKs only come from a gun store your gang holds', 'warn'); return; }
+    if (item === 'ak47' && !this.owned.ak47 && t.kind !== 'gun' && !this.g.biz.some((b) => b.kind === 'gun' && b.owner === this.fac) && this.fac !== 'P') { this.say('Your gang has to hold an outpost before you can buy an AK', 'warn'); return; }
     if (this.cash < cost) { this.say(`Not enough money: that is $${cost}`, 'warn'); return; }
     if (W) { if (!a.rightOK && !W.side) { this.say('Get your arm patched up first', 'warn'); return; } const o = this.owned[item]; if (o && W.melee) return; if (o && W.rocket) { if (o.res + o.mag >= (this.fx.has('demo') ? 2 : 1) || this.cash < W.price) return; o.res++; this.cash -= W.price; this.dirty = true; return; } this.arm(item, { mag: this.mag(item), res: 0 }); if (W.ammo) put(this.inv, W.ammo, ITEMS[W.ammo].pack); }
     else if (item === 'vest') { if (a.vest >= VEST_HP) return; a.vest = VEST_HP; this.heavy = false; } else if (item === 'bandage') { if (this.bandages >= this.maxBand()) return; this.bandages++; } else if (item === 'patch') { if (t.kind !== 'hq') return; patchUp(this.g, a); } else return;

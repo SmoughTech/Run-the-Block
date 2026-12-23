@@ -31,7 +31,7 @@ Press `~` in the game and enter the password. It lists everyone who is connected
 - **Experience speed:** 1× is the normal pace. The other settings make levels come slower or faster for everyone, and stay set after a restart. The normal pace itself is `XP_RATE` in `shared/classes.js`.
 - **Wipe all progress** puts every character back to level 1, also those who are not connected: levels, unlocks, outfits, wins and titles. Names and looks stay. The old progress is first saved beside the other files as `profiles-before-wipe-….json`. To bring it back, stop the server and rename that file to `profiles.json`.
 - Five wrong guesses lock that address out for an hour.
-- **Trying things out:** *Max level and $9,999* gives your own character level 129 with everything unlocked. *Reset my character* puts only yours back to level 1 with $200. *Green*, *Red* and *Police* each add one armed AI person near you.
+- **Trying things out:** *Max level and $9,999* gives your own character level 129 with everything unlocked. *Reset my character* puts only yours back to level 1 with $200. *Mamba*, *Cinder* and *Police* each add one armed AI person near you.
 - A ban covers the player's saved identity and their internet address, so others in the same home are kept out too. If an admin is playing from the same address, only the identity is banned.
 
 ## Giving it to players
@@ -153,7 +153,7 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | Z / J | Use the ready item / switch to the next one |
 | Y / N | Answer an invitation |
 | L / G | Police car: lights / siren |
-| B | Shop, at your base or a gun store |
+| B | Shop, at your base or an outpost your gang holds |
 | M / Q | Open or close the map (you can keep moving; hold Alt for the mouse) / mark a spot |
 | Enter / T | Talk to your side / everyone |
 | Tab | Scoreboard |

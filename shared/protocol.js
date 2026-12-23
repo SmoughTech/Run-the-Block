@@ -1,6 +1,6 @@
 // Binary messages: the ones that are sent constantly. Everything else is JSON.
 import { CAPS, capIdx, clamp } from './config.js';
-export const M_CMD = 1, M_SNAP = 2, CMD_BYTES = 19, ENT_BYTES = 24, SELF_BYTES = 117, CAR_BYTES = 14;
+export const M_CMD = 1, M_SNAP = 2, CMD_BYTES = 19, ENT_BYTES = 24, SELF_BYTES = 121, CAR_BYTES = 14;
 const TAU = Math.PI * 2, wrap = (a) => ((a % TAU) + TAU) % TAU, ang8 = (a) => Math.round(wrap(a) / TAU * 256) & 255;
 
 export function writeCmd(c) {
@@ -25,7 +25,7 @@ export function readEnt(d, o) {
   return { id: d.getUint16(o), x: d.getInt16(o + 2) / 64, z: d.getInt16(o + 4) / 64, yaw: d.getUint16(o + 6) / 65535 * TAU, pitch: d.getInt8(o + 8) / 100, speed: d.getUint8(o + 9) / 25, ph: d.getUint8(o + 10) / 255 * TAU, cap: CAPS[cw & 15], xf: cw >> 4, wid: d.getUint8(o + 22), sl: d.getUint8(o + 23), flags: d.getUint16(o + 12), reloadK: r ? (r - 1) / 254 : -1,
     y: d.getUint8(o + 15) / 20, md: d.getUint8(o + 16) / 256 * TAU, cov: (m & 3) % 3, x3: (m & 3) === 3, sd: m & 4 ? -1 : 1, rolling: !!(m & 8), air: !!(m & 16), blind: !!(m & 32), mk: m >> 6, ch: d.getUint8(o + 21) / 50, ca: d.getUint8(o + 18) / 256 * TAU, car: c & 4095, seat: c >> 12 };
 }
-const MOVE = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'aim', 'ca', 'et', 'pk', 'roll', 'ra', 'tap', 'sh', 'ch', 'mt', 'mk', 'mh', 'ox', 'oy', 'oz', 'tx', 'ty', 'tz'], ML = MOVE.length * 4;
+const MOVE = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'aim', 'ca', 'et', 'pk', 'roll', 'ra', 'tap', 'sh', 'ch', 'mt', 'mk', 'mh', 'nt', 'ox', 'oy', 'oz', 'tx', 'ty', 'tz'], ML = MOVE.length * 4;
 const DRIVE = ['x', 'z', 'yaw', 'vx', 'vz', 'w', 'st', 'ro', 'rv', 'pull', 'tune'];
 export function writeSelf(d, o, s) { // s.m: movement state. While driving, s.drive is the car's state and takes its place.
   d.setUint32(o, s.ack); o += 4; const m = s.m; MOVE.forEach((k, i) => d.setFloat32(o + i * 4, m[k])); if (s.drive) DRIVE.forEach((k, i) => d.setFloat32(o + 12 + i * 4, s.drive[k])); o += ML;

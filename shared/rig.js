@@ -40,10 +40,10 @@ export function giveHands(rig) {
   }
   return list;
 }
-const CURL = { rest: [0.45, 0.65, 0.38, 0.55, 0.15, 0.25], fist: [1.25, 1.5, 1.2, 1.45, 0.35, 0.7], loose: [0.85, 1.15, 0.75, 1.05, 0.2, 0.4], grip: [1.1, 1.45, 0.3, 0.7, 0.25, 0.45], fore: [0.7, 1.0, 0.6, 0.9, 0.0, 0.2], cup: [0.8, 1.2, 0.75, 1.1, 0.0, 0.25], flat: [0.05, 0.1, 0.05, 0.1, 0, 0] };
+const CURL = { rest: [0.45, 0.65, 0.38, 0.55, 0.15, 0.25], fist: [1.25, 1.5, 1.2, 1.45, 0.35, 0.7], loose: [0.85, 1.15, 0.75, 1.05, 0.2, 0.4], grip: [1.1, 1.45, 0.3, 0.7, 0.25, 0.45], fore: [0.7, 1.0, 0.6, 0.9, 0.0, 0.2], cup: [1.0, 1.35, 0.98, 1.3, 0.0, 0.2], flat: [0.05, 0.1, 0.05, 0.1, 0, 0] };
 // how a hand lies on something: which way its fingers and its palm point
 const lay = (s, u, p) => { const U = u.clone().normalize(), P = p.clone().addScaledVector(U, -p.dot(U)).normalize(), X = P.clone().multiplyScalar(s === 'L' ? -1 : 1), Y = U.clone().negate(); return { U, P, q: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(X, Y, X.clone().cross(Y))) }; };
-const ON = { grip: lay('R', V(0.05, -0.22, 0.97), V(1, 0, 0)), gripL: lay('L', V(-0.05, -0.22, 0.97), V(-1, 0, 0)), fore: lay('L', V(-0.62, 0.05, 0.78), V(-0.1, 1, 0)), cup: lay('L', V(-0.12, -0.42, 0.9), V(-1, 0.1, -0.1)) };
+const ON = { grip: lay('R', V(0.05, -0.22, 0.97), V(1, 0, 0)), gripL: lay('L', V(-0.05, -0.22, 0.97), V(-1, 0, 0)), fore: lay('L', V(-0.62, 0.05, 0.78), V(-0.1, 1, 0)), cup: lay('L', V(-0.16, -0.3, 0.94), V(-1, 0.05, -0.16)) };
 export const limbOK = (l) => l.upper.state === 'ok' && l.lower.state === 'ok';
 
 const _e = new Euler(), _q0 = new Quaternion(), _d = V(), _pp = V(), _u1 = V(), _u2 = V(), _E = V(), _qs = new Quaternion(), _qsi = new Quaternion(), _qel = new Quaternion();
@@ -71,10 +71,10 @@ export function armIK(rig, s, T, pole, dt, snap, Q = null, curl = null) { // two
 
 // anchor points in gun space (origin = top of the pistol grip, +z = muzzle)
 export const GUN = {
-  pistol:  { grip: V(0, -0.04, -0.012), fore: V(0.03, -0.055, -0.004), mag: V(0, -0.11, -0.02), muzzle: V(0, 0.035, 0.17) },
+  pistol:  { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, -0.11, -0.02), muzzle: V(0, 0.035, 0.17) },
   smg:     { grip: V(0, -0.04, -0.012), fore: V(0, -0.02, 0.16), mag: V(0, -0.15, 0.0), muzzle: V(0, 0.035, 0.28) },
   ak47:    { grip: V(0, -0.045, -0.02), fore: V(0, 0, 0.33), mag: V(0, -0.15, 0.14), butt: V(0, 0.02, -0.34), muzzle: V(0, 0.05, 0.66) },
-  revolver: { grip: V(0, -0.04, -0.012), fore: V(0.03, -0.055, -0.004), mag: V(0, 0.0, 0.03), muzzle: V(0, 0.045, 0.2) }, silenced: { grip: V(0, -0.04, -0.012), fore: V(0.03, -0.055, -0.004), mag: V(0, -0.11, -0.02), muzzle: V(0, 0.042, 0.33) }, taser: { grip: V(0, -0.04, -0.012), fore: V(0.03, -0.055, -0.004), mag: V(0, 0, 0.1), muzzle: V(0, 0.035, 0.15) },
+  revolver: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, 0.0, 0.03), muzzle: V(0, 0.045, 0.2) }, silenced: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, -0.11, -0.02), muzzle: V(0, 0.042, 0.33) }, taser: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, 0, 0.1), muzzle: V(0, 0.035, 0.15) },
   mpistol: { grip: V(0, -0.04, -0.012), fore: V(0.03, -0.05, 0.02), mag: V(0, -0.15, -0.01), muzzle: V(0, 0.04, 0.2) }, sawed: { grip: V(0, -0.04, -0.03), fore: V(0, -0.005, 0.17), mag: V(0, 0.03, 0.05), muzzle: V(0, 0.04, 0.4) }, hunting: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.33), mag: V(0, -0.05, 0.1), butt: V(0, 0.0, -0.36), muzzle: V(0, 0.045, 0.86) },
   lmg: { grip: V(0, -0.045, -0.02), fore: V(0, -0.02, 0.3), mag: V(0.03, -0.12, 0.13), butt: V(0, 0.01, -0.34), muzzle: V(0, 0.05, 0.74) }, crossbow: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.26), mag: V(0, 0.05, 0.3), butt: V(0, 0.0, -0.34), muzzle: V(0, 0.055, 0.5) }, bazooka: { grip: V(0, -0.07, 0.06), fore: V(0, -0.07, 0.26), mag: V(0, 0, -0.4), butt: V(0, -0.09, -0.02), muzzle: V(0, 0.04, 0.62) },
   bat: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.7) }, knife: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.24) }, crowbar: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.6) },
@@ -104,9 +104,9 @@ function holdGun(a, rig, dt, snap, gunUp = 0, at = null, one = null) {
   const place = () => { // the gun for the way it is pointing now
     _m4.lookAt(_dl, ZERO, _upl); H.quaternion.setFromRotationMatrix(_m4);
     if (at) H.position.copy(_hold).addScaledVector(_dl, -a.recoil * 0.08);
-    else if (W.long) H.position.copy(G.butt).applyQuaternion(H.quaternion).multiplyScalar(-1).add(_t1.set(-0.19, 0.28 - 0.12 * (1 - rdy), 0.07)).addScaledVector(_dl, -a.recoil * 0.06);
-    else if (a.leftOK && a.rightOK) H.position.set(-0.03, 0.31 - 0.1 * (1 - rdy), 0.06).addScaledVector(_dl, 0.47 - a.recoil * 0.06 - 0.14 * (1 - rdy));
-    else H.position.set(a.rightOK ? -0.2 : 0.2, 0.29, 0.03).addScaledVector(_dl, 0.5 - a.recoil * 0.06 - 0.14 * (1 - rdy));
+    else if (W.long) H.position.copy(G.butt).applyQuaternion(H.quaternion).multiplyScalar(-1).add(a.weapon === 'bazooka' ? _t1.set(-0.19, 0.28 - 0.12 * (1 - rdy), 0.07) : _t1.set(-0.17 + 0.035 * rdy, 0.2 + 0.165 * rdy, 0.09)).addScaledVector(_dl, -a.recoil * 0.06);
+    else if (a.leftOK && a.rightOK && !one) H.position.set(-0.03, 0.07 + 0.37 * rdy, 0.05).addScaledVector(_dl, 0.28 + 0.19 * rdy - a.recoil * 0.07); // both arms out and the sights in front of his eye; or down in front of his belt
+    else H.position.set(a.rightOK ? -0.13 : 0.13, 0.08 + 0.35 * rdy, 0.04).addScaledVector(_dl, 0.3 + 0.2 * rdy - a.recoil * 0.07);
     if (rk2 && W.long) H.position.addScaledVector(_t1.set(-0.03, -0.2 + 0.015 * Math.cos(a.ph * 2), 0.05 + 0.02 * sw), rk2); if (pump1) H.position.lerp(_t1.set(-0.25 + 0.07 * Math.max(0, sw), 0.0 + 0.1 * sw, 0.17 + 0.22 * sw), pump1);
     if (thigh) H.position.lerp(SIDE, down); if (gunUp > 0) H.position.lerp(_t1.set(-0.05, 0.13, 0.27), gunUp);
   };
@@ -177,10 +177,10 @@ function gaitFeet(a, dir, run, power, low = 0) { // where both ankles are at thi
 }
 // ---- standing still, on the client: feet stay where they were put. When the body has
 // turned or drifted too far from them they step after it, one at a time.
-function plantedFeet(a, rig, yaw, dt, wide) {
+function plantedFeet(a, rig, yaw, dt, wide, stag = 0) {
   const G = rig.gait, c = Math.cos(yaw), s = Math.sin(yaw); let worst = null, far = 0;
   for (const k of ['L', 'R']) {
-    const f = G[k], sx = k === 'L' ? 1 : -1, hx = sx * wide, hz = k === 'L' ? 0.05 : -0.05; f.hx = a.x + hx * c + hz * s; f.hz = a.z - hx * s + hz * c; f.hy = yaw + sx * 0.16;
+    const f = G[k], sx = k === 'L' ? 1 : -1, hx = sx * wide, hz = k === 'L' ? 0.05 + 0.09 * stag : -0.05 - 0.09 * stag; f.hx = a.x + hx * c + hz * s; f.hz = a.z - hx * s + hz * c; f.hy = yaw + sx * 0.16;
     if (f.t < 1) continue; const e = Math.hypot(f.hx - f.x, f.hz - f.z) / 0.11 + Math.abs(wrapA(f.hy - f.yaw)) / 0.42; if (e > 1 && e > far) { far = e; worst = f; }
   }
   const quick = 1 + Math.min(1.2, far * 0.25); if (worst && G.L.t >= 1 && G.R.t >= 1) { worst.t = 0; worst.x0 = worst.x; worst.z0 = worst.z; worst.y0 = worst.yaw; worst.k = quick; }
@@ -190,9 +190,10 @@ function plantedFeet(a, rig, yaw, dt, wide) {
   }
   return (G.L.t < 1 ? -1 : 0) + (G.R.t < 1 ? 1 : 0); // which foot carries the weight
 }
+const WALL_BACK = 0.27; // from the middle of him, where move.js keeps him, back to where his shoulder blades touch
 const LEGS = (rig) => limbOK(rig.limbs.legL) && limbOK(rig.limbs.legR);
 
-const _hold2 = V(), task = (rig, t) => { if (rig.task !== t) { rig.task = t; for (const k of ['shL', 'shR', 'elL', 'elR']) rig.j[k].sm = 0.22; } }; // changing what the hands are doing takes a moment
+const _hold2 = V(), _qh2 = new Quaternion(), _pp2 = V(), task = (rig, t) => { if (rig.task !== t) { rig.task = t; for (const k of ['shL', 'shR', 'elL', 'elR']) rig.j[k].sm = 0.22; } }; // changing what the hands are doing takes a moment
 // a: x, y, z, yaw, pitch, cap, speed, ph, t, crouch, floorDir, gut, dazed, weak, lungs, legsDead, panic, weapon, ready, reloadK, recoil, pumpK,
 //    leftOK, rightOK, clutch (point in chest space or null), busy; md (heading from yaw), cov, ca, sd, rollK (0..1 or -1), air, seat (-1 on foot), carYaw, wheel (steering), tilt (sway of the car), ch (height of the cover), blind, aimAt, tps (a player: aims over his shoulder)
 export function pose(a, rig, dt, snap = false) {
@@ -215,21 +216,31 @@ export function pose(a, rig, dt, snap = false) {
     const k = a.stompK, H = STOMP_HIT / STOMP_T, up = smooth(0.12, H - 0.2, k) * (1 - smooth(H - 0.07, H, k)), hit = smooth(H - 0.07, H, k) * (1 - smooth(H + 0.16, 0.98, k)); yaw = a.hd; for (const n in j) { j[n].k = 420; j[n].c = 30; }
     heightT = 0.89 + 0.02 * up - 0.13 * hit; pitchT = -0.12 * up + 0.16 * hit; leanT = 0.1 * up; j.hipR.t.x = -1.85 * up - 0.72 * hit; j.knR.t.x = 1.75 * up + 0.3 * hit; j.hipL.t.x = -0.42 * hit; j.knL.t.x = 0.12 * up + 0.8 * hit; j.spine.t.x = 0.12 * up + 0.4 * hit; j.neck.t.x = 0.3; j.shL.t.z = 0.35 + 0.75 * up; j.shR.t.z = -0.35 - 0.75 * up; j.elL.t.x = j.elR.t.x = -0.7;
   } else if (over) { // getting over something: a vault, a climb, or a slide across a car
-    const k = a.mant, w = smooth(0, 0.22, k) * (1 - smooth(0.8, 1, k)); yaw = a.yaw + a.md; for (const n in j) j[n].k = 240;
-    if (a.mk === 1) { pitchT = 0.5 * w; leanT = -0.45 * w; heightT = 0.88 - 0.1 * w; j.hipL.t.x = -1.75 * w; j.knL.t.x = 1.5 * w; j.hipR.t.x = -1.35 * w; j.knR.t.x = 1.7 * w; j.hipL.t.z = j.hipR.t.z = -0.35 * w; j.shL.t.x = -0.55 * w; j.shL.t.z = 0.25 * w; j.elL.t.x = -0.1; j.shR.t.x = 0.3 * w; j.shR.t.z = -0.9 * w; j.elR.t.x = -0.8 * w; j.neck.t.x = -0.4 * w; }
-    else if (a.mk === 3) { pitchT = -0.55 * w; heightT = 0.88 - 0.7 * w; leanT = 0.12 * w; j.hipL.t.x = -1.05 * w; j.knL.t.x = 0.15 * w; j.hipR.t.x = -1.4 * w; j.knR.t.x = 0.95 * w; j.spine.t.x = 0.25 * w; j.neck.t.x = 0.3 * w; j.shL.t.x = 0.75 * w; j.shL.t.z = 0.45 * w; j.shR.t.x = 0.5 * w; j.shR.t.z = -0.7 * w; j.elL.t.x = -0.15; j.elR.t.x = -0.3; }
-    else { const up = 1 - smooth(0.2, 0.62, k), r = smooth(0, 0.14, k), push = smooth(0.35, 0.6, k) * (1 - smooth(0.75, 1, k)), step = smooth(0.4, 0.62, k) * (1 - smooth(0.7, 1, k)); pitchT = 0.35 * push; heightT = 0.88 - 0.34 * step; for (const [q, z] of [['L', 1], ['R', -1]]) { j['sh' + q].t.x = -2.85 * up * r - 0.5 * push; j['sh' + q].t.z = z * 0.18; j['el' + q].t.x = -0.25 - 0.9 * smooth(0.15, 0.4, k) * up; } j.hipL.t.x = -0.5 * r * up - 1.7 * step; j.knL.t.x = 0.9 * r * up + 1.9 * step; j.hipR.t.x = -0.15 * r * up - 1.0 * step; j.knR.t.x = 0.4 * r * up + 1.7 * step; j.spine.t.x = 0.35 * step; j.neck.t.x = -0.45 * up * r; }
+    // his hips follow the path in move.js. The feet and hands go to the thing itself: `na` and `fa` are how far ahead of his hips its two edges are, `top` how high it is from where his feet would be
+    const k = a.mant, n = a.na ?? 0.4, f = a.fa ?? n + 0.9, y0 = (a.g0 || 0) - (a.y || 0), top = (a.ch || 1.1) - (a.y || 0), hump = (u, v, w, x) => smooth(u, v, k) * (1 - smooth(w, x, k)); yaw = a.yaw + a.md; heightT = 0.88; for (const n in j) j[n].k = 300; feet = LEGS(rig);
+    const foot = (s, x, z, up = 0.1) => { const c = smooth(n - 0.36, n - 0.1, z) * (1 - smooth(f + 0.1, f + 0.38, z)); FT[s].set(x, (y0 + ANKLE) * (1 - c) + (top + up) * c, z); }; // on the ground on either side of it, and over the top in between
+    if (a.mk === 1) { // left hand down on top of it, both legs past on the right of that hand, one after the other
+      const w = hump(0.05, 0.35, 0.66, 0.95); pitchT = 0.34 * w; leanT = -0.36 * w; j.spine.t.x = 0.1 + 0.12 * w; j.neck.t.x = -0.42 * w; j.neck.t.z = 0.2 * w; bend = 0.15 + 0.5 * w;
+      foot('R', -0.1 - 0.2 * w, 0.42 * hump(0, 0.34, 0.6, 0.96) + 0.04, 0.09); foot('L', 0.1 - 0.24 * w, -0.34 * hump(0, 0.24, 0.7, 0.98), 0.12); FP.R = -0.3 * w; FP.L = 0.7 * w; FY.L = FY.R = -0.25 * w;
+    } else if (a.mk === 3) { // seated, leaning back on the left hand, one leg out straight and the other bent; the legs go down first on the far side
+      const w = hump(0, 0.2, 0.74, 0.97), l = hump(0.8, 0.93, 0.95, 1); pitchT = -0.36 * w + 0.12 * l; heightT -= 0.05 * l; j.spine.t.x = 0.16 * w + 0.14 * l; j.chest.t.x = 0.12 * w; j.neck.t.x = 0.14 * w; j.spine.t.y = 0.14 * w; bend = 0.12 + 0.1 * w;
+      foot('R', -0.13, 0.8 * w + 0.03, 0.09); foot('L', 0.13, 0.5 * w - 0.03, 0.09); FP.R = -0.9 * w; FP.L = -0.25 * w;
+    } else { // hands on the edge, feet against the wall; pull, press, a foot on top, up
+      const on = smooth(0.1, 0.24, k), press = hump(0.42, 0.6, 0.76, 1), w = [smooth(0.5, 0.66, k), smooth(0.56, 0.72, k), smooth(0.68, 0.84, k), smooth(0.74, 0.92, k)], grip = 0.2 + 0.1 * Math.sin(k * 26); pitchT = 0.1 * on * (1 - w[1]) + 0.42 * press; heightT -= 0.09 * hump(0, 0.08, 0.1, 0.2); j.spine.t.x = 0.3 * press; j.chest.t.x = 0.14 * press; j.neck.t.x = -0.4 * on * (1 - smooth(0.4, 0.6, k)) - 0.3 * press; bend = 0.2 + 0.2 * press;
+      const put = (s, x, u, v, z) => { const g = (y0 + ANKLE) * (1 - on) + Math.max(y0 + ANKLE, grip * (s === 'L' ? 1 : 0.6)) * on; FT[s].set(x, g + (top + ANKLE + 0.12 * Math.sin(Math.PI * v) - g) * u, (n - 0.13) * on * (1 - v) + (n + z) * v); FP[s] = 0.75 * on * (1 - v); }; put('R', -0.13, w[0], w[1], 0.26); put('L', 0.12, w[2], w[3], 0.5);
+    }
+    if (G && !snap) { const c = Math.cos(yaw), s = Math.sin(yaw); G.yaw = yaw; G.turn = false; G.blend = 1; for (const q of ['L', 'R']) { const T = FT[q], e = G[q]; e.x = a.x + T.x * c + T.z * s; e.z = a.z - T.x * s + T.z * c; e.y = 0; e.yaw = yaw + FY[q]; e.t = 1; } } // he walks on from wherever his feet came down
   } else if (cap === 'stand') {
-    const v = a.speed, run = a.crouch || a.crate ? 0 : (a.cov ? 0.75 * smooth(1.4, 2.8, v) : running(v)), fast = run * smooth(4.5, 7.5, v), go = smooth(0.15, 1.3, v), S = Math.sin(a.ph), C2 = Math.cos(a.ph * 2), hide = (a.cov === 1 || (a.cov === 2 && a.crouch)) && (a.ready < 0.8 || a.blind), low = hide && a.cov === 2;
+    const v = a.speed, run = a.crouch || a.crate || a.cov === 1 ? 0 : (a.cov ? 0.75 * smooth(1.4, 2.8, v) : running(v)), fast = run * smooth(4.5, 7.5, v), go = smooth(0.15, 1.3, v), S = Math.sin(a.ph), C2 = Math.cos(a.ph * 2), hide = (a.cov === 1 || (a.cov === 2 && a.crouch)) && (a.ready < 0.8 || a.blind), low = hide && a.cov === 2;
     // hips turn part of the way toward where he is going; the chest stays on what he is looking at
-    let dir = wrapA(a.md); const back = Math.abs(dir) > 1.75, off = go * clamp(back ? wrapA(dir - Math.PI) : dir, -1, 1) * 0.62; let want = a.yaw + off; if (hide) want = a.ca + a.sd * (a.blind ? 0.75 : 0.56 + 0.69 * go); // sd: 1 is to the right of somebody facing the cover, and he looks the way he is going
-    if (snap || !G) yaw = want;
+    let dir = wrapA(a.md); const back = Math.abs(dir) > 1.75, off = go * clamp(back ? wrapA(dir - Math.PI) : dir, -1, 1) * 0.62; let want = a.yaw + off; const flush = hide && a.cov === 1 && !a.blind; if (hide) want = a.ca + a.sd * (a.blind ? 0.75 : flush ? 0.04 + 0.5 * go : 0.18 + 1.07 * go); // sd: 1 is to the right of somebody facing the cover, and he looks the way he is going
+    const brace = a.weapon && !hide && !drag && !WEAPONS[a.weapon].melee ? a.ready * (1 - go) : 0; if (brace && WEAPONS[a.weapon].long) want -= 0.34 * brace; /* side on to it, the left foot leading */ if (snap || !G) yaw = want;
     else {
       const d = wrapA(want - G.yaw); if (go > 0.3 || a.cov || a.air) { G.yaw += d * Math.min(1, dt * (a.cov ? 9 : 11)); G.turn = false; } // moving: the body follows at once
       else { if (Math.abs(d) > 0.62) G.turn = true; if (G.turn) { const r = clamp(d * 6.5, -7.5, 7.5) * dt; G.yaw += Math.abs(r) > Math.abs(d) ? d : r; if (Math.abs(d) < 0.06) G.turn = false; } const e = wrapA(a.yaw - G.yaw); if (Math.abs(e) > 1.25) G.yaw = a.yaw - Math.sign(e) * 1.25; }
       yaw = G.yaw;
     }
-    dir = a.yaw + a.md - yaw; const tw = hide ? clamp(wrapA(a.yaw - yaw), -0.9, 0.9) * 0.4 : wrapA(a.yaw - yaw); feet = LEGS(rig) && !a.air;
+    dir = a.yaw + a.md - yaw; const tw = flush ? -wrapA(yaw - a.ca) * 0.9 : hide ? clamp(wrapA(a.yaw - yaw), -0.9, 0.9) * 0.4 : wrapA(a.yaw - yaw); feet = LEGS(rig) && !a.air;
     const free = 1 - 0.8 * a.ready * (a.weapon ? 1 : 0); turnT = S * (0.07 + 0.07 * run) * go * free; j.spine.t.y = tw * 0.42 - turnT; j.chest.t.y = tw * 0.46; j.neck.t.y = tw * 0.12;
     for (const [s, sg] of [['L', 1], ['R', -1]]) { const f = S * sg, A = j['sh' + s].t, amp = (0.36 + 0.16 * run + 0.3 * fast) * go; A.x = -f * amp + (0.06 + 0.16 * run) * go; A.y = -sg * 0.32 * run * Math.max(0, f); A.z = sg * (0.07 + 0.06 * run); j['el' + s].t.x = -0.16 - (0.12 + 1.2 * run) * go - Math.max(0, f) * (0.28 - 0.05 * run) * go; if (rig.hand && run > 0.4) rig.hand[s].to = CURL.loose; }
     const fwd = back ? -0.4 : 1; j.spine.t.x = 0.02 + (0.02 + 0.07 * run + 0.06 * fast) * go * fwd; j.chest.t.x = 0.02 + (0.05 * run + 0.05 * fast) * go; j.chest.t.y += -S * (0.05 + 0.1 * run) * go * free; j.neck.t.x = -(0.09 * run + 0.1 * fast) * go; j.neck.t.y += S * 0.06 * go * free; pitchT = (0.03 * run + 0.05 * fast) * go * fwd; leanT = -S * 0.022 * go;
@@ -238,13 +249,15 @@ export function pose(a, rig, dt, snap = false) {
     if (a.crouch && a.cov !== 2) { heightT = 0.57 + C2 * 0.012 * go; j.spine.t.x += 0.34; j.chest.t.x += 0.14; j.neck.t.x -= 0.36; bend = 0.3; }
     const load = a.flags & 16384 ? 0.14 : 0, look = wrapA(a.yaw - yaw); // a bag on his back keeps him off the wall
     if (low) { // sitting on his heels with his back against it; on the move, bent double and no higher
-      const d = clamp((1.3 - (a.ch || 1.05)) / 0.44, 0, 1.15), m = go; heightT = (0.23 - 0.08 * d) * (1 - m) + (0.46 - 0.13 * d) * m + (a.blind && a.ch > 1.4 ? 0.16 : 0) + C2 * 0.012 * go; pitchT = (-0.06 + 0.12 * d) * (1 - m) + (0.26 + 0.12 * d) * m; j.spine.t.x = (0.12 + 0.48 * d) * (1 - m) + (0.52 + 0.3 * d) * m; j.chest.t.x = (0.14 + 0.46 * d) * (1 - m) + (0.36 + 0.3 * d) * m; j.neck.t.x = (-0.04 - 0.24 * d) * (1 - m) - (0.7 + 0.2 * d) * m; j.neck.t.y += clamp(look, -0.8, 0.8) * 0.55;
-      gunUp = a.blind ? 0 : a.weapon && WEAPONS[a.weapon].long ? -1 : 1; bend = 0.34; backT = a.blind ? 0 : (-0.19 + load) * (1 - m) - 0.02 * m;
+      const d = clamp((1.3 - (a.ch || 1.05)) / 0.44, 0, 1.15), m = go, tuck = 0.24 * clamp((d - 0.05) * 3, 0, 1) * (1 - m); heightT = (0.23 - 0.1 * d) * (1 - m) + (0.46 - 0.13 * d) * m + (a.blind && a.ch > 1.4 ? 0.16 : 0) + C2 * 0.012 * go; pitchT = (-0.2 + 0.05 * d) * (1 - m) + (0.26 + 0.12 * d) * m; j.spine.t.x = 1.1 * tuck + (0.1 + 0.3 * d) * (1 - m) + (0.52 + 0.3 * d) * m; j.chest.t.x = (0.1 + 0.3 * d) * (1 - m) + (0.36 + 0.3 * d) * m; j.neck.t.x = 1.3 * tuck + (0.04 + 0.1 * d) * (1 - m) - (0.7 + 0.2 * d) * m; j.neck.t.y += clamp(look, -0.8, 0.8) * 0.55;
+      gunUp = a.blind ? 0 : a.weapon && WEAPONS[a.weapon].long ? -1 : 1; bend = 0.34; backT = a.blind ? 0 : (-0.25 + load + 0.012 + 0.04 * (1 - smooth(0.1, 0.42, d))) * (1 - m) - 0.02 * m;
     } else if (hide) { // flat against a wall with the gun down, watching the corner; on the move he goes along it sideways on
-      j.neck.t.y += clamp(a.sd * 0.75 - tw * 0.12, -0.9, 0.9) * (1 - 0.6 * go); gunUp = a.blind ? 0 : smooth(0.55, 0.8, a.ready) - 1; if (!a.crouch) { heightT = 0.862 - 0.03 * go + 0.012 * C2 * go; j.spine.t.x = -0.02 + 0.1 * go; j.chest.t.x = 0.03 + 0.05 * go; j.neck.t.x = -0.02 - 0.1 * go; pitchT = -0.07 * (1 - go); } backT = a.blind ? 0 : (-0.2 + load) * (1 - go) - 0.07 * go;
-      if (go < 0.5 && !a.crouch && a.weapon && !WEAPONS[a.weapon].long) { j.shL.t.set(0.16, 0, 0.24); j.elL.t.x = -0.3; if (rig.hand) rig.hand.L.to = CURL.flat; } // his free hand is on the wall
+      j.neck.t.y += clamp(a.sd * (0.95 - 0.1 * go), -1.05, 1.05); gunUp = a.blind ? 0 : smooth(0.55, 0.8, a.ready) - 1; if (!a.crouch) { heightT = 0.855 - 0.035 * go + 0.01 * C2 * go; j.spine.t.x = -0.03; j.chest.t.x = 0.0; j.neck.t.x = -0.02; pitchT = 0.0; leanT = 0; } backT = a.blind ? 0 : -WALL_BACK + load; turnT = 0; j.spine.t.y = tw * 0.5; j.chest.t.y = tw * 0.5;
+      if (!a.crouch && a.weapon && !WEAPONS[a.weapon].long) { j.shL.t.set(0.02 + 0.05 * S * go, 0, 0.3); j.elL.t.x = -0.12; if (rig.hand) rig.hand.L.to = CURL.flat; } // his shoulders, his seat and the flat of his free hand are all on the wall
     }
     else if (a.cov === 1) leanT += a.sd * 0.2 * smooth(0.8, 1, a.ready); // leaning out past the corner to aim
+    const sight = a.weapon && !hide && !drag && !WEAPONS[a.weapon].long && !WEAPONS[a.weapon].melee ? a.ready * (a.crouch ? 0.5 : 1) : 0; // behind a sidearm: weight forward, shoulders up behind the gun, head down to the sights
+    if (sight) { const pair = a.leftOK && a.rightOK ? 1 : 0; j.spine.t.x += 0.1 * sight; j.chest.t.x += 0.07 * sight; j.neck.t.x += 0.02 * sight; j.neck.t.z += 0.05 * sight; heightT -= 0.035 * sight * (1 - run); const tq = (a.rightOK ? 1 : -1) * (pair ? 0.1 : 0.5) * sight; j.spine.t.y += tq * 0.5; j.chest.t.y += tq * 0.5; j.neck.t.y -= tq; bend += 0.06 * sight; if (!pair && a.leftOK && a.rightOK === false) j.shR.t.z -= 0.05; }
     if (a.air) { j.hipL.t.x = -0.95; j.knL.t.x = 1.25; j.hipR.t.x = -0.2; j.knR.t.x = 0.75; j.shL.t.z = 0.6; j.shR.t.z = -0.6; j.spine.t.x += 0.12; }
     if (!snap) { // weight: he leans into a start, back against a stop, and round corners
       pitchT += clamp(rig.acc.z * 0.016, -0.17, 0.17); leanT += clamp(-rig.acc.x * 0.016, -0.17, 0.17); if (G) shiftX = G.shift || 0;
@@ -254,7 +267,7 @@ export function pose(a, rig, dt, snap = false) {
     if (a.dazed) { leanT += Math.sin(a.t * 2.3) * 0.16; j.spine.t.z = Math.sin(a.t * 1.7) * 0.15; j.neck.t.z = Math.sin(a.t * 2.9) * 0.3; j.neck.t.x += 0.25; }
     if (a.weak) { j.neck.t.x += 0.2; leanT += Math.sin(a.t * 1.3) * 0.06; }
     if (a.panic && go > 0.5) { j.shL.t.z = 0.5; j.shR.t.z = -0.5; j.neck.t.y = Math.sin(a.t * 2.2) * 0.6; }
-    if (a.weapon && !hide) { j.spine.t.x -= a.pitch * 0.2; j.neck.t.x -= a.pitch * 0.4; if (WEAPONS[a.weapon].long) { { const w = 0.35 + 0.65 * a.ready; j.spine.t.y -= 0.2 * w; j.chest.t.y -= 0.28 * w; j.neck.t.y += 0.42 * w; } j.neck.t.z -= 0.1 * a.ready; } }
+    if (a.weapon && !hide) { j.spine.t.x -= a.pitch * 0.2; j.neck.t.x -= a.pitch * 0.4; if (WEAPONS[a.weapon].long) { const w = 0.35 + 0.65 * a.ready, q = a.weapon === 'bazooka' ? 0.3 * a.ready : a.ready; j.spine.t.y -= 0.2 * w; j.chest.t.y -= 0.28 * w; j.neck.t.y += 0.42 * w; j.neck.t.z += 0.2 * q; j.neck.t.x += 0.14 * q; j.spine.t.x += 0.1 * q; j.chest.t.x += 0.06 * q; heightT -= 0.04 * q * (1 - run); bend += 0.06 * q; } /* the stock in his shoulder, his cheek down on it, and his weight into the gun */ }
     // ---- feet
     if (feet) {
       if (snap || !G) { gaitFeet(a, dir, run, go, a.crouch || a.cov ? 1 : 0); if (go < 0.05) { FT.L.set(0.12, ANKLE, 0.05); FT.R.set(-0.12, ANKLE, -0.05); } }
@@ -265,7 +278,7 @@ export function pose(a, rig, dt, snap = false) {
           if (G.blend >= 1) { f.x = a.x + T.x * c + T.z * s; f.z = a.z - T.x * s + T.z * c; } f.y = Math.max(0, T.y - ANKLE); f.yaw = yaw + FY[k]; f.t = 1;
         }
         G.shift = (G.shift || 0) * (1 - Math.min(1, dt * 8));
-      } else { G.blend = 0; const w = plantedFeet(a, rig, yaw, dt, low ? 0.17 : a.crouch ? 0.15 : 0.12); G.shift = (G.shift || 0) + (w * 0.045 - (G.shift || 0)) * Math.min(1, dt * 9); if (w) heightT -= 0.014; leanT -= (G.shift || 0) * 0.5; }
+      } else { G.blend = 0; const w = plantedFeet(a, rig, yaw, dt, low ? 0.17 : a.crouch ? 0.15 : 0.12 + 0.045 * brace, brace); G.shift = (G.shift || 0) + (w * 0.045 - (G.shift || 0)) * Math.min(1, dt * 9); if (w) heightT -= 0.014; leanT -= (G.shift || 0) * 0.5; }
     } else if (G && !snap) { const c = Math.cos(yaw), s = Math.sin(yaw); for (const [k, sx] of [['L', 0.12], ['R', -0.12]]) { const f = G[k]; f.x = a.x + sx * c; f.z = a.z - sx * s; f.y = 0; f.yaw = yaw; f.t = 1; } }
   } else if (cap === 'kneel') {
     heightT = 0.47; j.knL.t.x = j.knR.t.x = 1.62; j.hipL.t.x = j.hipR.t.x = -0.2; j.spine.t.x = 0.58 + Math.sin(a.t * 33) * 0.015; j.chest.t.x = 0.4; j.neck.t.x = 0.6;
@@ -308,17 +321,22 @@ export function pose(a, rig, dt, snap = false) {
     if (snap || (k !== 'shL' && k !== 'shR' && k !== 'elL' && k !== 'elR')) o.g.rotation.set(o.p.x, o.p.y, o.p.z);
   }
   const spr = (o, t, k, c) => { if (snap) { o.p = t; return; } o.v += (k * (t - o.p) - c * o.v) * dt; o.p += o.v * dt; };
-  if (rolling) { rig.pitch.p = pitchT; rig.pitch.v = 0; } else if (tum && !snap) { rig.pitch.v += ((a.floorDir || 1) * (rig.spin || 6) - rig.pitch.v) * Math.min(1, dt * 6); rig.pitch.p += rig.pitch.v * dt; rig.tum = 1; } else { if (rig.tum) { rig.tum = 0; rig.pitch.p = wrapA(rig.pitch.p); } if (rig.pitch.p > Math.PI * 1.2) rig.pitch.p -= Math.PI * 2; spr(rig.pitch, pitchT, 70, 10); }
-  spr(rig.height, heightT, 170, 17); spr(rig.lean, leanT, 90, 12); spr(rig.twist, turnT, 260, 28); spr(rig.back, backT, 120, 20); rig.height.p = Math.max(0.11, rig.height.p);
+  if (rolling) { rig.pitch.p = pitchT; rig.pitch.v = 0; } else if (tum && !snap) { rig.pitch.v += ((a.floorDir || 1) * (rig.spin || 6) - rig.pitch.v) * Math.min(1, dt * 6); rig.pitch.p += rig.pitch.v * dt; rig.tum = 1; } else if (over && !snap) { rig.pitch.p += (pitchT - rig.pitch.p) * Math.min(1, dt * 22); rig.pitch.v = 0; } else { if (rig.tum) { rig.tum = 0; rig.pitch.p = wrapA(rig.pitch.p); } if (rig.pitch.p > Math.PI * 1.2) rig.pitch.p -= Math.PI * 2; spr(rig.pitch, pitchT, 70, 10); }
+  spr(rig.height, heightT, over ? 900 : 170, over ? 60 : 17); spr(rig.lean, leanT, over ? 300 : 90, over ? 32 : 12); spr(rig.twist, turnT, 260, 28); spr(rig.back, backT, 120, 20); rig.height.p = Math.max(0.11, rig.height.p);
   rig.body.position.set(shiftX, rig.height.p, rig.back.p); rig.body.rotation.set(rig.pitch.p, rig.twist.p, rig.lean.p);
   const up = sitting ? (a.tilt && a.tilt.up) || 0 : paved(a.x, a.z) * Math.max(0, 1 - (a.y || 0) / 0.5); rig.lift = up; rig.root.position.set(a.x, (a.y || 0) + up, a.z); rig.root.rotation.set(0, yaw, 0);
   if (feet && !sitting && (a.y || 0) < 0.05) for (const s of ['L', 'R']) { const c = Math.cos(yaw), n = Math.sin(yaw), T = FT[s]; T.y += paved(a.x + T.x * c + T.z * n, a.z - T.x * n + T.z * c) - up; } // one foot on the kerb, one in the road
   if (sitting && a.tilt) { const S = SEATS[a.seat]; _qf.setFromEuler(_e.set(a.tilt.dip, 0, -a.tilt.roll)); _qt.setFromAxisAngle(_Y, yaw); _t1.set(S[0], 0, S[1]).applyQuaternion(_qf); _t1.x -= S[0]; _t1.z -= S[1]; rig.root.position.add(_t1.applyQuaternion(_qt)); rig.root.quaternion.copy(_qt).multiply(_qf); const T = a.tilt; if (T.ro || T.hop) { _qf.setFromAxisAngle(_t1.set(Math.sin(yaw), 0, Math.cos(yaw)), T.ro); rig.root.position.x -= T.x; rig.root.position.z -= T.z; rig.root.position.y -= PIVOT; rig.root.position.applyQuaternion(_qf); rig.root.position.x += T.x; rig.root.position.z += T.z; rig.root.position.y += rollH(T.ro) + (T.hop || 0); rig.root.quaternion.premultiply(_qf); } } // sway with the car if (G && !(cap === 'stand' && !sitting && !rolling)) G.yaw = yaw;
   if (feet) for (const s of ['L', 'R']) legIK(rig, s, FT[s], FY[s], FP[s], bend); else for (const s of ['L', 'R']) rig.foot[s].rotation.set(cap === 'stand' ? 0.3 : lying || pitchT > 1 ? 0.9 : 0, 0, 0);
   if (cap === 'kneel') { if (a.leftOK) armIK(rig, 'L', _t1.set(0.09, 0.5, -0.1), _t2.set(1, 0.15, -0.35), dt, snap); if (a.rightOK) armIK(rig, 'R', _t1.set(-0.09, 0.5, -0.1), _t2.set(-1, 0.15, -0.35), dt, snap); }
-  else if (over && a.mk === 2 && a.mant < 0.74) { // hands on the edge until he is up
-    rig.root.updateMatrixWorld(true); const f = 0.5 - 0.87 * smooth(0.5, 0.95, a.mant), h = (a.ch || 1.2) + 0.05 - (a.y || 0);
-    for (const [s, sx] of [['L', 1], ['R', -1]]) if (a[s === 'L' ? 'leftOK' : 'rightOK']) { _t1.set(sx * 0.24, h, f); rig.j.chest.g.worldToLocal(rig.root.localToWorld(_t1)); armIK(rig, s, _t1, _t2.set(sx * 0.7, -0.6, -0.4), dt, snap); }
+  else if (over) {
+    task(rig, 'over' + a.mk); const n = a.na ?? 0.4, f = a.fa ?? n + 0.9, top = (a.ch || 1.1) - (a.y || 0), k = a.mant; rig.root.updateMatrixWorld(true); rig.j.chest.g.getWorldQuaternion(_qc).invert().multiply(rig.root.getWorldQuaternion(_qh2));
+    const palm = (s, x, z, U, y = top) => { if (!a[s === 'L' ? 'leftOK' : 'rightOK']) return; const L = lay(s, U, DOWN); _t1.set(x, y + 0.03, z).addScaledVector(L.U, -0.078); rig.j.chest.g.worldToLocal(rig.root.localToWorld(_t1)); armIK(rig, s, _t1, _t2.set(s === 'L' ? 0.8 : -0.8, -0.1, -0.7), dt, snap, _hq.copy(_qc).multiply(L.q), 'flat'); };
+    if (a.mk === 2) { if (k < 0.76) { palm('L', 0.25, n + 0.09, _pp2.set(-0.25, 0, 1)); palm('R', -0.25, n + 0.09, _pp2.set(0.25, 0, 1)); } }
+    else {
+      if (a.mk === 1 ? k > 0.06 && k < 0.7 : k > 0.05 && k < 0.8) a.mk === 1 ? palm('L', 0.3, Math.min(n + 0.18, (n + f) / 2), _pp2.set(0.5, 0, 1)) : palm('L', 0.34, clamp(-0.26, n + 0.12, Math.max(n + 0.12, f - 0.1)), _pp2.set(1, 0, -0.35));
+      if (a.weapon && a.rightOK) holdGun(a, rig, dt, snap, 0, WEAPONS[a.weapon].long ? _hold2.set(-0.34, 1.12, 0.12) : _hold2.set(-0.3, 1.3, 0.3), 'R'); // what he carries stays in the other hand
+    }
   }
   else if (a.busy && !lying) { // working on a wound, his own or somebody else's
     const w = Math.sin(a.t * 9) * 0.05; if (a.leftOK) armIK(rig, 'L', _t1.set(0.08 + w, 0.02, 0.3), POLE_L, dt, snap); if (a.rightOK) armIK(rig, 'R', _t1.set(-0.08 + w, 0.0, 0.3), POLE_R, dt, snap);

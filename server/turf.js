@@ -1,7 +1,7 @@
 // The war itself: income, captures, the AI commanders, and who has won.
 import { payWar } from './progress.js';
 import { WEAPONS, FAC, CREW_MIN, LOCK_TIME, BAG_EVERY, BAG_CAP, WIN_SHARE, WIN_HOLD, TEAM_GOAL, INTERMISSION, rivalOf, clamp } from '../shared/config.js';
-import { collide, roomOf, spot, ROOM } from '../shared/city.js';
+import { collide, roomOf, roomSpot, spot, ROOM } from '../shared/city.js';
 import { rand, d2 } from './util.js';
 import { fit, fighting } from './actor.js';
 import { setOrder } from './ai.js';
@@ -48,7 +48,7 @@ function won(g, f, how) { const W = g.war; W.over = INTERMISSION; W.winner = f; 
 
 export function gangCommander(g, f) {
   const G = g.gang[f], hq = g.hq[f], rival = rivalOf(f), mine = g.actors.filter((n) => n.fac === f && !n.dead && !n.human && !n.guard), ownN = own(g, f), behind = Math.max(0, own(g, rival) - ownN), WAGE = 1.25;
-  const takings = g.biz.reduce((c, t) => c + (t.owner === f && t.lockT <= 0 ? t.income : 0), 0) + 10 + behind * 3; guards(g, hq); G.money = Math.max(0, G.money - mine.filter(fit).length * WAGE * 2) + 20;
+  const takings = g.biz.reduce((c, t) => c + (t.owner === f && t.lockT <= 0 ? t.income : 0), 0) + 10 + behind * 3; guards(g, hq); for (const t of g.biz) if (t.kind === 'gun' && t.owner === f) guards(g, t, f); G.money = Math.max(0, G.money - mine.filter(fit).length * WAGE * 2) + 20;
   const dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ);
   for (const n of mine) { if (n.weapon || n.order.type !== 'hold' || dist(n, hq) > 12) continue; if (n.cap === 'stand' && n.rightOK && n.blood > 50 && !n.w.gut && n.bleed < 0.5) { if (G.money >= 100) { G.money -= 100; n.weapon = 'pistol'; n.mag = 9; n.holdT = rand(6, 12); } } else if (n.order.t > 25) n.gone = true; }
   // never fewer than CREW_MIN; beyond that the AI crew is as big as the takings can pay for, and makes room as real players join
@@ -73,9 +73,10 @@ export function gangCommander(g, f) {
   for (const n of mine) { const O = n.order; if (O.type === 'collect' && (O.t > 200 || O.tile.owner !== f)) setOrder(n, 'patrol', hq); else if (O.type === 'capture' && O.tile.owner === f && n.arrived && O.t > 8 && !n.tgt) setOrder(n, mine.some((m) => m.order.tile === O.tile && m.order.type === 'defend') ? 'patrol' : 'defend', O.tile); else if (O.type === 'capture' && O.t > 150) setOrder(n, 'patrol', hq); else if (O.type === 'defend' && O.t > 50 && !n.tgt && !O.tile.contested) { O.tile.warned = false; setOrder(n, 'patrol', O.tile); } }
 }
 // four men who never leave the barricades. They cost nothing and are replaced.
-function guards(g, hq) {
+function guards(g, hq, f = hq.fac) {
   const at = (hq.postAt ||= []);
-  hq.posts.forEach((p, i) => { const n = g.actors.find((m) => m.guard === p && !m.dead); if (n) { at[i] = g.time; return; } if (g.time - (at[i] ?? -99) < 18) return; at[i] = g.time; const m = g.spawnAI(hq.fac, { x: p.x, z: p.z }, i % 2 ? 'smg' : 'ak47'); m.yaw = p.yaw; m.guard = p; m.order = { type: 'guard', tile: hq, t: 0 }; m.dest = { x: p.x, z: p.z }; m.grit = 0.9; });
+  for (const n of g.actors) if (n.guard && n.fac !== f && hq.posts.includes(n.guard)) n.guard = null; // it changed hands: they go back to the crew
+  hq.posts.forEach((p, i) => { const n = g.actors.find((m) => m.guard === p && !m.dead); if (n) { at[i] = g.time; return; } if (g.time - (at[i] ?? -99) < 18) return; at[i] = g.time; const m = g.spawnAI(f, hq.fac ? { x: p.x, z: p.z } : roomSpot(hq, true), i % 2 ? 'smg' : 'ak47'); m.yaw = p.yaw; m.guard = p; m.order = { type: 'guard', tile: hq, t: 0 }; m.dest = { x: p.x, z: p.z }; m.grit = 0.9; });
 }
 export function policeCommander(g) {
   guards(g, g.hq.P);
