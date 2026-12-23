@@ -12,6 +12,8 @@ r_* are from "Snake's Authentic Gun Sounds" and "Snake's SECOND Authentic Gun So
 
 bone1 (bones breaking) is CC0, craigsmith on freesound.org, pack 37728. blast1 (the front of explosions) is g_hunting1 slowed down. marker1 (your shot landing) is r_dry1.
 
+p_bin1, p_news1, p_post1 and p_pole1 (cars hitting bins, news boxes, post boxes, meters and hydrants) are CC0, craigsmith on freesound.org, sounds 675906, 675911 and 675257. p_bag1 is from the RPG Sound Pack and p_land1 from Kenney's RPG Audio, both CC0. p_water1 (a broken hydrant) is water.ogg sped up and looped, so it is CC BY 4.0, by JC Sounds.
+
 Everything else in this folder is CC0: Kenney (kenney.nl: Impact Sounds, RPG Audio), artisticdude (RPG Sound Pack).
 They came to this game by way of Sunder.
 
