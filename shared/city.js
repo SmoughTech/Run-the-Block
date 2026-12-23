@@ -328,6 +328,18 @@ export function cast3D(o, d, maxT, skip = null, at = null) {
   return hit;
 }
 
+// ---- small things by the kerb on the side streets: post boxes, bins, newspaper boxes. They have their own dice, so nothing else moves
+export const kerbside = [];
+{
+  let k = 77; const d = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, no = new Set([...TILES, ...lookouts].filter((t) => t.wide).map((t) => t.c + ',' + t.r)), SIZE = { post: [0.3, 0.28, 1.25], bin: [0.3, 0.3, 0.98], news: [0.75, 0.22, 1.08] };
+  for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const s of [-1, 1]) {
+    if (PARK(c, r) || no.has(c + ',' + r)) continue; const z = s < 0 ? blockZ0(r) + 0.62 : blockZ0(r) + BD - 0.62; for (let n = 0; n < 2; n++) {
+      const kind = ['bin', 'post', 'news', 'bin'][(d() * 4) | 0], x = blockX0(c) + 6 + d() * (BW - 12), [hw, hd, h] = SIZE[kind], near = (q, m) => Math.abs(q.x - x) < m + hw && Math.abs(q.z - z) < 3; if (d() < 0.45 || Math.abs(x - blockX0(c) - BW / 2) < 1.8 + hw || trees.some((q) => near(q, 1.6)) || hydrants.some((q) => near(q, 1.2)) || kerbside.some((q) => near(q, 2.4)) || alleys.some((a) => Math.abs(a.x - x) < a.w / 2 + 1 && Math.abs(a.z - z) < BD)) continue;
+      kerbside.push({ x, z, kind, s }); collider(x - hw, x + hw, z - hd, z + hd, h, 'metal', true);
+    }
+  }
+}
+
 // ---- getting about: the streets are a grid, so nobody needs a path ---------
 const aveIdx = (x) => clamp(Math.round((x - aveX(0)) / PX), 0, NX), stIdx = (z) => clamp(Math.round((z - stZ(0)) / PZ), 0, NZ);
 // The pavement is a little higher than the road. This only matters to how things are drawn and hit; everybody moves on the flat.

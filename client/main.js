@@ -17,6 +17,7 @@ import { shotAt as glassShot, blast, updateGlass, panes } from './glass.js';
 import { gateState, updateGates } from './gates.js';
 import { updateSky, now as sky } from './sky.js';
 import { clockText } from '../shared/sky.js';
+import './streets.js';
 import { Person, crowdStart, crowdEnd, gunModel, bagGeo } from './people.js';
 import { updateFX, tracer, flash, impact, gibs, particle } from './fx.js';
 import * as snd from './audio.js';

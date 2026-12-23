@@ -34,7 +34,7 @@ export function parkedWheels(police, near) { // all four, for the parked cars; p
 }
 // ---- wells -----------------------------------------------------------------
 export const arc = (z, a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => { const t = a + (b - a) * i / n; return [z + Math.cos(t) * ARCH, R + Math.sin(t) * ARCH]; }); // [along, up], for cutting the bodywork
-export const lip = (s, z, a, b) => paint(new THREE.TorusGeometry(ARCH, 0.017, 5, 12, b - a).rotateZ(a).rotateY(-Math.PI / 2).translate(s * 0.868, R, z), 0xffffff);
+export const lip = (s, z, a, b, c = 0xffffff) => paint(new THREE.TorusGeometry(ARCH, 0.017, 5, 12, b - a).rotateZ(a).rotateY(-Math.PI / 2).translate(s * 0.868, R, z), c);
 function well(s, z) { // the black liner you see behind the tire, and the wall at the back of it
   const p = [], r = ARCH - 0.07, x0 = s * 0.5, x1 = s * 0.835, at = (i) => { const t = -0.05 + (Math.PI + 0.1) * i / 14; return [R + Math.sin(t) * r, z + Math.cos(t) * r]; }; for (let i = 0; i < 14; i++) { const [y0, z0] = at(i), [y1, z1] = at(i + 1), q = (a, b, c) => p.push(...a, ...b, ...c, ...a, ...c, ...b), A = [x0, y0, z0], B = [x1, y0, z0], C = [x1, y1, z1], D = [x0, y1, z1]; q(A, B, C); q(A, C, D); q(A, D, [x0, R, z]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); return paint(g, 0x0a0a0b);

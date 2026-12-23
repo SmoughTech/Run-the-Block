@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as C from '../shared/city.js';
 import { FAC, beamOf } from '../shared/config.js';
 import { box, cyl, merge, canvasTex, rng, paint } from './geo.js';
+import { WALL, ROAD, PAVE, TRIM, ALLEY, ROOMS, tagTex, nameTex, treeGeo } from './surfaces.js';
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -49,7 +50,7 @@ vec3 cityLight(vec3 p, vec3 n) {
   for (int i = 0; i < 4; i++) { L = uNeonP[i].xyz - p; float d = length(L); sum += (0.3 + 0.7 * uLamps) * uNeonC[i] * (0.35 + 0.65 * max(dot(n, L / d), 0.0)) * (1.0 - smoothstep(4.0, uNeonP[i].w, d)) * 22.0 / (9.0 + d * d); }
   return sum;
 }
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float h21(vec2 p) { p = fract(mod(p, 289.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`;
 export function lit(mat, o = {}) {
   mat.onBeforeCompile = (sh) => {
@@ -61,7 +62,7 @@ export function lit(mat, o = {}) {
   };
   mat.customProgramCacheKey = () => 'lit-' + (o.key || 'plain'); return mat;
 }
-export const vcMat = lit(new THREE.MeshLambertMaterial({ vertexColors: true }));
+export const vcMat = lit(new THREE.MeshLambertMaterial({ vertexColors: true })), roomMat = lit(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'rooms', ...ROOMS });
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 const mat4 = (x, y, z, sx, sy, sz, ry = 0) => _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(sx, sy, sz));
@@ -69,9 +70,16 @@ export function instances(geo, mat, list, shadow = true) { // list: [x, y, z, sx
   const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); im.count = list.length; list.forEach((v, i) => { im.setMatrixAt(i, mat4(...v)); im.setColorAt(i, _c.set(v[7] ?? 0xffffff)); }); im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im;
 }
 
+// the same for detailed things all over town, in squares of 125 m: only the squares in view are drawn, and small things not at all from far off
+const plots = []; export function scatter(geo, mat, list, shadow = true, range = 330) {
+  const by = new Map(); for (const v of list) { const k = Math.floor(v[0] / 125) * 100 + Math.floor(v[2] / 125); by.has(k) ? by.get(k).push(v) : by.set(k, [v]); }
+  for (const L of by.values()) { const im = instances(geo, mat, L, shadow); im.computeBoundingSphere(); im.frustumCulled = true; plots.push({ im, x: im.boundingSphere.center.x, z: im.boundingSphere.center.z, r: range + im.boundingSphere.radius }); }
+}
+function cullPlots(p) { for (const q of plots) q.im.visible = Math.hypot(q.x - p.x, q.z - p.z) < q.r; }
+
 // ---- ground ----------------------------------------------------------------
 const road = canvasTex(1024, 640, (g, w, h) => {
-  g.fillStyle = '#34373c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '200,205,215'},${Math.random() * 0.09})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+  g.fillStyle = '#47474a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '200,205,215'},${Math.random() * 0.09})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
   for (let i = 0; i < 26; i++) { g.strokeStyle = 'rgba(10,10,14,.5)'; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); let x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo((x += (Math.random() - 0.5) * 60), (y += (Math.random() - 0.5) * 60)); g.stroke(); }
   const ax = C.AVE_W / 2 / C.PX * w, sz = C.ST_W / 2 / C.PZ * h; g.fillStyle = '#b8922f'; for (const x of [0, 4, w - 6, w - 2]) g.fillRect(x, sz + 52, 2, h - 2 * sz - 104);
   g.fillStyle = 'rgba(205,205,198,.8)'; for (let y = sz + 60; y < h - sz - 60; y += 52) { g.fillRect(ax * 0.5, y, 2, 26); g.fillRect(w - ax * 0.5, y, 2, 26); } for (let x = ax + 60; x < w - ax - 60; x += 44) { g.fillRect(x, 0, 22, 2); g.fillRect(x, h - 2, 22, 2); }
@@ -104,38 +112,19 @@ vec3 mirror(vec3 p, vec3 R) {
   }`, wetMat = (mat, o, hollow) => lit(mat, { ...o, fpars: RAINED, uniforms: { uCity: { value: cityMap } }, out: WET.replace('HOLLOW', hollow) });
 {
   const g = new THREE.PlaneGeometry(1010, 1010).rotateX(-Math.PI / 2), uv = g.attributes.uv, ps = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) - C.aveX(0)) / C.PX, (ps.getZ(i) - C.stZ(0)) / C.PZ);
-  const gnd = new THREE.Mesh(g, wetMat(new THREE.MeshLambertMaterial({ map: road }), { key: 'road' }, `0.47 + 0.07 * smoothstep(5.6, 7.8, abs(mod(vWP.x - (${f(C.aveX(0))}) + ${f(C.PX / 2)}, ${f(C.PX)}) - ${f(C.PX / 2)}))`)); gnd.receiveShadow = true; scene.add(gnd);
+  const gnd = new THREE.Mesh(g, wetMat(new THREE.MeshLambertMaterial({ map: road }), { key: 'road', color: ROAD }, `0.47 + 0.07 * smoothstep(5.6, 7.8, abs(mod(vWP.x - (${f(C.aveX(0))}) + ${f(C.PX / 2)}, ${f(C.PX)}) - ${f(C.PX / 2)}))`)); gnd.receiveShadow = true; scene.add(gnd);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0d1524 })); water.position.y = -1.2; scene.add(water);
   const pave = [], grass = []; for (let c = 0; c < C.NX; c++) for (let r = 0; r < C.NZ; r++) (C.PARK(c, r) ? grass : pave).push([C.blockX0(c) + C.BW / 2, 0.03, C.blockZ0(r) + C.BD / 2, C.BW, 0.06, C.BD, 0, C.PARK(c, r) ? 0x3a5a38 : 0x83858a]);
   const RIMW = C.SW + 1, E = C.MAP + RIMW / 2; for (const q of [-1, 1]) { pave.push([q * E, 0.03, 0, RIMW, 0.06, 1000 + RIMW * 2, 0, 0x83858a], [0, 0.03, q * E, 1000, 0.06, RIMW, 0, 0x83858a]); } // the far pavement, at the foot of the buildings that close the map
-  instances(new THREE.BoxGeometry(1, 1, 1), wetMat(new THREE.MeshLambertMaterial(), { key: 'pave', color: 'vec2 pv = abs(fract(vWP.xz / 1.75) - 0.5); diffuseColor.rgb *= (1.0 - 0.3 * step(0.485, max(pv.x, pv.y))) * (0.86 + 0.28 * vnoise(vWP.xz * 1.3));' }, '0.4 + 0.05 * step(0.47, max(pv.x, pv.y))'), pave, false);
+  instances(new THREE.BoxGeometry(1, 1, 1), wetMat(new THREE.MeshLambertMaterial(), { key: 'pave', color: PAVE }, '0.4 + 0.05 * step(0.47, max(pv.x, pv.y))'), pave, false);
   instances(new THREE.BoxGeometry(1, 1, 1), lit(new THREE.MeshLambertMaterial(), { key: 'grass', color: 'diffuseColor.rgb *= 0.7 + 0.6 * vnoise(vWP.xz * 2.2) * vnoise(vWP.xz * 0.3 + 4.0);' }), grass, false);
 }
 const signX = (b) => b.x - (b.seed > 0.5 ? 1 : -1) * (b.w / 2 - 0.9), stairX = (b) => b.x + (b.seed - 0.5) * b.w * 0.4; // see the signs below
 // ---- buildings -------------------------------------------------------------
 const wallMat = lit(new THREE.MeshLambertMaterial(), {
-  key: 'wall', vpars: 'varying vec3 vBP; flat varying vec3 vBN; flat varying float vSeed; flat varying float vTall;',
-  vert: 'vec3 bs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBP = position * bs; vBP.y += bs.y * 0.5; vBN = normal; vSeed = floor(mod(instanceMatrix[3].x * 3.7 + instanceMatrix[3].z * 1.3, 97.0)); vTall = bs.y;',
-  fpars: 'varying vec3 vBP; flat varying vec3 vBN; flat varying float vSeed; flat varying float vTall; vec3 glow = vec3(0.0);',
-  color: `
-  if (vBN.y > 0.5) diffuseColor.rgb *= 0.35;
-  else if (vBN.y > -0.5) {
-    float u = (abs(vBN.x) > 0.5 ? vBP.z : vBP.x) + 200.0, y = vWP.y, fine = 1.0 - smoothstep(18.0, 45.0, length(cameraPosition - vWP)), glass = step(60.0, vTall) * step(0.5, h21(vec2(vSeed, 3.0)));
-    float row = floor(y / 0.16), bx = fract(u / 0.46 + 0.5 * mod(row, 2.0)), by = fract(y / 0.16), mortar = max(step(0.94, bx), step(0.86, by)); diffuseColor.rgb *= mix(1.0, 1.0 - 0.28 * mortar, fine * (1.0 - glass)) * (0.86 + 0.24 * mix(0.5, h21(vec2(floor(u / 0.46 + 0.5 * mod(row, 2.0)), row)), fine));
-    diffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.0, 7.0, y) - 0.18 * vnoise(vec2(u * 0.35, y * 0.12)); // grime runs down and gathers at the bottom
-    if (y > 4.6) {
-      vec2 g = vec2(u / mix(2.7, 1.8, glass), (y - 4.6) / 3.3), q = fract(g), id = floor(g); float fade = clamp(1.0 - max(fwidth(g.x), fwidth(g.y)) * 1.5, 0.0, 1.0), m = mix(0.22, 0.04, glass);
-      float win = step(m, q.x) * step(q.x, 1.0 - m) * step(m, q.y) * step(q.y, 0.84), frame = win - step(m + 0.04, q.x) * step(q.x, 0.96 - m) * step(m + 0.03, q.y) * step(q.y, 0.8), rail = win * (1.0 - glass) * (1.0 - smoothstep(0.0, 0.025, abs(q.y - 0.52)));
-      float h = h21(id + vSeed), on = step(0.8, h), k = h21(id * 1.7 + vSeed + 9.0); vec3 tone = k < 0.6 ? vec3(1.0, 0.72, 0.38) : k < 0.8 ? vec3(0.75, 0.85, 1.0) : k < 0.9 ? vec3(0.5, 0.65, 1.0) * (0.75 + 0.25 * sin(uTime * 7.0 + h * 90.0) * sin(uTime * 3.1)) : vec3(1.0, 0.45, 0.5);
-      float blind = mix(1.0, 0.35, step(q.y, 0.84) * step(0.84 - 0.6 * fract(h * 37.0), q.y)); vec3 pane = vec3(0.035, 0.05, 0.08) + uSkyHi * uDay * (0.22 + 0.2 * h21(id + 3.0)) + 0.05 * step(0.6, fract(q.x + q.y * 0.6));
-      diffuseColor.rgb = mix(diffuseColor.rgb, pane, win * fade); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16), max(frame, rail) * fade); diffuseColor.rgb *= 1.0 - 0.3 * (1.0 - fade) + 0.25 * step(0.9, q.y) * step(q.y, 0.97) * fade * (1.0 - glass);
-      glow = tone * on * blind * win * (1.0 - max(frame, rail)) * mix(0.35, 0.85, fade);
-    } else {
-      float bay = floor(u / 4.2), b = fract(u / 4.2), h = h21(vec2(bay, vSeed)), in1 = step(0.07, b) * step(b, 0.93) * step(0.5, y) * step(y, 3.5); vec3 base = diffuseColor.rgb * 0.62; float shut = step(0.55, h);
-      vec3 shutter = vec3(0.2, 0.21, 0.23) * (0.72 + 0.4 * step(0.5, fract(y * 7.0))); float tag = step(0.8, h) * smoothstep(0.52, 0.6, vnoise(vec2(u * 1.7, y * 2.6) + h * 50.0)) * step(0.8, y) * step(y, 2.6); shutter = mix(shutter, 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + h * 40.0), tag * 0.75);
-      diffuseColor.rgb = mix(base, mix(vec3(0.04, 0.05, 0.07), shutter, shut), in1); glow = (1.0 - shut) * in1 * step(0.28, h) * vec3(1.0, 0.75, 0.45) * (0.16 + 0.3 * smoothstep(0.5, 3.5, y)) * (0.7 + 0.5 * vnoise(vec2(u * 2.5, y * 2.0))); diffuseColor.rgb *= 1.0 - 0.55 * step(3.9, y) * step(y, 4.25);
-    }
-  }`, emis: 'totalEmissiveRadiance += glow * (0.1 + 0.9 * uLamps);', out: 'outgoingLight *= 1.0 - uWet * (0.16 + 0.24 * vnoise(vec2(vWP.x + vWP.z, vWP.y * 0.12) * 1.4));',
+  key: 'wall', uniforms: { uTags: { value: tagTex }, uNames: { value: nameTex } }, vpars: 'varying vec3 vBP; flat varying vec3 vBN; flat varying float vSeed; flat varying float vTall; flat varying vec3 vBS;',
+  vert: 'vec3 bs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBP = position * bs; vBP.y += bs.y * 0.5; vBN = normal; vSeed = floor(mod(instanceMatrix[3].x * 3.7 + instanceMatrix[3].z * 1.3, 97.0)); vTall = bs.y; vBS = bs;',
+  fpars: WALL.pars, color: WALL.color, emis: WALL.emis, out: 'outgoingLight *= 1.0 - uWet * (0.16 + 0.24 * vnoise(vec2(vWP.x + vWP.z, vWP.y * 0.12) * 1.4));',
 });
 {
   const cube = new THREE.BoxGeometry(1, 1, 1), B = [], T = [], trim = [], tanks = [], esc = [], ac = [];
@@ -149,11 +138,11 @@ const wallMat = lit(new THREE.MeshLambertMaterial(), {
   }
   for (const q of C.pieces) { B.push([q.x, (q.h + q.y0) / 2, q.z, q.w, q.h - q.y0, q.d, 0, q.color]); if (q.roof) trim.push([q.x, q.h + 0.15, q.z, q.w + 0.3, 0.75, q.d + 0.3, 0, _c.set(q.color).multiplyScalar(0.75).getHex()]); }
   for (const b of C.edge) { B.push([b.x, b.h / 2, b.z, b.w, b.h, b.d, 0, b.color]); _c.set(b.color).multiplyScalar(0.75); const tc = _c.getHex(), fx = b.x - b.nx * b.w / 2, fz = b.z - b.nz * b.d / 2, L = (y, h, out) => trim.push([fx, y, fz, b.nx ? out : b.along, h, b.nx ? b.along : out, 0, tc]); L(4.42, 0.32, 0.5); L(b.h + 0.1, 0.8, 0.7); if (b.seed < 0.4) L(14.3, 0.25, 0.36); if (b.seed > 0.75) tanks.push([b.x, b.h, b.z, 1, 1, 1, b.seed * 6, 0xffffff]); }
-  instances(cube, wallMat, B); const plain = lit(new THREE.MeshLambertMaterial()); instances(cube, plain, trim); instances(cube, plain, ac, false);
-  instances(merge([cyl(1.4, 1.4, 2.6, 0, 3.7, 0, 0x5c4231, 0, 0, 0, 10), cyl(0.05, 1.6, 0.9, 0, 5.4, 0, 0x3b3f45, 0, 0, 0, 10), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => box(0.14, 2.6, 0.14, x * 0.9, 1.3, z * 0.9, 0x24262a)), cyl(1.43, 1.43, 0.08, 0, 3.1, 0, 0x24262a, 0, 0, 0, 10), cyl(1.43, 1.43, 0.08, 0, 4.4, 0, 0x24262a, 0, 0, 0, 10)]), vcMat, tanks);
+  instances(cube, wallMat, B); const plain = lit(new THREE.MeshLambertMaterial()); instances(cube, lit(new THREE.MeshLambertMaterial(), { key: 'trim', ...TRIM }), trim); instances(cube, plain, ac, false);
+  scatter(merge([cyl(1.4, 1.4, 2.6, 0, 3.7, 0, 0x5c4231, 0, 0, 0, 10), cyl(0.05, 1.6, 0.9, 0, 5.4, 0, 0x3b3f45, 0, 0, 0, 10), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => box(0.14, 2.6, 0.14, x * 0.9, 1.3, z * 0.9, 0x24262a)), cyl(1.43, 1.43, 0.08, 0, 3.1, 0, 0x24262a, 0, 0, 0, 10), cyl(1.43, 1.43, 0.08, 0, 4.4, 0, 0x24262a, 0, 0, 0, 10)]), vcMat, tanks, true, 900);
   const iron = 0x1d2024, e = [box(3.6, 0.06, 1.1, 0, 0, 0, iron), box(3.6, 0.05, 0.05, 0, 0.95, 0.52, iron), box(0.05, 0.05, 1.1, 1.78, 0.95, 0, iron), box(0.05, 0.05, 1.1, -1.78, 0.95, 0, iron)]; for (let i = 0; i <= 8; i++) e.push(box(0.03, 0.95, 0.03, -1.78 + i * 0.445, 0.47, 0.52, iron)); for (const z of [-0.25, 0.2]) e.push(box(0.05, 4.1, 0.05, 0.1, 1.65, z, iron, 0, 0, 0.62)); for (let i = 0; i < 9; i++) e.push(box(0.2, 0.03, 0.45, 1.15 - i * 0.26, 0.2 + i * 0.36, -0.02, iron));
-  instances(merge(e), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), esc);
-  const br = []; for (const a of C.alleys) { br.push([a.x, 0.075, a.z, a.w, 0.02, a.d, 0, 0x4c4e52]); } instances(cube, plain, br, false);
+  scatter(merge(e), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), esc);
+  const br = []; for (const a of C.alleys) { br.push([a.x, 0.075, a.z, a.w, 0.02, a.d, 0, 0x4c4e52]); } instances(cube, lit(new THREE.MeshLambertMaterial(), { key: 'alley', color: ALLEY }), br, false);
 }
 // ---- neon on the side streets: sixteen signs in one texture -----------------
 // a sign hangs at one corner of the front; the fire escape and the air conditioners keep to the rest of it
@@ -170,14 +159,14 @@ export const lampHeads = [], lampMat = new THREE.MeshBasicMaterial();
   const poles = [], heads = lampHeads, tl = [], tlr = [], iron = 0x23272d; const lamp = (x, z, ry) => { poles.push([x, 0, z, 1, 1, 1, ry]); heads.push([x + Math.cos(ry) * 1.25, 5.7, z - Math.sin(ry) * 1.25, 0.62, 0.07, 0.3, ry, 0xffffff]); };
   for (let i = 0; i <= C.NX; i++) for (let j = 0; j < C.NZ; j++) for (const k of [0.25, 0.75]) for (const s of [-1, 1]) { const x = C.aveX(i) + s * 8.55; if (Math.abs(x) < 503) lamp(x, C.stZ(j) + C.PZ * k, s > 0 ? Math.PI : 0); }
   for (let j = 0; j <= C.NZ; j++) for (let i = 0; i < C.NX; i++) for (const s of [-1, 1]) { const z = C.stZ(j) + s * 6.55; if (Math.abs(z) < 503) lamp(C.aveX(i) + C.PX / 2, z, s > 0 ? Math.PI / 2 : -Math.PI / 2); }
-  instances(merge([cyl(0.06, 0.1, 5.7, 0, 2.85, 0, iron), cyl(0.14, 0.18, 0.6, 0, 0.3, 0, iron), box(1.3, 0.07, 0.07, 0.62, 5.78, 0, iron), box(0.72, 0.1, 0.36, 1.25, 5.78, 0, iron)]), vcMat, poles); instances(new THREE.BoxGeometry(1, 1, 1), lampMat, heads, false);
+  scatter(merge([cyl(0.055, 0.095, 5.5, 0, 2.75, 0, iron, 0, 0, 0, 12), cyl(0.13, 0.17, 0.5, 0, 0.31, 0, iron, 0, 0, 0, 12), cyl(0.21, 0.23, 0.07, 0, 0.09, 0, iron, 0, 0, 0, 12), cyl(0.1, 0.13, 0.06, 0, 0.59, 0, iron, 0, 0, 0, 12), box(0.1, 0.24, 0.02, 0, 0.32, 0.15, 0x343a42), cyl(0.045, 0.055, 0.42, 0.07, 5.62, 0, iron, 0, 0, -0.5, 8), cyl(0.035, 0.042, 0.62, 0.42, 5.83, 0, iron, 0, 0, -1.3, 8), cyl(0.034, 0.034, 0.3, 0.8, 5.88, 0, iron, 0, 0, -1.6, 8), box(0.78, 0.07, 0.34, 1.25, 5.8, 0, iron), box(0.6, 0.06, 0.26, 1.2, 5.86, 0, iron), box(0.26, 0.06, 0.16, 0.86, 5.86, 0, iron), cyl(0.03, 0.035, 0.06, 1.2, 5.92, 0, 0x50565e, 0, 0, 0, 8)]), vcMat, poles); instances(new THREE.BoxGeometry(1, 1, 1), lampMat, heads, false);
   for (let i = 0; i <= C.NX; i++) for (let j = 0; j <= C.NZ; j++) { const x = C.aveX(i) + 8.4, z = C.stZ(j) + 6.4; if (x > 503 || z > 503) continue; tl.push([x, 0, z, 1, 1, 1, 0]); const r = (i + j) % 2; tlr.push([x - 3, r ? 5.32 : 4.76, z - 0.17, 0.2, 0.2, 0.06, 0, r ? 0xff3020 : 0x30ff70]); }
-  instances(merge([cyl(0.07, 0.1, 5.4, 0, 2.7, 0, iron), box(3.2, 0.09, 0.09, -1.5, 5.35, 0, iron), box(0.34, 0.95, 0.28, -3, 5.04, 0, 0x2f2c1c)]), vcMat, tl); const tm = new THREE.MeshBasicMaterial(); tm.color.setScalar(2.4); instances(new THREE.BoxGeometry(1, 1, 1), tm, tlr, false);
-  const leaf = [cyl(0.09, 0.17, 2.6, 0, 1.3, 0, 0x4a3829)]; for (const [x, y, z, r] of [[0, 3.6, 0, 1], [0.6, 3.1, 0.3, 0.7], [-0.55, 3.2, -0.35, 0.72], [0.1, 4.2, -0.2, 0.65], [-0.2, 3.0, 0.6, 0.6]]) leaf.push(paint(new THREE.IcosahedronGeometry(r, 0).translate(x, y, z), [0x3c5a34, 0x46683a, 0x33502f][(x * 10 + 20 | 0) % 3])); instances(merge(leaf), vcMat, C.trees.map((t) => [t.x, 0, t.z, t.s * 0.62, 0.8 + t.s * 0.12, t.s * 0.62, t.x]));
+  { const Y = 0x3a3520, L = [cyl(0.07, 0.11, 5.5, 0, 2.75, 0, iron, 0, 0, 0, 12), cyl(0.17, 0.2, 0.34, 0, 0.22, 0, iron, 0, 0, 0, 12), cyl(0.035, 0.055, 3.1, -1.55, 5.42, 0, iron, 0, 0, Math.PI / 2 - 0.02, 8), box(0.34, 0.95, 0.22, -3, 5.04, 0.03, Y), box(0.5, 1.12, 0.02, -3, 5.04, 0.05, 0x121314), box(0.3, 0.42, 0.2, 0, 2.7, -0.16, Y), box(0.22, 0.14, 0.01, 0, 2.78, -0.265, 0x6b2416), box(0.22, 0.14, 0.01, 0, 2.62, -0.265, 0x1c2a22), box(0.09, 0.15, 0.06, 0, 1.15, -0.12, 0x8a7a2a), cyl(0.02, 0.02, 0.02, 0, 1.15, -0.16, 0xb8bcc2, Math.PI / 2, 0, 0, 8)]; for (const y of [5.32, 5.04, 4.76]) L.push(cyl(0.1, 0.1, 0.02, -3, y, -0.09, y === 5.04 ? 0x4a3510 : 0x14100e, Math.PI / 2, 0, 0, 12), box(0.26, 0.02, 0.2, -3, y + 0.125, -0.17, Y), box(0.02, 0.14, 0.16, -3.12, y + 0.06, -0.15, Y), box(0.02, 0.14, 0.16, -2.88, y + 0.06, -0.15, Y)); scatter(merge(L), vcMat, tl); } const tm = new THREE.MeshBasicMaterial(); tm.color.setScalar(2.4); instances(new THREE.BoxGeometry(1, 1, 1), tm, tlr, false);
+  scatter(treeGeo(), vcMat, C.trees.map((t) => [t.x, 0, t.z, t.s * 0.62, 0.8 + t.s * 0.12, t.s * 0.62, t.x]));
   const st = lit(new THREE.MeshLambertMaterial(), { key: 'stone', color: 'diffuseColor.rgb *= 0.75 + 0.4 * vnoise(vWP.xz * 4.0 + vWP.y * 5.0);' }); instances(new THREE.BoxGeometry(1, 1, 1), st, C.walls.map((w) => [w.x, w.h / 2, w.z, w.w, w.h, w.d, 0, 0x85837c]));
   const js = new THREE.Shape(); [[-0.3, 0], [0.3, 0], [0.3, 0.2], [0.13, 0.42], [0.09, 1.05], [-0.09, 1.05], [-0.13, 0.42], [-0.3, 0.2]].forEach(([x, y], i) => (i ? js.lineTo(x, y) : js.moveTo(x, y))); instances(new THREE.ExtrudeGeometry(js, { depth: 2.5, bevelEnabled: false }).translate(0, 0, -1.25), st, C.barriers.map((b) => [b.x, 0, b.z, 1, 1, 1, 0, 0xa6a49b]));
-  instances(merge([box(1.4, 1.05, 2.4, 0, 0.62, 0, 0x2f5a43), box(1.5, 0.08, 2.5, 0, 1.18, 0, 0x1b2320, 0, 0, 0.09), box(1.5, 0.12, 2.5, 0, 0.98, 0, 0x264936), box(0.3, 0.12, 2.5, 0.68, 0.7, 0, 0x264936), ...[-0.9, 0.9].map((z) => cyl(0.1, 0.1, 1.3, 0, 0.1, z, 0x111111, 0, 0, Math.PI / 2)), paint(new THREE.IcosahedronGeometry(0.4, 0).translate(0.3, 0.3, 1.65), 0x15171a), paint(new THREE.IcosahedronGeometry(0.34, 0).translate(-0.25, 0.26, 1.8), 0x1d2024)]), vcMat, C.dumpsters.map((d) => [d.x, 0, d.z, 1, 1, 1, d.side > 0 ? 0 : Math.PI]));
-  instances(merge([cyl(0.12, 0.14, 0.6, 0, 0.35, 0, 0xa62a20), cyl(0.05, 0.13, 0.14, 0, 0.71, 0, 0xa62a20), cyl(0.05, 0.05, 0.38, 0, 0.48, 0, 0xc9c4b4, 0, 0, Math.PI / 2)]), vcMat, C.hydrants.map((h) => [h.x, 0, h.z, 1, 1, 1, 0]), false);
+  scatter(merge([box(1.4, 1.05, 2.4, 0, 0.62, 0, 0x2f5a43), box(1.5, 0.08, 2.5, 0, 1.18, 0, 0x1b2320, 0, 0, 0.09), box(1.5, 0.12, 2.5, 0, 0.98, 0, 0x264936), ...[-0.95, -0.32, 0.32, 0.95].map((z) => box(1.46, 0.86, 0.07, 0, 0.56, z, 0x2a513c)), box(1.5, 0.02, 0.03, 0, 1.225, 0, 0x0c100e, 0, 0, 0.09), box(0.03, 0.3, 0.5, 0.735, 0.55, 0.62, 0xc9c4b0), box(0.3, 0.12, 2.5, 0.68, 0.7, 0, 0x264936), ...[-0.9, 0.9].map((z) => cyl(0.1, 0.1, 1.3, 0, 0.1, z, 0x111111, 0, 0, Math.PI / 2)), paint(new THREE.IcosahedronGeometry(0.4, 0).translate(0.3, 0.3, 1.65), 0x15171a), paint(new THREE.IcosahedronGeometry(0.34, 0).translate(-0.25, 0.26, 1.8), 0x1d2024)]), vcMat, C.dumpsters.map((d) => [d.x, 0, d.z, 1, 1, 1, d.side > 0 ? 0 : Math.PI]));
+  { const c = 0xa32c22, m = 0xb9b4a4; scatter(merge([cyl(0.17, 0.18, 0.05, 0, 0.085, 0, c, 0, 0, 0, 12), cyl(0.105, 0.12, 0.44, 0, 0.32, 0, c, 0, 0, 0, 12), cyl(0.135, 0.135, 0.04, 0, 0.55, 0, c, 0, 0, 0, 12), cyl(0.085, 0.125, 0.09, 0, 0.615, 0, c, 0, 0, 0, 12), cyl(0.04, 0.085, 0.05, 0, 0.685, 0, c, 0, 0, 0, 12), cyl(0.028, 0.028, 0.05, 0, 0.73, 0, m, 0, 0, 0, 5), cyl(0.055, 0.055, 0.34, 0, 0.44, 0, m, 0, 0, Math.PI / 2, 8), cyl(0.075, 0.075, 0.08, 0, 0.4, 0.13, m, Math.PI / 2, 0, 0, 10), cyl(0.024, 0.024, 0.03, 0, 0.4, 0.18, m, Math.PI / 2, 0, 0, 5)]), vcMat, C.hydrants.map((h) => [h.x, 0, h.z, 1, 1, 1, 0]), false); }
 }
 // ---- the businesses --------------------------------------------------------
 const css = (n) => '#' + n.toString(16).padStart(6, '0'); export const shops = [];
@@ -202,7 +191,7 @@ export const RN = 2600, rain = (() => { const p = new Float32Array(RN * 6), k = 
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uRoom: U.uRoom, uRain: { value: 0.7 }, cam: { value: camera.position } }, vertexShader: 'attribute float end; uniform float uTime, uRain; uniform vec4 uRoom[4]; uniform vec3 cam; varying float a; void main(){ vec3 p = position; p.y -= uTime * 17.0; p.x += uTime * 1.6; p = mod(p - cam + vec3(20.0, 8.0, 20.0), vec3(40.0, 22.0, 40.0)) - vec3(20.0, 8.0, 20.0) + cam; p += end * vec3(-0.04, 0.5, 0.0); a = (0.12 + 0.2 * uRain) * step(fract(position.x * 7.3 + position.z * 3.1), uRain) * (1.0 - smoothstep(8.0, 20.0, distance(p, cam))); for (int i = 0; i < 4; i++) { float dp = (uRoom[i].x - p.x) * uRoom[i].z; if (dp > 0.0 && dp < 13.4 && abs(p.z - uRoom[i].y) < (uRoom[i].w > 3.5 && p.y > 3.6 && p.y < 7.0 ? 21.3 : 8.0) && p.y < (uRoom[i].w > 2.0 ? 10.8 : 99.0)) a = 0.0; } gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }', fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(0.72, 0.8, 1.0, a); }' })); m.frustumCulled = false; scene.add(m); return m; })(); export const rainMat = rain.material;
 let near = [], nt = 0; const looks = C.lookouts.map((t) => ({ t, neon: new THREE.Color(t.neon).multiplyScalar(0.35) }));
 export function updateWorld(dt, pos) {
-  U.uTime.value += dt; nt -= dt; { const w = 0.5 + 0.5 * Math.sin(U.uTime.value * 6.5); for (const s of shops) s.beam.material.uniforms.k.value = s.pulse ? 0.03 + 0.42 * w * w : s.base ?? 0.045; }
+  cullPlots(camera.position); U.uTime.value += dt; nt -= dt; { const w = 0.5 + 0.5 * Math.sin(U.uTime.value * 6.5); for (const s of shops) s.beam.material.uniforms.k.value = s.pulse ? 0.03 + 0.42 * w * w : s.base ?? 0.045; }
   const s = 150 / 2048; moon.target.position.set(Math.round(pos.x / s) * s, 0, Math.round(pos.z / s) * s); moon.position.copy(moon.target.position).addScaledVector(U.uDir.value, 300); // snapped, so shadows do not swim
   if (nt <= 0) { nt = 0.25; near = [...shops, ...looks].sort((a, b) => Math.hypot(a.t.faceX - pos.x, a.t.shopZ - pos.z) - Math.hypot(b.t.faceX - pos.x, b.t.shopZ - pos.z)).slice(0, 4); near.forEach((n, i) => { U.uNeonP.value[i].set(n.t.faceX + n.t.side * 1.6, 5, n.t.shopZ, 24); U.uRoom.value[i].set(n.t.faceX, n.t.shopZ, n.t.side, n.t.wide ? 4 : n.t.tall ? 3 : 1); }); }
   near.forEach((n, i) => { const fl = n.t.i % 5 === 2 && Math.sin(U.uTime.value * 23) * Math.sin(U.uTime.value * 7.3) > 0.72 ? 0.35 : 1; U.uNeonC.value[i].copy(n.neon).multiplyScalar(0.5 * fl); });

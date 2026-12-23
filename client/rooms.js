@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as C from '../shared/city.js';
 import { FAC } from '../shared/config.js';
-import { scene, vcMat, U, instances } from './world.js';
+import { scene, vcMat, roomMat, U, instances } from './world.js';
 import { box, cyl, merge, rng, paint } from './geo.js';
 import { dress } from './bases.js';
 const R = C.ROOM, WOOD = 0x6b4a2e, DARK = 0x24262b, STEEL = 0x8b9098;
@@ -50,7 +50,7 @@ function fit(t) { // measured the way shared/city.js measures: d inward from the
   if (t.fac !== 'P') for (let i = 0; i < 9; i++) { const l = (i < 5 ? -1.6 + i * 1.1 : r.range(-1.4, 2.4)) * (t.tall ? 0.35 : 1) - (t.tall ? 1 : 0), s = r.range(0.4, 0.75), y = i < 5 ? 0.07 : 0.62; b(R.D - 0.08 - s, R.D - 0.08, l - s / 2, l + s / 2, y, y + (i < 5 ? 0.56 : s * 0.7), r.pick(GOODS.boxes)); }
   b(9.3, 9.7, -7.9, -7.4, 0.07, 2, 0x5a6268); b(9.75, 10.15, -7.9, -7.4, 0.07, 2, 0x5a6268);
   if (t.kind === 'hq') dress(t, b, g, at, r);
-  const m = new THREE.Mesh(merge(g), vcMat); m.position.set(t.faceX, 0, t.shopZ); m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix();
+  const m = new THREE.Mesh(merge(g), roomMat); m.position.set(t.faceX, 0, t.shopZ); m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix();
   for (const [d, l] of [[3.8, -3.4], [3.8, 3.4], [7.3, 0], [11.2, 0.5]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.42, p.z, 0.16, 0.06, 1.7, 0, t.name === 'NIGHT CLUB' ? 0xb060ff : 0xffe2b0]); }
 }
 // the second floor of a base goes on into the buildings at both corners; anybody else has a plain wall there
@@ -102,7 +102,7 @@ function fitLook(t) {
   for (let k = 0; k < 10; k++) b(0, R.D, -8 + k * 1.6, -6.4 + k * 1.6, 0, 0.075, k % 2 ? 0x5e5a54 : 0x67635c); for (const s of [-1, 1]) b(0.3, R.D, s * 7.98, s * 8.05, 0, 3.6, wall); b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 3.6, dim(wall, 0.9));
   for (const s of [-1, 1]) { b(0, 0.3, s * R.DOOR, s * R.WIN[0], 0, 3, brick); b(0, 0.3, s * R.WIN[1], s * 8, 0, 3, brick); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], 0, R.SILL, dim(brick, 0.85)); b(-0.06, 0.36, s * R.WIN[0], s * R.WIN[1], R.SILL - 0.05, R.SILL + 0.03, DARK); b(0.1, 0.2, s * 4.36, s * 4.44, R.SILL, 3, DARK); }
   b(0, 0.3, -8, 8, 3, 3.6, dim(brick, 0.9)); b(-0.06, 0, -7.9, 7.9, 3.12, 3.42, dim(col, 0.7)); b.add = (m) => g.push(m); upstairs(t, b, wall, 0x5e5a54, brick, dim, r);
-  const m = new THREE.Mesh(merge(g), vcMat); m.position.set(t.faceX, 0, t.shopZ); m.castShadow = m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix(); for (const [d, l] of [[4, -4], [4, 4], [10.4, 0]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.36, p.z, 0.16, 0.06, 1.5, 0, 0xffe2b0]); }
+  const m = new THREE.Mesh(merge(g), roomMat); m.position.set(t.faceX, 0, t.shopZ); m.castShadow = m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix(); for (const [d, l] of [[4, -4], [4, 4], [10.4, 0]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.36, p.z, 0.16, 0.06, 1.5, 0, 0xffe2b0]); }
 }
 for (const t of C.TILES) fit(t); for (const t of C.lookouts) fitLook(t);
 { const m = new THREE.MeshBasicMaterial(); m.color.setScalar(2.2); instances(new THREE.BoxGeometry(1, 1, 1), m, lamps, false); }

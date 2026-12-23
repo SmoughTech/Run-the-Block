@@ -6,16 +6,11 @@ import { F0, MID } from '../shared/carshape.js';
 import { particle, puff, V, rand } from './fx.js';
 import { scene, glowTex, lit } from './world.js';
 import * as snd from './audio.js';
-// cut every long triangle up, so that a flat panel has something to bend
-export function tess(geo, max = 0.26) {
-  const p = geo.attributes.position.array, c = geo.attributes.color.array, P = [], C = [], todo = []; for (let i = 0; i < p.length; i += 9) todo.push([...p.slice(i, i + 9), ...c.slice(i, i + 3)]);
-  while (todo.length) {
-    const t = todo.pop(), d = (a, b) => Math.hypot(t[a] - t[b], t[a + 1] - t[b + 1], t[a + 2] - t[b + 2]), e = [d(0, 3), d(3, 6), d(6, 0)], k = e.indexOf(Math.max(...e)); if (e[k] <= max) { P.push(...t.slice(0, 9)); for (let j = 0; j < 3; j++) C.push(t[9], t[10], t[11]); continue; }
-    const a = k * 3, b = (k * 3 + 3) % 9, o = (k * 3 + 6) % 9, A = t.slice(a, a + 3), B = t.slice(b, b + 3), O = t.slice(o, o + 3), M = [0, 1, 2].map((j) => (A[j] + B[j]) / 2), col = t.slice(9); todo.push([...A, ...M, ...O, ...col], [...M, ...B, ...O, ...col]);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); g.computeVertexNormals(); return g;
-}
 const hash = (x, y, z) => { const s = Math.sin(Math.round(x * 40) * 12.99 + Math.round(y * 40) * 78.23 + Math.round(z * 40) * 37.72) * 43758.55; return s - Math.floor(s); };
+// what is crumpled gets hard edges; what was not touched stays smooth
+function flat(g, rest) {
+  const p = g.attributes.position.array, n = g.attributes.normal; for (let o = 0; o < p.length; o += 9) { let moved = false; for (let i = o; i < o + 9; i++) if (p[i] !== rest[i]) { moved = true; break; } if (!moved) continue; const ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z) || 1; for (let i = o; i < o + 9; i += 3) { n.array[i] = x / l; n.array[i + 1] = y / l; n.array[i + 2] = z / l; } } n.needsUpdate = true;
+}
 function bend(mesh, d) { // d: [across, along, which way in (2), how hard]
   if (!mesh.userData.own) { mesh.userData.rest = mesh.geometry.attributes.position.array; mesh.geometry = mesh.geometry.clone(); mesh.userData.own = true; }
   const [u, v, nu, nv, hard] = d, O = mesh.userData.at || { x: 0, y: 0, z: 0 }, at = mesh.geometry.attributes.position, p = at.array, q = mesh.userData.rest, D = Math.min(0.6, (hard - 3) * 0.032) * (Math.abs(nu) > 0.7 ? 0.62 : 1), R = Math.min(1.35, 0.6 + hard * 0.035); if (D <= 0.01) return; let hit = false;
@@ -25,7 +20,7 @@ function bend(mesh, d) { // d: [across, along, which way in (2), how hard]
     const h = hash(x, y, z), k = D * (1 - r) ** 1.6 * (0.6 + 0.8 * h); let mx = p[i] - q[i] + nu * k, my = p[i + 1] - q[i + 1] + (y > 0.7 ? 0.42 : -0.1) * k * (h - 0.2), mz = p[i + 2] - q[i + 2] + nv * k; const l = Math.hypot(mx, my, mz), cap = Math.abs(nu) > 0.7 ? 0.42 : 0.72; if (l > cap) { mx *= cap / l; my *= cap / l; mz *= cap / l; }
     p[i] = q[i] + mx; p[i + 1] = Math.max(q[i + 1] + my, 0.12 - O.y); p[i + 2] = q[i + 2] + mz; hit = true;
   }
-  if (hit) { at.needsUpdate = true; mesh.geometry.computeVertexNormals(); }
+  if (hit) { at.needsUpdate = true; flat(mesh.geometry, q); }
 }
 // ---- parts on the road -----------------------------------------------------
 const junk = [];
@@ -73,9 +68,9 @@ export function burn(L, dt, on) {
   L.flames.visible = true; L.burnT = (L.burnT || 0) + dt; const grow = Math.min(1, 0.35 + L.burnT * 0.2); L.flames.children.forEach((m, i) => { if (i === 9) { m.material.opacity = 0.4 + Math.random() * 0.15; return; } const f = 0.7 + 0.3 * Math.sin(L.burnT * (11 + i) + m.userData.p) + rand(-0.12, 0.12); m.scale.set(grow * (0.7 + f * 0.4), grow * (0.5 + f * (i % 3 ? 1.1 : 0.7)), grow * (0.7 + f * 0.4)); m.rotation.z = Math.sin(L.burnT * 7 + i) * 0.12; });
 }
 const blast = { t: 0, m: new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), l: new THREE.PointLight(0xff9040, 0, 45, 1.5) }, marks = []; blast.m.material.color.setRGB(7, 3.4, 0.9); blast.m.visible = false; scene.add(blast.m, blast.l);
-const charred = lit(new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x1b1815 }));
+const charred = lit(new THREE.MeshLambertMaterial(), { key: 'char', vpars: 'varying vec3 vCP;', vert: 'vCP = position;', fpars: 'varying vec3 vCP;', color: 'float ck = vnoise(vCP.xz * 1.9 + vCP.y * 1.3 + 3.0), cs = vnoise(vCP.zy * 9.0 + vCP.x * 6.0), cf = vnoise(vCP.xz * 31.0 + vCP.y * 27.0); diffuseColor.rgb = mix(vec3(0.036, 0.033, 0.031), vec3(0.105, 0.052, 0.03), smoothstep(0.4, 0.85, ck * 0.7 + cs * 0.3)) * (0.75 + 0.5 * cf); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.143, 0.135), 0.6 * smoothstep(0.55, 0.8, cs * 0.4 + ck * 0.2 + 0.4 * cf));' });
 export function explode(L, quiet = false) {
-  for (let k = 0; k < 6; k++) shatter(L, k, true); for (const [n, m] of Object.entries(L.parts)) if (!m.userData.gone && (n !== 'doorRB' && n !== 'trunk')) drop(L, m, rand(5, 9), quiet); L.dark.both = true; for (const m of [L.body, ...Object.values(L.parts)]) m.material = charred; L.dead = true; burn(L, 0, false); if (quiet) return;
+  for (let k = 0; k < 6; k++) shatter(L, k, true); for (const [n, m] of Object.entries(L.parts)) if (!m.userData.gone && (n !== 'doorRB' && n !== 'trunk')) drop(L, m, rand(5, 9), quiet); L.dark.both = true; for (const m of [L.body, ...Object.values(L.parts)]) m.material = charred; for (const w of L.rubber) w.rim.material = w.tire.material = charred; L.dead = true; burn(L, 0, false); if (quiet) return;
   L.hopV = 5.2; const p = _p.set(L.x, 1.2, L.z).clone(); blast.t = 0.45; blast.m.position.set(p.x, 3.4, p.z); blast.l.position.set(p.x, 3, p.z); blast.m.visible = true;
   for (let i = 0; i < 16; i++) puff(V(p.x + rand(-1.4, 1.4), rand(0.6, 3), p.z + rand(-1.4, 1.4)), i < 7 ? 0xff8a30 : i < 11 ? 0x4a3a30 : 0x18181a, rand(1.6, 3), i < 7 ? rand(0.4, 0.8) : rand(1.6, 2.8), i < 7 ? 0.9 : 0.7);
   for (let i = 0; i < 46; i++) { const a = rand(0, 6.28), s = rand(3, 13); particle(p, Math.sin(a) * s, rand(3, 11), Math.cos(a) * s, rand(0.03, 0.12), i % 3 ? 0x1c1c1e : i % 2 ? 0x8b8f96 : 0xff9a40, rand(3, 8)); } snd.play('boom', p);
