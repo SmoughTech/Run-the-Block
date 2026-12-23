@@ -9,6 +9,7 @@ import { gunModel } from './people.js';
 import { ITEMS, ITEM_BY_N, BOLT, fly, SLOTS, PACK } from '../shared/items.js';
 import { WEAPONS } from '../shared/config.js';
 import { levelOf } from '../shared/classes.js';
+import { TRUNK, SMALLS, isBig } from '../shared/car.js';
 import { live } from './cars.js';
 import * as snd from './audio.js';
 let send, S, api; export function setup(o) { ({ send, S, api } = o); wire(); }
@@ -74,6 +75,21 @@ function bagDraw() {
   $('bagslots').innerHTML = Array.from({ length: max }, (_, i) => { const s = m.inv[i]; return s ? `<button data-s="${i}" class="${i === sel ? 'on' : ''}">${cell(s[0], s[1])}</button>` : '<button disabled class="empty">Empty</button>'; }).join('');
   const s = m.inv[sel], I = s && ITEMS[s[0]]; $('bagabout').innerHTML = s ? `<h3>${I.name}</h3><p>${I.about}.</p><div>${I.worn || I.group === 'Ammo' ? '' : '<button data-a="use">Use</button><button data-a="ready" class="ghost">Put on Z</button>'}<button data-a="drop" class="ghost">Drop</button></div>` : `<p>${m.inv.length ? 'Pick something to use it, drop it or put it on the Z key.' : 'Nothing yet. Items are sold at your base and at gun stores, and dropped by whoever dies carrying them.'}</p><p>To trade, hold <kbd>F</kbd> beside somebody on your side.</p>`;
   const can = Object.entries(ITEMS).filter(([, I]) => I.make && S.fx?.has(I.make)); $('bagmake').innerHTML = can.length ? `<h3>Make</h3><p>Each takes a box of supplies. ${S.me.crate ? 'You are holding one' : 'Hold one to start'}.</p><div>${can.map(([k, I]) => `<button data-m="${k}" ${S.me.crate && levelOf(m.xp) >= I.lvl ? '' : 'disabled'}>${I.name}${levelOf(m.xp) < I.lvl ? ` <em>level ${I.lvl}</em>` : ''}</button>`).join('')}</div>` : '';
+}
+// ---- what you carry, as a list beside another window. put: each thing is a button that puts it in a trunk; no says when there is no room
+export function carryHtml(put = false, no = () => false) {
+  const m = S.me; if (!m) return ''; const max = m.inv.some((x) => x[0] === 'pack') ? PACK : SLOTS, row = (k, id, s, big, name, note, wide) => (put ? `<button data-k="${k}" data-i="${id}" data-s="${s}" class="${wide ? 'wide' : ''}" ${no(big) ? 'disabled' : ''}><b>${name}</b>${note ? `<em>${note}</em>` : ''}</button>` : `<div class="${wide ? 'wide' : ''}"><b>${name}</b>${note ? `<em>${note}</em>` : ''}</div>`), bag = S.self?.bag;
+  const guns = Object.entries(m.guns).map(([w, o]) => row('gun', w, 0, false, WEAPONS[w].name, WEAPONS[w].melee ? '' : `${o.mag} loaded, ${o.res} spare`, true)), top = [...guns, bag ? row('bag', '', 0, true, 'Money bag', `$${bag}`, true) : '', m.crate ? row('box', '', 0, true, 'Box of supplies', 'in your hands', true) : ''];
+  return `${top.join('')}<p class="wide">${m.inv.length} of ${max} pockets full${put ? '' : `. ${m.band} of ${m.maxb} bandages`}</p>${m.inv.map(([id, n], i) => row('item', id, i, false, ITEMS[id].name, n > 1 ? 'x' + n : '')).join('')}${put ? '' : '<div class="empty">Empty</div>'.repeat(Math.max(0, max - m.inv.length))}`;
+}
+// ---- the trunk, open in front of you
+const paint = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
+const called = (q) => (q.w === 'cash' ? `Money bag` : WEAPONS[q.w]?.name || nameOf(q.w).replace(/^./, (c) => c.toUpperCase())), note = (q) => (q.w === 'cash' ? '$' + q.v : WEAPONS[q.w] ? (levelOf(S.me?.xp || 0) < WEAPONS[q.w].lvl ? `unlocks at level ${WEAPONS[q.w].lvl}` : WEAPONS[q.w].melee ? '' : `${Math.max(0, q.v - 1)} loaded`) : q.v > 1 ? 'x' + q.v : '');
+export function trunkDraw(L, over, x, y) {
+  const H = L?.open ? L.hold || [] : [], b = H.filter((q) => isBig(q.w)).length, s = H.length - b; paint('trunkroom', `${b} of ${TRUNK} bags and boxes, ${s} of ${SMALLS} guns and items`);
+  paint('trunkhas', H.map((q, i) => `<button data-n="${i}" data-w="${q.code}"><b>${called(q)}</b>${note(q) ? `<em>${note(q)}</em>` : ''}</button>`).join('') || '<p class="wide">Nothing yet. Click something you carry to put it in.</p>');
+  for (const e of $('trunkhas').children) e.classList.toggle('on', +e.dataset.n === over && !!e.dataset.n); paint('trunkmine', carryHtml(true, (big) => !L?.open || (big ? b >= TRUNK : s >= SMALLS)));
+  const q = H[over], tip = $('trunktip'); tip.hidden = !q; $('trunk').classList.toggle('over', !!q); if (q) { tip.textContent = `Take the ${called(q).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}${note(q) ? ` (${note(q)})` : ''}`; tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
 }
 export function gotTrade(m) { if (m.off) { T = null; if (m.why) log(m.why, 'dead'); if (m.done) snd.play('cash'); if (api.screen() === 'trade') api.play(); return; } const first = !T; T = m; if (first) { $('tradecash').value = ''; api.show('trade'); } tradeDraw(); }
 function tradeDraw() {

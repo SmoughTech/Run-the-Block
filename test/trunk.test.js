@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
 import { Human } from '../server/player.js';
 import { put, count, drop } from '../server/items.js';
-import { useTrunk, tossKey, lid, load, bigs } from '../server/trunk.js';
+import { useTrunk, tossKey, stash, lid, load, bigs } from '../server/trunk.js';
 import { newCar, layout, overTrunk, TRUNK, SMALLS } from '../shared/car.js';
 import { writeCar, readCar, CAR_BYTES } from '../shared/protocol.js';
 import { xpFor } from '../shared/classes.js';
@@ -35,4 +35,12 @@ test('what you throw at an open trunk lands in it, from close by and from across
 test('the money goes where the car goes, the lid shuts as it drives off, and a wreck spills it', () => {
   const { g, h, a, c } = scene(); lid(g, c, true); load(g, c, 'cash', 400); load(g, c, 'cash', 200); c.seats[0] = a; a.car = c; a.seat = 0; c.vz = 9; g.step(); assert.ok(!c.open); assert.equal(c.hold.length, 2); g.cars.leave(a); a.x = c.x; a.z = c.z - 30; g.cars.blow(c); assert.equal(c.hold.length, 0); run(g, 4); assert.equal(g.pickups.filter((p) => p.type === 'cash' && p.tile < 0).reduce((s, p) => s + p.v, 0), 600); assert.ok(h);
   const d = new DataView(new ArrayBuffer(CAR_BYTES)), k = newCar(3, 1, 2, 0, 0, false); k.open = true; writeCar(d, 0, k, 0); assert.ok(readCar(d, 0).open); assert.ok(overTrunk(k, { x: 1, y: 1, z: 2 - 1.8, vy: -1 })); assert.ok(!overTrunk(k, { x: 1, y: 1, z: 2 + 1.8, vy: -1 }));
+});
+test('clicking things in and out of an open trunk', () => {
+  const { g, h, a, c } = scene(), put1 = (...x) => { g.time += 1; stash(h, ...x); }; h.arm('ak47', { mag: 20, res: 0 }); put(h.inv, 'frag', 2); a.bag = 700; a.bags = 2; const frag = () => h.inv.findIndex((s) => s.i === 'frag');
+  put1('bag'); assert.equal(c.hold.length, 0, 'it is shut'); lid(g, c, true); put1('bag'); assert.equal(a.bag, 350); put1('gun', 'ak47'); assert.equal(a.weapon, 'pistol'); assert.ok(!h.owned.ak47); put1('item', 'frag', frag() + 1); assert.equal(count(h, 'frag'), 2, 'that is not what is in that pocket'); put1('item', 'frag', frag()); assert.equal(count(h, 'frag'), 0);
+  assert.deepEqual(c.hold, [{ type: 'cash', v: 350 }, { type: 'ak47', v: 21 }, { type: 'i:frag', v: 2 }]); put1('gun', 'shotgun'); put1('gun', '__proto__'); put1('item', 'frag', 0); put1('nonsense'); assert.equal(c.hold.length, 3, 'nothing he does not have');
+  assert.ok(h.lift()); put1('box'); assert.equal(a.crate, 0); assert.equal(a.weapon, 'pistol'); assert.equal(c.hold.at(-1).type, 'i:supplies'); assert.ok(!g.pickups.some((p) => p.type === 'i:supplies' && Math.hypot(p.x - a.x, p.z - a.z) < 3));
+  h.arm('shotgun', { mag: 5, res: 0 }); const n = g.pickups.length; E(g, h, 1); assert.equal(h.owned.ak47.mag, 20); assert.deepEqual(c.hold.at(-1), { type: 'shotgun', v: 6 }, 'the gun it replaces stays in the trunk'); assert.equal(g.pickups.length, n);
+  while (bigs(c) < TRUNK) load(g, c, 'cash', 1); put1('bag'); assert.equal(a.bag, 350, 'full'); while (c.hold.length < TRUNK + SMALLS) load(g, c, 'pistol', 1); put1('gun', 'ak47'); assert.ok(h.owned.ak47); a.z -= 8; c.hold = []; put1('gun', 'ak47'); assert.ok(h.owned.ak47, 'too far away');
 });

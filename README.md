@@ -84,7 +84,7 @@ There are 12 weapons beyond the first four and more than 40 items: medicine, exp
 
 ### Trunks and throwing
 
-E at the back of a car lifts the trunk lid. A trunk holds five money bags or boxes, and six guns or smaller items on top. Look at something in it and press E to take it, or look away and press E to shut it. X throws your gun (or the ready item) and 3 throws your money bag; near an open trunk they fly into it. The lid slams shut when the car drives off, whoever has the car has what is in it, and a car that blows up spills it all.
+E at the back of a car lifts the trunk lid. A trunk holds five money bags or boxes, and six guns or smaller items on top. The view moves in over it and you get a mouse pointer: click something you carry to put it in, or something in the trunk to take it out. A gun you take swaps with the one you had. E shuts the trunk, Esc leaves it open. X throws your gun (or the ready item) and 3 throws your money bag; near an open trunk they fly into it. The lid slams shut when the car drives off, whoever has the car has what is in it, and a car that blows up spills it all.
 
 ### Upper floors and drug facilities
 
@@ -142,7 +142,7 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | Ctrl or V twice | Roll |
 | Right / left mouse | Aim (slows you down) / fire (doesn't) |
 | 1 / 2 or wheel, R | Two-handed weapon / sidearm, reload |
-| E | Get in or out of a car, take a weapon or money, use a facility; at the back of a car, open or shut the trunk and take what you look at; hold to patch up a teammate |
+| E | Get in or out of a car, take a weapon or money, use a facility; at the back of a car, open the trunk and look in, and shut it again; hold to patch up a teammate |
 | X | Throw the gun in your hands. With no gun out, throw the ready item |
 | 3 | Throw the money bag |
 | H (hold) | Bandage yourself |

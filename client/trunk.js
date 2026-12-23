@@ -9,7 +9,7 @@ import { live, take, split } from './cars.js';
 import { gunModel, bagGeo } from './people.js';
 import { model } from './items.js';
 import * as snd from './audio.js';
-const _w = new THREE.Vector3();
+const _w = new THREE.Vector3(), _m = new THREE.Vector2();
 export const nameCode = (w) => (w === CASH ? 'cash' : w === BOLT ? 'bolt' : ITEM_BY_N[w] ? 'i:' + ITEM_BY_N[w] : WEAPON_BY_ID[w]);
 function thing(w, k) {
   const g = new THREE.Group(); let m;
@@ -25,9 +25,14 @@ export function gotTrunk([, i, open, hold]) {
   L.open = !!open; L.hold = hold.map(([w, v]) => ({ w: nameCode(w), code: w, v })); const at = layout(L.hold.map((q) => q.w));
   L.load = L.hold.map((q, k) => { const o = thing(q.w, k); q.at = at[k]; if (o.wide) at[k] = [0, at[k][1] + 0.02 * k, at[k][2]]; q.at = at[k]; o.position.set(...at[k]); L.tilt.add(o); return o; });
 }
-// the thing in an open trunk that the crosshair is closest to, or -1
-export function aimed(L, cam) {
-  let b = -1, r = 0.2; if (!L?.open || !L.load) return -1;
+// the thing in an open trunk under the mouse, or failing that the closest to it, or -1
+const ray = new THREE.Raycaster();
+export function pointed(L, x, y, camera) {
+  if (!L?.open || !L.load?.length) return -1; ray.setFromCamera(_m.set(x, y), camera); const h = ray.intersectObjects(L.load, true)[0]; if (h) for (let o = h.object; o; o = o.parent) { const k = L.load.indexOf(o); if (k >= 0) return k; }
+  const o = ray.ray.origin, d = ray.ray.direction; return aimed(L, { x: o.x, y: o.y, z: o.z, dx: d.x, dy: d.y, dz: d.z });
+}
+function aimed(L, cam) {
+  let b = -1, r = 0.12;
   L.load.forEach((o, k) => {
     _w.set(...L.hold[k].at); L.tilt.localToWorld(_w); const x = _w.x - cam.x, y = _w.y - cam.y, z = _w.z - cam.z, t = x * cam.dx + y * cam.dy + z * cam.dz; if (t < 0) return;
     const d = Math.hypot(x - cam.dx * t, y - cam.dy * t, z - cam.dz * t) - (isBig(L.hold[k].w) ? 0 : 0.05); if (d < r) { r = d; b = k; }

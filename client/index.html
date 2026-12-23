@@ -45,7 +45,8 @@
   <div class="mapwrap"><canvas id="big" width="1400" height="1400"></canvas></div>
   <aside><h2 id="maptitle"></h2><p id="maphint"></p><div id="mapinfo"></div><button id="deploy" hidden></button><button id="mapchar" class="ghost">Character and outfits</button><button id="mapside" class="ghost">Change side</button></aside>
 </section>
-<section id="shop" class="screen" hidden><h2 id="shopname"></h2><p id="shopcash"></p><div id="goods"></div><p class="hint">B or Esc to leave</p></section>
+<section id="shop" class="screen" hidden><h2 id="shopname"></h2><p id="shopcash"></p><div class="shoprow"><div id="goods"></div><aside><h3>You are carrying</h3><div id="shopbag" class="carry"></div></aside></div><p class="hint">B or Esc to leave</p></section>
+<section id="trunk" class="screen" hidden><div id="trunktip" hidden></div><aside><h2>Trunk</h2><p id="trunkroom" class="hint"></p><h3>In the trunk</h3><div id="trunkhas" class="carry"></div><h3>You are carrying</h3><div id="trunkmine" class="carry"></div><footer><button id="trunkshut">Close trunk (E)</button><button id="trunkleave" class="ghost">Leave it open (Esc)</button></footer></aside></section>
 <section id="craps" class="screen" hidden><div class="crbar"><span id="crpt">OFF</span><span id="crhist"></span><b id="crsay"></b><span id="crwith"></span></div><div id="felt"></div><div class="crbar"><div id="chips"></div><span>Cash <b id="crcash"></b></span><span>On the table <b id="crbets"></b></span><button id="cragain" class="ghost">Same bets again</button><button id="crclear" class="ghost">Take bets down</button><button id="crleave" class="ghost">Leave (Esc)</button><button id="crroll">Roll (Space)</button></div></section>
 <section id="board" class="screen soft" hidden><h2 id="boardtitle"></h2><div id="rows"></div></section>
 <section id="pause" class="screen" hidden>
