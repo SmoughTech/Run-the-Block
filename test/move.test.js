@@ -38,8 +38,8 @@ test('reaching the end of cover and carrying on takes you out of it', () => {
   for (let i = 0; i < 160 && s.cov; i++) { stepMove(s, { b: dir, yaw }, body, DT); if (s.cs) edge = true; } assert.ok(edge, 'it knew it was at the end'); assert.equal(s.cov, 0); const z = s.z; run(s, dir, yaw, 10); assert.ok(Math.abs(s.z - z) > 0.8, 'and kept going');
 });
 test('aiming at the end of a wall leans out and comes back', () => {
-  const w = boxes.find((q) => q.surf === 'metal' && q.h === 2.6), nz = w.maxZ + 1, e = newMove(w.maxX - 0.3, nz); tap(e, 0, Math.PI); run(e, 0, Math.PI, 20); assert.equal(e.cov, 1); assert.notEqual(e.cs, 0); const x = e.x;
-  run(e, BTN.AIM, Math.PI, 20); assert.ok(e.x - x > 0.5, 'leaned past the edge'); assert.equal(e.cov, 1); run(e, 0, Math.PI, 25); assert.ok(Math.abs(e.x - x) < 0.05, 'and back');
+  const w = boxes.find((q) => q.surf === 'metal' && q.h === 2.6), nz = w.maxZ + 1, e = newMove(w.minX + 0.3, nz); tap(e, 0, Math.PI); run(e, 0, Math.PI, 20); assert.equal(e.cov, 1); assert.notEqual(e.cs, 0); const x = e.x;
+  run(e, BTN.AIM, Math.PI, 20); assert.ok(x - e.x > 0.5, 'leaned past the edge'); assert.equal(e.cov, 1); run(e, 0, Math.PI, 25); assert.ok(Math.abs(e.x - x) < 0.05, 'and back');
 });
 test('double tap rolls, out of cover too, and hits walls instead of passing them', () => {
   const s = open(); tap(s, BTN.FWD, 0); tap(s, BTN.FWD, 0); assert.ok(s.roll > 0); const z = s.z; run(s, BTN.FWD, 0, 16); assert.ok(s.z - z > 2.5 && s.z - z < 5, `${s.z - z}`); run(s, 0, 0, 20); assert.ok(s.roll === 0);

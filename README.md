@@ -66,7 +66,7 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 - **Cash runs.** Each business also puts a bag of money by the safe in its back room from time to time. Carry it to your headquarters: you keep 30% to spend on weapons and upgrades, and the gang banks 70%. If you die, you drop the bag and anyone can take it.
 - **Pocket and gang money.** Gang members keep 60% of what they are paid for kills, captures and patching people up; the other 40% goes to the gang. Each time a player comes back after dying it costs the gang $50, or whatever it has left.
 - **Bubble craps.** Each hideout has a machine: stand at it and press E. The dice are thrown by a physics simulation on the server, and it takes line, come, odds, place, buy, lay, field, hardway, one-roll, hop, small/tall/all, fire, doubles and repeater bets, plus a $5 jackpot bet. Both hideouts share one jackpot, which grows with losing bets and carries over between wars. It is played only with money earned in the game.
-- **Your street is defended.** Each headquarters has barricades to spawn behind and guards on post. The precinct has a guard house at each end of its street. The barriers in the road drop only for a car with an officer driving, so a stolen squad car will not get you in or out. Green lights mark the ways through the barricades and red lights mark what is blocked. Friends of each gang hang around the hideout. They count as civilians, so leave them alone.
+- **Your street is defended.** Each headquarters has barricades to spawn behind and guards on post. The precinct has a guard house at each end of its street. The barriers in the road drop only for a car with an officer driving, so a stolen squad car will not get you in or out. Green lights mark the ways through the barricades and red lights mark what is blocked. Friends of each gang hang around the hideout. They count as civilians, so leave them alone. Each hideout has a guard house of scrap at both ends of its street, with a barricade on wheels that rolls aside only for a car driven by one of its own gang.
 - Each gang keeps at least **10 AI crew** besides its guards. Losses below that are replaced for free, one every few seconds.
 - Businesses pay the gang. That money buys a bigger crew and better guns. **A gang that banks $250,000 wins the war**, as does one that holds 24 of the 36 businesses for 15 minutes.
 - **Police** (up to 12 players) earn by shutting down businesses. An officer who stays inside for about 12 seconds with no gang members there closes it, and it then belongs to nobody. A closed business pays nobody.
@@ -109,9 +109,17 @@ There is no health bar. Rounds hit one of 14 body parts and the organs inside th
 
 ### Cars
 
-Walk up to a parked car and press E. Cars are heavy: they take time to stop, lean in corners and get damaged in crashes. You can shoot out of the windows: passengers with anything, the driver with a pistol or an SMG. Cars left behind go back where they were parked. Your recruit rides with you.
+There are three ways to get one:
 
-The AI drives too. Gang crews, officers and some bystanders take a car when they have more than about 110 m to go, share it when they are on the same job, and stop and get out when they meet trouble. At most 18 gang and police cars and 8 bystanders' cars are on the move at once (`server/drive.js`).
+- **Steal one.** Ten small parking lots and a tow yard (P and T on the map) hold up to seven cars between them. Another turns up about every 75 seconds on an empty lot nobody is watching. They only start with **thieves tools** ($120, never used up), which take five seconds. After that anybody can drive it. Left alone for ten minutes, a stolen car is gone.
+- **Buy one.** Your base has a garage on the street with a wide door. A car costs $900 and waits inside with its own key. Whoever carries the key can drive it. The key can be dropped, traded, left in a trunk, and falls to the ground when you die. Without it, thieves tools take nine seconds. A bought car stays where you leave it until it is wrecked. Each gang can have eight out.
+- **Take a police car.** Only an officer can start one or turn it off (K). They keep running when an officer gets out, so one that was left on is anybody's.
+
+**Repairs.** Any garage fixes engine, tires and body for money: your base's, or the GARAGE and the CHOP SHOP in the city. The precinct's garage is free for police. Garages also sell armor plates, nitrous, spare tires, engine parts and tools. To fix a car on the street you need a Driver's outfit, repair tools, and the part, in your pockets or in that car's trunk.
+
+Cars are heavy: they take time to stop, lean in corners and get damaged in crashes. You can shoot out of the windows: passengers with anything, the driver with a pistol or an SMG.
+
+AI officers drive too. They take a police car when they have more than about 110 m to go, share it when they are on the same job, and stop and get out when they meet trouble. Answering a call, they may leave it running. AI gang members and bystanders walk.
 
 Police cars wait around the precinct. From the front seats, L switches the lights and G the siren. Both start off, and stay as you left them when you get out. AI officers use them when they answer a call.
 
@@ -153,6 +161,7 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | Z / J | Use the ready item / switch to the next one |
 | Y / N | Answer an invitation |
 | L / G | Police car: lights / siren |
+| K | At the wheel: start the car. Officers also turn police cars off |
 | B | Shop, at your base or an outpost your gang holds |
 | M / Q | Open or close the map (you can keep moving; hold Alt for the mouse) / mark a spot |
 | Enter / T | Talk to your side / everyone |

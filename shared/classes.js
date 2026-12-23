@@ -17,7 +17,7 @@ export const NODES = [
   N('surgeon', 'doctor', 'Surgeon', 'Chief Surgeon', 'Brings back teammates who died in the last 25 seconds', ['revive']),
   N('combat', 'medic', 'Combat Medic', 'Tactical Medic', 'Patches up in under a second. Drags people at full speed', ['rush']),
   N('guardian', 'combat', 'Guardian', 'Guardian', 'Teammates within 9 metres slowly heal and stop bleeding', ['aura']),
-  N('driver', null, 'Driver', 'Pursuit', 'Cars pull away harder and go faster', ['tune']),
+  N('driver', null, 'Driver', 'Pursuit', 'Cars pull away harder and go faster. Can repair cars with tools and parts', ['tune', 'fix']),
   N('wheelman', 'driver', 'Wheelman', 'Interceptor', 'Any car you drive slowly mends itself', ['mend']),
   N('getaway', 'wheelman', 'Getaway King', 'Pursuit Ace', 'Your tires cannot be shot out', ['solid']),
   N('warrior', 'driver', 'Road Warrior', 'Riot Driver', 'Your car takes half damage. Fire rifles and shotguns from the wheel', ['plate', 'heavy']),

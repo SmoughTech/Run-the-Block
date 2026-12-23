@@ -73,6 +73,8 @@ export const BASEFURN = [...NEST(1), ...NEST(2), [1, 'crate', 1, 2.2, -7.9, -6.9
 export const OPEN = [0.35, 7.6], LOOKFURN = [...NEST(1), ...NEST(2), [0, 'crate', 6, 7.2, -7.7, -6.5, 1.1], [0, 'crate', 5.2, 6.4, 6.2, 7.4, 1.1], [1, 'crate', 8, 9.2, -7.7, -6.5, 1.1], [2, 'crate', 7.4, 8.6, 6.2, 7.4, 1.1], [3, 'sand', 3.2, 3.9, -17, -13.5, 1.05], [3, 'sand', 3.2, 3.9, 13.5, 17, 1.05], [3, 'sand', 3.2, 3.9, -6, -3, 1.05], [3, 'sand', 3.2, 3.9, 3, 6, 1.05], [3, 'vent', 7, 8.8, -12, -10.2, 1.25], [3, 'vent', 7, 8.2, 10.4, 11.8, 1.1]];
 // The second floor of a base, and of the lookout facing it, runs on into the buildings at both corners of the block.
 // The only way there is through the middle: up the stairs, and then along. FRONT: windows on the avenue; END: on the side street; WAY: the two doors into each corner.
+// At street level one of those corners is a garage with a wide door on the avenue. THINGS: bench, tire rack, tool chest (d0, d1, l0, l1, h)
+export const GARAGE = { DOOR: [9.8, 16], HEAD: 2.95, BAY: [6.2, 12.9], THINGS: [[12.1, 13, 9.2, 13.4, 0.95], [3, 6.6, 20.2, 21, 1.9], [9.4, 11.4, 20.2, 21, 1.1]] };
 export const WING = { FRONT: [[9.4, 13.6], [15, 19.6]], END: [[1.6, 5.6], [7.4, 11.4]], WAY: [[4.4, 6], [9.6, 11.2]] };
 for (const L of [BASEFURN, LOOKFURN]) for (const s of [-1, 1]) for (const [k, d0, d1, a, b, h] of [['sand', 3, 3.7, 10, 12.8, 1.05], ['sand', 3, 3.7, 15.2, 17.6, 1.05], ['sand', 8, 10.7, 17.6, 18.3, 1.05], ['crate', 11.9, 13.1, 14, 15.2, 1.1]]) L.push([1, k, d0, d1, s > 0 ? a : -b, s > 0 ? b : -a, h]);
 export const furn = (t) => (t.look ? LOOKFURN : t.kind === 'hq' ? BASEFURN : FURN);
@@ -110,8 +112,8 @@ function carve(t) {
   for (const b of buildings) {
     if (b.c !== t.c || b.r !== t.r) continue; const bx0 = b.x - b.w / 2, bx1 = b.x + b.w / 2; if (bx1 < x0 + 0.1 || bx0 > x1 - 0.1) continue;
     const was = b.h; if (t.kind !== 'biz') b.top = null; if (t.look) { b.h = FH * 3 - 0.04; b.tank = null; } if (t.wide) { b.escape = false; b.sign = -1; b.wide = true; }
-    b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1, back, split) => { if (a1 - a0 < 0.05 || c1 - c0 < 0.05) return; pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, y0: split ? FH + 3.4 : 0, h: back && t.look ? clamp(was, 15, 30) : t.tall ? b.h : R.H, color: b.color, roof: !!t.tall && !(t.look && !back) }); if (split) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, y0: 0, h: FH - 0.03, color: b.color, roof: false }); }; if (t.tall) b.gone = true;
-    put(bx0, Math.max(bx0, x0), z0, z1, true); put(Math.min(bx1, x1), bx1, z0, z1, true); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W), false, t.wide); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1, false, t.wide); t.color = b.color;
+    b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1, back, split) => { if (a1 - a0 < 0.05 || c1 - c0 < 0.05) return; pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, y0: split ? FH + 3.4 : 0, h: back && t.look ? clamp(was, 15, 30) : t.tall ? b.h : R.H, color: b.color, roof: !!t.tall && !(t.look && !back) }); if (split && !(split === 2)) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, y0: 0, h: FH - 0.03, color: b.color, roof: false }); }; if (t.tall) b.gone = true;
+    put(bx0, Math.max(bx0, x0), z0, z1, true); put(Math.min(bx1, x1), bx1, z0, z1, true); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W), false, t.wide); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1, false, t.wide && !t.look ? 2 : t.wide); t.color = b.color;
   }
 }
 // the corners: solid at street level, a room with windows on two sides above that, and solid again on top. wall: nobody climbs in from the street
@@ -119,7 +121,8 @@ function wings(t, flank) {
   const R = ROOM, W = R.W, H = t.hz, y = FH, G = WING, box = (d0, d1, l0, l1, y0, y1, low = false) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1, c = collider(Math.min(a, b), Math.max(a, b), t.shopZ + Math.min(l0, l1), t.shopZ + Math.max(l0, l1), y1, 'brick', low, y0); c.up = y0 > 0; c.wall = true; };
   const rows = (L, end, put) => { let at = 0; for (const [a, b] of L) { put(at, a, y, y + 3.4); put(a, b, y, y + R.SILL, true); put(a, b, y + 3, y + 3.4); at = b; } put(at, end, y, y + 3.4); };
   for (const s of [-1, 1]) {
-    box(0, R.D, s * W, s * H, 0, y); box(0, R.D, s * W, s * H, y + 3.4, flank);
+    if (s > 0 && !t.look) { const [g0, g1] = GARAGE.DOOR; box(0, 0.3, W, g0, 0, y); box(0, 0.3, g1, H, 0, y); box(0, 0.3, g0, g1, GARAGE.HEAD, y); box(0, R.D, H - 0.3, H, 0, y); box(R.D - 0.3, R.D, W, H, 0, y); box(0.3, R.D, W, W + 0.2, 0, y); box(0, R.D, W, H, y - 0.22, y); for (const [d0, d1, l0, l1, h] of GARAGE.THINGS) box(d0, d1, l0, l1, 0, h, h < 1.3); } // the garage
+    else box(0, R.D, s * W, s * H, 0, y); box(0, R.D, s * W, s * H, y + 3.4, flank);
     rows(G.FRONT, H, (a, b, ...q) => box(0, 0.3, s * Math.max(a, W), s * b, ...q)); rows(G.END, R.D, (a, b, ...q) => box(a, b, s * (H - 0.3), s * H, ...q));
     if (!t.look) { let at = 0.3; for (const [a, b] of [...G.WAY, [R.D, R.D]]) { if (a > at) box(at, a, s * W, s * (W + 0.2), y, y + 3.4); if (b > a) box(a, b, s * W, s * (W + 0.2), y + 2.4, y + 3.4); at = b; } }
   }
@@ -141,7 +144,8 @@ function upper(t) {
 export function roomSpot(t, back = Math.random() < 0.25) {
   const q = (a, b) => a + Math.random() * (b - a), p = back ? spot(t, q(9.7, t.tall ? 11.2 : 12), q(-3, 6.5)) : spot(t, q(1.2, 8), Math.random() < 0.7 ? q(-3, 1.4) : q(-7, -5.2)); collide(p, 0.42); return p;
 }
-function parkCar(x, z, color, yaw, police = false) { const box = collider(x - 0.9, x + 0.9, z - 2.15, z + 2.15, 1.49, 'metal'); box.car = cars.length; cars.push({ i: cars.length, x, z, color, yaw, police, box }); }
+// kind: 'wild' (stolen off a lot), 'police', or 'buy' (sold at a gang's garage). there: whether it stands in its place now; the server decides
+function parkCar(x, z, color, yaw, police = false, kind = police ? 'police' : 'wild') { const box = collider(x - 0.9, x + 0.9, z - 2.15, z + 2.15, 1.49, 'metal'); box.car = cars.length; cars.push({ i: cars.length, x, z, color, yaw, police, kind, box }); }
 
 // ---- districts: 39 hexagons, one business each -----------------------------
 const S3 = Math.sqrt(3), blocks = [], used = new Set();
@@ -167,19 +171,49 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'EAST OUTPOST', income: 4, n
     t.c = bb[0]; t.r = bb[1]; t.side = side; t.faceX = fx; t.shopZ = zc; t.shopX = fx + side * (SW + 1.2); t.outX = fx + side * 6.5; t.outZ = zc; carve(t);
     if (t.kind === 'hq') { t.capX = t.outX; t.capZ = zc; } else { const p = spot(t, 5.2, 0); t.capX = p.x; t.capZ = p.z; }
     if (t.kind === 'gun') t.posts = [-2.6, 2.6].map((l) => ({ ...spot(t, -1.5, l), yaw: Math.atan2(-t.side, 0) }));
-    if (t.fac === 'P') for (const dz of [-9, -3, 3, 9]) { const z = zc + dz; parkCar(t.shopX, z, 0xd2d6dc, 0, true); }
-    else for (const dz of [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z, sand: t.kind === 'gun' }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
+    if (t.fac === 'P') for (const dz of [-9, -3, 3]) { const z = zc + dz; parkCar(t.shopX, z, 0xd2d6dc, 0, true); }
+    else for (const dz of t.kind === 'hq' ? [-10.5, -5, 5] : [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z, sand: t.kind === 'gun' }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
 }
 for (const h of TILES) if (h.kind === 'hq') { const c = h.c + h.side, t = { look: true, kind: 'look', tall: true, i: h.i, fac: h.fac, name: 'LOOKOUT', neon: h.neon, c, r: h.r, side: -h.side, shopZ: h.shopZ, faceX: blockX0(c) + (h.side > 0 ? SW : BW - SW) }; carve(t); lookouts.push(t); }
 for (const t of TILES) t.near = TILES.filter((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < HEX_R * 1.9).map((o) => o.i);
+let parity = 0, stands = 0; export const clutter = [], lots = [];
 for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const side of [-1, 1]) {
   const x = side < 0 ? blockX0(c) - 1.2 : blockX0(c) + BW + 1.2, z0 = blockZ0(r);
   for (let z = z0 + 5; z < z0 + BD - 4; z += 6.2) {
     if (sr() > 0.42) continue; if (TILES.some((t) => Math.abs(t.shopX - x) < 4 && Math.abs(t.shopZ - z) < 14)) continue;
     const color = sp(CARS), beat = Math.hypot(x, z) < 150; if (TILES.some((t) => t.kind === 'hq' && Math.abs(t.faceX + t.side * 11.5 - x) < 10 && Math.abs(t.shopZ - z) < 29)) continue; // room for the barricades
-    parkCar(x, z, beat && cars.length % 2 ? 0xd2d6dc : color, side < 0 ? Math.PI : 0, !!(beat && cars.length % 2)); // squad cars wait round the precinct
+    parity++; if (beat && parity % 2 && stands < 10) { stands++; parkCar(x, z, 0xd2d6dc, side < 0 ? Math.PI : 0, true); continue; } // squad cars wait round the precinct
+    if (parity % 6 === 0) { clutter.push({ k: 'wreck', x, z, ry: side < 0 ? Math.PI : 0 }); collider(x - 0.9, x + 0.9, z - 2.15, z + 2.15, 1.45, 'metal'); } // everything else on the kerb has been stripped and burned
+    else if (parity % 6 === 3) { clutter.push({ k: 'jersey', x, z, w: 0.62, d: 2.5, h: 1.05 }); collider(x - 0.31, x + 0.31, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
+}
+// ---- open lots between buildings: ten for parking and one tow yard, spread over the map. The only places a car can be stolen
+{
+  const near = [...TILES, ...lookouts], from = [], all = [];
+  for (const q of solid) {
+    if (q.cut || near.some((t) => t.c === q.c && t.r === q.r)) continue; const xs = [...new Set(buildings.filter((b) => b.c === q.c && b.r === q.r && b.x > q.x0 && b.x < q.x1).map((b) => b.x))].sort((a, b) => a - b);
+    xs.forEach((x, k) => { const w = buildings.find((b) => b.c === q.c && b.r === q.r && b.x === x).w; if (k && k < xs.length - 1 && w > 13.5) all.push({ q, x, w, z: (q.z0 + q.z1) / 2, d: q.z1 - q.z0 }); });
+  }
+  for (const t of TILES) if (t.kind === 'hq') from.push({ x: t.outX, z: t.shopZ });
+  while (lots.length < 11 && all.length) { let best = null, bd = -1; for (const l of all) { const d = Math.min(...from.map((o) => Math.hypot(o.x - l.x, o.z - l.z))); if (d > bd) { bd = d; best = l; } } all.splice(all.indexOf(best), 1); from.push(best); lots.push(best); }
+  lots.reduce((a, b) => (b.w > a.w ? b : a)).tow = true;
+  for (const l of lots) {
+    const { q, x, w, z } = l; q.cut = true; for (const [x0, x1] of [[q.x0, x - w / 2], [x + w / 2, q.x1]]) solid.push({ ...q, cut: false, x0, x1 }); for (let i = buildings.length - 1; i >= 0; i--) if (buildings[i].c === q.c && buildings[i].r === q.r && buildings[i].x === x) buildings.splice(i, 1); delete l.q;
+    const put = (k, u, v, a, b, h, o = {}) => { clutter.push({ k, x: x + u, z: z + v, w: a, d: b, h, ...o }); collider(x + u - a / 2, x + u + a / 2, z + v - b / 2, z + v + b / 2, h, k === 'jersey' || k === 'block' ? 'concrete' : 'metal', h < 1.3); };
+    l.bays = Math.floor((w - 1) / 2.9); const bay = (i) => (i - (l.bays - 1) / 2) * 2.9, pole = aveX(q.c) + PX / 2 - x, n = Array.from({ length: l.bays - 1 }, (_, i) => i).filter((i) => Math.abs(bay(i) - pole) > (l.tow ? 4.2 : 1.9)).sort((a, b) => Math.abs(bay(a)) - Math.abs(bay(b)))[0], go = bay(n); /* clear of the street lamp out front */ l.car = cars.length; parkCar(x + bay(n), z, sp2(l), lots.indexOf(l) % 2 ? 0 : Math.PI);
+    if (l.tow) { const e = w / 2 - 1.6; for (const s of [-1, 1]) { put('wreck', s * (w / 2 - 1.3), 9.5, 1.8, 4.3, 1.45, { ry: 0 }); put('wreck', s * (w / 2 - 1.3), -9.5, 1.8, 4.3, 1.45, { ry: Math.PI }); for (const [a, b] of [[-w / 2, go - 3.5], [go + 3.5, w / 2]]) put('fence', (a + b) / 2, s * (l.d / 2 - 0.4), b - a, 0.12, 2.2); } put('container', e - 0.2, 15.6, 2.4, 5.6, 2.6, { color: 0x8c7a52 }); }
+    else { if (l.bays > 3) put('wreck', bay(l.bays - 1), 0, 1.8, 4.3, 1.45, { ry: 0 }); for (const s of [-1, 1]) put('block', s * (w / 2 - 0.8), s * (l.d / 2 - 1), 1, 1, 1.1); put('drum', w / 2 - 0.7, 6 * (lots.indexOf(l) % 2 ? 1 : -1), 0.7, 0.7, 0.95, { color: 0x3b5d72 }); }
+  }
+}
+function sp2(l) { return [0xa3261e, 0x2b5ea7, 0x2f2f33, 0xd9d9d9, 0x1f3d2c, 0x7a7f86, 0xf2b818][lots.indexOf(l) % 7]; }
+// what the two gangs sell, eight of each, delivered in the bay of the garage. They are only ever there once somebody has paid
+export const KEYS = []; for (const t of TILES) if (t.kind === 'hq' && t.fac !== 'P') [0x101216, 0xa3261e, 0x1f3d2c, 0x2b5ea7, 0xd9d9d9, 0x7a7f86, 0x5b2a6e, 0xc06a1c].forEach((color) => { const p = spot(t, ...GARAGE.BAY); parkCar(p.x, p.z, color, t.side * Math.PI / 2, false, 'buy'); const c = cars[cars.length - 1]; c.fac = t.fac; });
+{ const order = { wild: 0, police: 1, buy: 2 }; cars.sort((a, b) => order[a.kind] - order[b.kind] || a.i - b.i); cars.forEach((c, i) => { const l = lots.find((l) => l.car === c.i && !l.set); if (l) { l.car = i; l.set = true; } c.i = c.box.car = i; c.there = c.kind !== 'buy'; if (c.kind === 'buy') { c.box.off = true; c.key = 'key' + KEYS.push(i); } }); }
+// where cars are looked after: { t, home } for whoever stands there. home: a base's own garage. The GARAGE and the CHOP SHOP out in the city serve anybody
+export function garageAt(x, z) {
+  for (const t of TILES) { if (Math.abs(x - t.faceX) > 22 || Math.abs(z - t.shopZ) > 24) continue; const d = depthIn(t, x), l = z - t.shopZ;
+    if (t.kind === 'hq') { if (d > -8 && d < ROOM.D && l > (d > 0 ? ROOM.W : 7.5) && l < 20) return { t, home: true }; } else if ((t.name === 'GARAGE' || t.name === 'CHOP SHOP') && d > -9 && d < ROOM.D && Math.abs(l) < 11) return { t, home: false }; } return null;
 }
 for (const q of solid) if (!q.cut) collider(q.x0, q.x1, q.z0, q.z1, 200, 'brick');
 
@@ -189,34 +223,45 @@ for (const t of TILES) if (t.kind === 'hq' && t.fac !== 'P') {
   const put = (k, a, dz, w, d, h) => { const x = t.faceX + t.side * (11.5 + a), z = t.shopZ + dz; props.push({ k, x, z, w, d, h, s: props.length }); collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, k === 'sand' ? 'concrete' : k === 'crate' ? 'brick' : 'metal', h < 1.3); };
   t.posts = [];
   for (const e of [-1, 1]) {
-    put('wreck', -5.5 * e, 19 * e, 4.3, 1.8, 1.45); put('drum', -2.9 * e, 18.6 * e, 0.7, 0.7, 0.95); put('box', 5 * e, 19.2 * e, 5.6, 2.4, 2.6); put('sand', 9.2, 18.4 * e, 1.9, 0.7, 1.1); put('crate', -10.3, 18.8 * e, 1.3, 1.3, 1.25);
-    put('sand', -0.9 * e, 14 * e, 3, 0.7, 1.1); put('crate', 6.3 * e, 13.2 * e, 1.3, 1.3, 1.25); put('drum', 5.2 * e, 13.4 * e, 0.7, 0.7, 0.95);
-    put('sand', -2.6, 7.2 * e, 2.6, 0.7, 1.1); put('crate', 3.2, 5.2 * e, 1.3, 1.3, 1.25); put('drum', 2.2, 5.6 * e, 0.7, 0.7, 0.95);
-    t.posts.push({ x: t.faceX + t.side * (11.5 - 0.9 * e), z: t.shopZ + 12.9 * e, yaw: e > 0 ? 0 : Math.PI }, { x: t.faceX + t.side * (11.5 + 8.9), z: t.shopZ + 17 * e, yaw: e > 0 ? 0 : Math.PI });
+    // the lane by the building is shut for good; the one across the street has a guard house and a barricade on wheels
+    put('box', -4.2, 17.6 * e, 5.6, 2.4, 2.6); put('drum', -7.45, 18.4 * e, 0.7, 0.7, 0.95); put('crate', -10.2, 18.6 * e, 1.3, 1.3, 1.25); put('sand', 9.2, 18.4 * e, 1.9, 0.7, 1.1);
+    if (e < 0) put('sand', -0.9, -13.6, 3, 0.7, 1.1); put('crate', 9.8, 12.4 * e, 1.3, 1.3, 1.25); put('drum', 8.7, 12.2 * e, 0.7, 0.7, 0.95);
+    put('sand', -2.6, 7.2 * e, 2.6, 0.7, 1.1); put('crate', 0.1, 5.2 * e, 1.3, 1.3, 1.25); put('drum', -0.9, 5.6 * e, 0.7, 0.7, 0.95);
+    t.posts.push({ x: t.faceX + t.side * 11.5, z: t.shopZ + 18.2 * e, yaw: e > 0 ? 0 : Math.PI }, { x: t.faceX + t.side * (11.5 + 8.9), z: t.shopZ + 17 * e, yaw: e > 0 ? 0 : Math.PI });
   }
 }
 // ---- the precinct: a guard house in the middle of the road at each end of its street, with a gate on either side of it.
 // Behind each gate a steel barrier comes up out of the road. It is down only for a car with an officer at the wheel; people walk round by the pavement.
-export const GATE = { Z: 18.2, HW: 1, HD: 1.4, SILL: 1.05, H: 2.7, IN: 1.15, OUT: 7.3, UP: 1.02, RISE: 1.15 }, gates = [];
-export const precinct = TILES.find((t) => t.fac === 'P'), roadX = precinct.faceX + precinct.side * 11.5;
-{
-  const t = precinct, G = GATE, at = (a0, a1, z0, z1, h, surf, low, y0) => collider(roadX + a0, roadX + a1, t.shopZ + Math.min(z0, z1), t.shopZ + Math.max(z0, z1), h, surf, low, y0);
-  const put = (k, a, dz, w, d, h) => { props.push({ k, x: roadX + a, z: t.shopZ + dz, w, d, h, s: props.length }); at(a - w / 2, a + w / 2, dz - d / 2, dz + d / 2, h, k === 'steel' || k === 'cone' ? 'metal' : 'concrete', true); };
-  t.posts = [];
-  for (const e of [-1, 1]) {
-    const o = (G.Z + G.HD) * e, n = (G.Z - G.HD) * e, w = 0.14 * e, S = G.SILL; // o faces out to the city, n into the yard, where the doorway is
+export const GATE = { Z: 18.2, HW: 1, HD: 1.4, SILL: 1.05, H: 2.7, IN: 1.15, OUT: 7.3, UP: 1.02, RISE: 1.15, ROLL: 6 }, gates = [];
+function hut(at, G, e) {
+  const o = (G.Z + G.HD) * e, n = (G.Z - G.HD) * e, w = 0.14 * e, S = G.SILL; // o faces out to the city, n into the yard, where the doorway is
     at(-G.HW, G.HW, o, o - w, S, 'concrete', true); for (const s of [-1, 1]) { at(s > 0 ? G.HW - 0.14 : -G.HW, s > 0 ? G.HW : 0.14 - G.HW, o, n, S, 'concrete', true); at(s > 0 ? 0.5 : -G.HW, s > 0 ? G.HW : -0.5, n, n + w, S, 'concrete', true); for (const q of [o - w / 2, n + w / 2]) at(s * (G.HW - 0.07) - 0.07, s * (G.HW - 0.07) + 0.07, q - 0.07, q + 0.07, G.H, 'metal'); }
     at(-G.HW - 0.2, G.HW + 0.2, o, n, G.H + 0.2, 'metal', false, G.H);
+}
+export const precinct = TILES.find((t) => t.fac === 'P'), roadX = precinct.faceX + precinct.side * 11.5;
+{
+  // a gang's: the same hut knocked together out of whatever there was, and one barricade that rolls aside in front of it
+  for (const t of TILES) if (t.kind === 'hq' && t.fac !== 'P') for (const e of [-1, 1]) {
+    const G = GATE, X = t.faceX + t.side * 11.5, at = (a0, a1, z0, z1, h, surf, low, y0) => collider(X + a0, X + a1, t.shopZ + Math.min(z0, z1), t.shopZ + Math.max(z0, z1), h, surf, low, y0); hut(at, G, e);
+    const s = t.side, z = (G.Z + G.HD + 0.45) * e, span = (a, b) => [Math.min(a * s, b * s), Math.max(a * s, b * s)], box = at(...span(G.IN, G.OUT), z - 0.3, z + 0.3, 1.2, 'metal', true), rolled = at(...span(G.IN - G.ROLL, G.OUT - G.ROLL), z - 0.3, z + 0.3, 1.2, 'metal', true); rolled.off = true;
+    gates.push({ s, e, fac: t.fac, X, tile: t.i, x: X + s * (G.IN + G.OUT) / 2, z: t.shopZ + z, w: G.OUT - G.IN, open: false, box, rolled });
+  }
+  const t = precinct, G = GATE, at = (a0, a1, z0, z1, h, surf, low, y0) => collider(roadX + a0, roadX + a1, t.shopZ + Math.min(z0, z1), t.shopZ + Math.max(z0, z1), h, surf, low, y0);
+  const put = (k, a, dz, w, d, h) => { props.push({ k, x: roadX + a, z: t.shopZ + dz, w, d, h, s: props.length }); at(a - w / 2, a + w / 2, dz - d / 2, dz + d / 2, h, k === 'steel' || k === 'cone' ? 'metal' : 'concrete', true); };
+  t.posts = []; const police = [];
+  for (const e of [-1, 1]) {
+    hut(at, G, e);
     for (const s of [-1, 1]) {
       at(s * 7.6 - 0.25, s * 7.6 + 0.25, G.Z * e - 0.25, G.Z * e + 0.25, 1.25, 'concrete', true);
-      const z = G.Z * e + 1.1 * e, box = at(s > 0 ? G.IN : -G.OUT, s > 0 ? G.OUT : -G.IN, z - 0.3, z + 0.3, G.UP, 'metal', true); gates.push({ i: gates.length, s, e, x: roadX + s * (G.IN + G.OUT) / 2, z: t.shopZ + z, w: G.OUT - G.IN, open: false, box });
+      const z = G.Z * e + 1.1 * e, box = at(s > 0 ? G.IN : -G.OUT, s > 0 ? G.OUT : -G.IN, z - 0.3, z + 0.3, G.UP, 'metal', true); police.push({ s, e, fac: 'P', X: roadX, tile: t.i, x: roadX + s * (G.IN + G.OUT) / 2, z: t.shopZ + z, w: G.OUT - G.IN, open: false, box });
     }
     put('block', -10.4, G.Z * e, 1.8, 1.8, 1.25); put('jersey', 10.35, G.Z * e, 2.2, 0.7, 1.1); // no room for a car on the pavement either
     put('jersey', 0, 12.6 * e, 2.6, 0.7, 1.1); put('steel', 9.75, 9 * e, 3, 0.7, 1.15); put('cone', -0.8, 15.4 * e, 0.7, 0.7, 0.95); put('cone', 0.8, 15.4 * e, 0.7, 0.7, 0.95); put('cone', 9.6, 4.5 * e, 0.7, 0.7, 0.95);
     t.posts.push({ x: roadX, z: t.shopZ + G.Z * e, yaw: e > 0 ? 0 : Math.PI }, { x: roadX + 8.9, z: t.shopZ + 15.6 * e, yaw: e > 0 ? 0 : Math.PI });
   }
+  gates.unshift(...police); gates.forEach((g, i) => { g.i = i; });
 }
-export function setGate(i, open) { const g = gates[i]; g.open = open; g.box.off = open; }
+export function setGate(i, open) { const g = gates[i]; g.open = open; g.box.off = open; if (g.rolled) g.rolled.off = !open; }
 // ---- the edge of the map: one unbroken wall of buildings across the last street
 {
   const E = MAP + SW, D = 22, L = E + D; let es = 77; const er = () => { es = (es * 16807) % 2147483647; return es / 2147483647; };
@@ -337,7 +382,7 @@ export const kerbside = [];
   let k = 77; const d = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, no = new Set([...TILES, ...lookouts].filter((t) => t.wide).map((t) => t.c + ',' + t.r)), SIZE = { post: [0.3, 0.28, 1.25], bin: [0.3, 0.3, 0.98], news: [0.75, 0.22, 1.08] };
   for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const s of [-1, 1]) {
     if (PARK(c, r) || no.has(c + ',' + r)) continue; const z = s < 0 ? blockZ0(r) + 0.62 : blockZ0(r) + BD - 0.62; for (let n = 0; n < 2; n++) {
-      const kind = ['bin', 'post', 'news', 'bin'][(d() * 4) | 0], x = blockX0(c) + 6 + d() * (BW - 12), [hw, hd, h] = SIZE[kind], near = (q, m) => Math.abs(q.x - x) < m + hw && Math.abs(q.z - z) < 3; if (d() < 0.45 || Math.abs(x - blockX0(c) - BW / 2) < 1.8 + hw || trees.some((q) => near(q, 1.6)) || hydrants.some((q) => near(q, 1.2)) || kerbside.some((q) => near(q, 2.4)) || alleys.some((a) => Math.abs(a.x - x) < a.w / 2 + 1 && Math.abs(a.z - z) < BD)) continue;
+      const kind = ['bin', 'post', 'news', 'bin'][(d() * 4) | 0], x = blockX0(c) + 6 + d() * (BW - 12), [hw, hd, h] = SIZE[kind], near = (q, m) => Math.abs(q.x - x) < m + hw && Math.abs(q.z - z) < 3; if (d() < 0.45 || Math.abs(x - blockX0(c) - BW / 2) < 1.8 + hw || lots.some((l) => Math.abs(cars[l.car].x - x) < 3 + hw && Math.abs(l.z - z) < 34) || trees.some((q) => near(q, 1.6)) || hydrants.some((q) => near(q, 1.2)) || kerbside.some((q) => near(q, 2.4)) || alleys.some((a) => Math.abs(a.x - x) < a.w / 2 + 1 && Math.abs(a.z - z) < BD)) continue;
       kerbside.push({ x, z, kind, s }); collider(x - hw, x + hw, z - hd, z + hd, h, 'metal', true);
     }
   }

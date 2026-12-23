@@ -4,6 +4,7 @@ import * as C from '../shared/city.js';
 import { scene, vcMat, lit } from './world.js';
 import { box, cyl, merge, canvasTex } from './geo.js';
 import * as snd from './audio.js';
+import { outworks } from './garage.js';
 const G = C.GATE, X = C.roadX, Z0 = C.precinct.shopZ, NAVY = 0x1d3a78, CREAM = 0xc6c8c0, DARK = 0x202329, STEEL = 0x8b9098, LEN = G.OUT - G.IN - 0.15;
 const stripes = (a, b, n) => canvasTex(512, 64, (g) => { g.fillStyle = a; g.fillRect(0, 0, 512, 64); g.fillStyle = b; const w = 512 / n; for (let i = 0; i < n; i++) { g.beginPath(); g.moveTo(i * w, 64); g.lineTo(i * w + w / 2, 64); g.lineTo(i * w + w / 2 + 40, 0); g.lineTo(i * w + 40, 0); g.fill(); } });
 const hazard = lit(new THREE.MeshLambertMaterial({ map: stripes('#c7a018', '#17181b', 9) })), armMat = lit(new THREE.MeshLambertMaterial({ map: stripes('#e8e8e2', '#b3231c', 8) }));
@@ -24,6 +25,7 @@ for (const e of [-1, 1]) {
 const slot = [], redGeo = new THREE.BoxGeometry(0.2, 0.1, 0.2), redMat = new THREE.MeshBasicMaterial(); redMat.color.setRGB(0.95, 0, 0);
 const wayGeo = new THREE.BoxGeometry(1, 0.025, 0.09);
 for (const q of C.gates) {
+  if (q.fac !== 'P') { moving.push({ q, roll: outworks(q), k: 0, open: false }); continue; }
   slot.push(box(q.w + 0.24, 0.02, 0.92, q.x - X, 0.012, q.z - Z0, STEEL), box(q.w + 0.04, 0.02, 0.7, q.x - X, 0.02, q.z - Z0, 0x0b0c0e));
   const wall = new THREE.Group(), core = new THREE.Mesh(box(q.w, G.UP, 0.5, 0, G.UP / 2, 0, 0x5b6068), vcMat), front = new THREE.Mesh(new THREE.BoxGeometry(q.w - 0.1, 0.52, 0.56), hazard), cap = new THREE.Mesh(box(q.w, 0.06, 0.6, 0, G.UP - 0.03, 0, STEEL), vcMat); front.position.y = 0.6; wall.add(core, front, cap); wall.position.set(q.x, 0, q.z); const reds = [-0.42, -0.14, 0.14, 0.42].map((k) => { const m = new THREE.Mesh(redGeo, redMat); m.position.set(k * q.w, G.UP + 0.05, 0); return m; }); wall.add(...reds); for (const m of wall.children) m.castShadow = m.receiveShadow = true; scene.add(wall);
   const arm = new THREE.Group(), bar = new THREE.Mesh(new THREE.BoxGeometry(LEN, 0.12, 0.07), armMat); bar.position.x = q.s * LEN / 2; bar.castShadow = true; arm.add(bar, new THREE.Mesh(box(0.5, 0.2, 0.12, -q.s * 0.2, 0, 0, DARK), vcMat)); arm.position.set(X + q.s * (G.HW + 0.18), 1.06, Z0 + (G.Z + 0.52) * q.e); scene.add(arm);
@@ -35,7 +37,7 @@ for (const q of C.gates) {
 export function gateState(bits) { for (const m of moving) { const on = !!(bits & (1 << m.q.i)); if (on !== m.open) { m.open = on; snd.play('gate', { x: m.q.x, z: m.q.z }); } C.setGate(m.q.i, on); } }
 export function updateGates(dt) {
   for (const m of moving) {
-    const to = m.open ? 1 : 0; if (m.k === to && m.done) continue; m.k += Math.sign(to - m.k) * Math.min(Math.abs(to - m.k), dt / (m.open ? 0.5 : 0.7)); m.done = m.k === to; const s = m.k * m.k * (3 - 2 * m.k);
+    const to = m.open ? 1 : 0; if (m.k === to && m.done) continue; m.k += Math.sign(to - m.k) * Math.min(Math.abs(to - m.k), dt / (m.roll ? 0.9 : m.open ? 0.5 : 0.7)); m.done = m.k === to; const s = m.k * m.k * (3 - 2 * m.k); if (m.roll) { m.roll.position.x = m.q.x - m.q.s * s * G.ROLL; continue; }
     m.wall.position.y = -s * (G.UP + 0.13); m.wall.visible = m.k < 1; m.arm.rotation.z = m.q.s * s * 1.45; m.lamp[0].material.color.setRGB(m.open ? 0.06 : 0.95, 0, 0); m.lamp[1].material.color.setRGB(0.02, m.open ? 1.5 : 0.05, m.open ? 0.16 : 0.02); if (m.open) m.way.material.color.setRGB(0.02, 1.5, 0.16); else m.way.material.color.setRGB(0.95, 0, 0); // red until it is down
   }
 }

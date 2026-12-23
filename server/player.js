@@ -5,10 +5,10 @@ import { levelOf } from '../shared/classes.js';
 import { los2D } from '../shared/city.js';
 import { RESPAWN_COST, DT, BTN, SPEED, WEAPONS, FAC, RESPAWN, SPAWN_SHIELD, AID_TIME, BANDAGE_TIME, MAX_BANDAGES, VEST_HP, PRICE, BAG_CUT, PARTS, PART_NAMES, MAX_POLICE, TEAM_GAP, rankOf, SQUAD_MAX, RECRUIT_COST, rivalOf, clamp, BASE_R, UPGRADES, magOf } from '../shared/config.js';
 import { ducked, tucked, CAR_EYE, CAR_FAR, stepMove, cameraAt, eyeHeight, gunHeight, shotSpread, isSprint, canUseGun, blindMode, blindTop, blindGun, BLIND_SPREAD, bloomAfter, bloomRest } from '../shared/move.js';
-import { atPost, collide, homeOf, roomOf, roomSpot } from '../shared/city.js';
+import { cars as PARKED, garageAt, atPost, collide, homeOf, roomOf, roomSpot } from '../shared/city.js';
 import { phaseStep } from '../shared/rig.js';
 import { Vector3 } from 'three';
-import { TRUNK } from '../shared/car.js';
+import { TRUNK, CAR_PRICE, fixCost } from '../shared/car.js';
 import { load, lid, bigs } from './trunk.js';
 import { d2, r2 } from './util.js';
 import { refreshCap, bandage, fieldAid, patchUp, kill, fit, bodyState, dropGun, knockdown, damagePart } from './actor.js';
@@ -91,9 +91,20 @@ export class Human {
     g.takePickup(p); this.arm(p.type, { mag: n, res: 0 }); if (!p.v && W.ammo) put(this.inv, W.ammo, Math.min(W.mag, 30)); this.dirty = true;
   }
   shopTile() { const a = this.actor; if (!a || a.dead) return null; const t = this.g.tileOf(a); if (t.kind === 'gun') return t.owner === this.fac && atPost(t, a.x, a.z) ? t : null; return t.kind === 'hq' && t.fac === this.fac && (Math.hypot(a.x - t.capX, a.z - t.capZ) <= BASE_R || homeOf(a.x, a.z, a.y)) ? t : null; }
+  // the garage he stands in: his own base's, or one of those in the city
+  bay() { const a = this.actor, b = a && !a.dead && a.y < 2 ? garageAt(a.x, a.z) : null; return b && (!b.home || b.t.fac === this.fac) ? b : null; }
+  carBuy(item) {
+    const g = this.g, a = this.actor, B = this.bay(), poor = (n) => { if (this.cash >= n) return false; this.say(`Not enough money: that is $${n}`, 'warn'); return true; }; if (!B) return;
+    if (item === 'c:buy') { if (!B.home || this.fac === 'P' || poor(CAR_PRICE)) return; if (!this.fitsIn('key1', 1)) { this.say('You need a free pocket for the key', 'warn'); return; } const c = g.cars.deliver(this.fac); if (typeof c === 'string') { this.say(c, 'warn'); return; } const k = PARKED[c.i].key; this.cash -= CAR_PRICE; put(this.inv, k, 1); this.dirty = true; this.say(`It is in the garage. You have the ${ITEMS[k].name.toLowerCase()}`, 'good'); return; }
+    if (item === 'c:fix') {
+      const c = a.car || [...g.cars.live.values()].filter((q) => d2(q, a) < 7 && garageAt(q.x, q.z)?.t === B.t).sort((p, q) => d2(p, a) - d2(q, a))[0]; if (!c) { this.say('Bring the car into the garage', 'warn'); return; } if (c.blown || c.hp <= 0 || Math.abs(c.ro) > 0.6) { this.say('Nothing can save that one', 'warn'); return; } if (Math.hypot(c.vx, c.vz) > 1) { this.say('Stop the car first', 'warn'); return; }
+      const n = B.home && this.fac === 'P' ? 0 : fixCost(c); if (!fixCost(c) && !c.dents.length) { this.say('There is nothing wrong with it'); return; } if (poor(n)) return; this.cash -= n; this.dirty = true; g.cars.mend(c); this.say(n ? `Good as new, for $${n}` : 'Good as new', 'good');
+    }
+  }
   buy(item) {
+    if (item.startsWith('c:')) { this.carBuy(item); return; }
     if (item === 'sell') { deal(this); return; } if (item.startsWith('lab:')) { setUp(this, item.slice(4)); return; }
-    const a = this.actor, t = this.shopTile(); if (!t) return; if (Object.hasOwn(UPGRADES, item)) { const U = UPGRADES[item]; if (this.up[item]) return; if (this.cash < U.price) { this.say(`Not enough money: that is $${U.price}`, 'warn'); return; } this.cash -= U.price; this.up[item] = 1; this.dirty = true; this.say(`${U.name}: yours until the war ends`, 'good'); return; }
+    const a = this.actor, wares = item.startsWith('i:') && Object.hasOwn(ITEMS, item.slice(2)) ? ITEMS[item.slice(2)] : null, garage = wares?.group === 'Car', t = garage || (item === 'i:tools' && this.bay()) ? this.bay() : this.shopTile(); if (!t) return; if (Object.hasOwn(UPGRADES, item)) { const U = UPGRADES[item]; if (this.up[item]) return; if (this.cash < U.price) { this.say(`Not enough money: that is $${U.price}`, 'warn'); return; } this.cash -= U.price; this.up[item] = 1; this.dirty = true; this.say(`${U.name}: yours until the war ends`, 'good'); return; }
     if (item.startsWith('i:')) { const id = item.slice(2), I = Object.hasOwn(ITEMS, id) && ITEMS[id]; if (!I || !I.price) return; if (this.level < I.lvl) { this.say(`${I.name}: unlocks at level ${I.lvl}`, 'warn'); return; } if (this.cash < I.price) { this.say(`Not enough money: that is $${I.price}`, 'warn'); return; } if (I.keep && count(this, id)) return; if (id === 'supplies') { if (a.crate) this.say('Your arms are full. Put that one in a car first', 'warn'); else if (this.lift()) this.cash -= I.price; return; } if (!this.fitsIn(id, I.pack || 1)) { this.say('Your pockets are full', 'warn'); return; } put(this.inv, id, I.pack || 1); this.cash -= I.price; this.dirty = true; return; }
     const W = Object.hasOwn(WEAPONS, item) ? WEAPONS[item] : null, cost = W ? W.price : Object.hasOwn(PRICE, item) && PRICE[item]; if (W?.ammo && this.owned[item]) { this.buy('i:' + W.ammo); return; } if (!cost || (W && this.locked(item))) return;
     if (item === 'ak47' && !this.owned.ak47 && t.kind !== 'gun' && !this.g.biz.some((b) => b.kind === 'gun' && b.owner === this.fac) && this.fac !== 'P') { this.say('Your gang has to hold an outpost before you can buy an AK', 'warn'); return; }

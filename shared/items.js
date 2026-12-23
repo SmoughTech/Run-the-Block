@@ -34,9 +34,9 @@ export const ITEMS = {
   cuffs:    I('Handcuffs', 'Tools', 3, 40, 3, 'Takes a downed enemy out of the fight alive'),
   disguise: I('Disguise', 'Tools', 13, 240, 1, 'You look like a civilian until you attack'),
   spikes:   I('Spike strip', 'Tools', 5, 110, 2, 'Bursts the tires of any car that crosses it', { laid: 1 }),
-  repair:   I('Car repair kit', 'Tools', 4, 130, 2, 'Use beside a car: engine and tires like new'),
-  nitrous:  I('Nitrous', 'Tools', 9, 140, 3, 'Use at the wheel for a five second burst'),
-  plates:   I('Car armor plates', 'Tools', 12, 320, 1, 'Use beside a car: it takes half damage'),
+  repair:   I('Repair tools', 'Car', 1, 150, 1, 'Use beside a car with the right part. Takes a Driver\'s outfit. Never runs out', { keep: 1 }),
+  nitrous:  I('Nitrous', 'Car', 9, 140, 3, 'Use at the wheel for a five second burst'),
+  plates:   I('Car armor plates', 'Car', 12, 320, 1, 'Use beside a car: it takes half damage'),
   heavy:    I('Heavy vest', 'Gear', 10, 600, 1, 'Half as strong again as body armor, and heavier'),
   pack:     I('Backpack', 'Gear', 5, 250, 1, 'Carry 14 kinds of thing in place of 8', { keep: 1, worn: 1 }),
   mask:     I('Gas mask', 'Gear', 6, 120, 1, 'Tear gas does nothing to you', { keep: 1, worn: 1 }),
@@ -48,7 +48,13 @@ export const ITEMS = {
   arifle:   I('Rifle rounds', 'Ammo', 1, 30, 90, 'For the AK-47, the hunting rifle and the LMG', { pack: 30 }),
   abolt:    I('Crossbow bolts', 'Ammo', 1, 20, 10, 'For the crossbow', { pack: 5 }),
   adart:    I('Taser cartridges', 'Ammo', 1, 15, 6, 'For the taser', { pack: 3 }),
+  tools:    I('Thieves tools', 'Tools', 1, 120, 1, 'Starts any car without its key, except a police car. Never runs out', { keep: 1 }),
+  tire:     I('Spare tire', 'Car', 1, 60, 1, 'Replaces one bad tire. Keep it in the trunk'),
+  parts:    I('Engine parts', 'Car', 1, 90, 2, 'Mends the engine. Keep them in the trunk'),
 };
+// a key fits one car, the one in the same place in the list of cars for sale: eight for each gang
+export const KEY_COLORS = ['black', 'red', 'green', 'blue', 'white', 'grey', 'purple', 'orange'];
+for (let i = 0; i < 16; i++) ITEMS['key' + (i + 1)] = I(`Key to a ${KEY_COLORS[i % 8]} car`, 'Goods', 1, 0, 1, 'Starts that one car. Whoever holds it can drive it');
 Object.keys(ITEMS).forEach((k, i) => { ITEMS[k].n = 100 + i; });
 export const ITEM_BY_N = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v.n, k])), BOLT = 98, CASH = 99;
 // what can be set up on the second floor of a business with stairs. n: units from each box of supplies, every T seconds

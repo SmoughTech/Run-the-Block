@@ -1,25 +1,54 @@
 // Every parked car can be taken. One that has been moved is "live": it has weight and
 // momentum, blocks and hits things, and goes home once it has been left alone a while.
 import { load } from './drag.js';
-import { boom, softer } from './items.js';
+import { boom, softer, count, job } from './items.js';
 import { DT, BTN, clamp } from '../shared/config.js';
 import { cars as PARKED, movers, collide, los2D } from '../shared/city.js';
 import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, atTrunk, FLAT, RIM, OFF } from '../shared/car.js';
 import { WHEELS } from '../shared/carshape.js';
 import { rand, d2, r2 } from './util.js';
 import { damagePart, knockdown, launch } from './actor.js';
-import { spill, lid } from './trunk.js';
-const MAX_LIVE = 48, IDLE = 150, DOOR = 2.7, BLAST = 9, AIR = 24, TREAD = 260, BARE = 700, NAMES = ['Front left', 'Front right', 'Rear left', 'Rear right'];
+import { spill, lid, trunkEvent } from './trunk.js';
+const MAX_LIVE = 48, IDLE = 150, TAKEN = 600, WILD = 7, RESTOCK = 75, DOOR = 2.7, BLAST = 9, AIR = 24, TREAD = 260, BARE = 700, NAMES = ['Front left', 'Front right', 'Rear left', 'Rear right'];
 
 export class Cars {
-  constructor(g) { this.g = g; this.live = new Map(); this.claims = new Map(); movers.length = 0; for (const c of PARKED) c.box.off = false; }
-  wake(i) {
-    let c = this.live.get(i); if (c) return c; const p = PARKED[i]; if (!p) return null;
-    if (this.live.size >= MAX_LIVE) { const old = [...this.live.values()].filter((k) => !k.seats.some(Boolean) && !k.hold.length).sort((a, b) => b.idle - a.idle)[0]; if (!old) return null; this.home(old); }
-    c = newCar(i, p.x, p.z, p.yaw, p.color, p.police); p.box.off = true; this.live.set(i, c); movers.push(c); this.g.all(['cl', i]); return c;
+  constructor(g) { this.g = g; this.live = new Map(); this.claims = new Map(); movers.length = 0; this.stockT = RESTOCK; this.stock(); }
+  // a few of the lots have a car in them, police cars are always there, and a gang's are only there once bought
+  stock(mix = false) {
+    const W = PARKED.filter((p) => p.kind === 'wild').map((p) => p.i); if (mix) W.sort(() => Math.random() - 0.5); const on = new Set(W.slice(0, WILD - 1));
+    for (const p of PARKED) { p.there = p.police || on.has(p.i); p.box.off = !p.there; }
   }
-  home(c) { spill(this.g, c); for (const a of c.seats) if (a) this.leave(a); this.live.delete(c.i); const k = movers.indexOf(c); if (k >= 0) movers.splice(k, 1); PARKED[c.i].box.off = false; this.g.all(['cb', c.i]); for (const a of this.g.actors) if (!a.dead && d2(a, c) < 6) collide(a, 0.38); }
-  reset() { this.claims.clear(); for (const c of [...this.live.values()]) { c.hold = []; this.home(c); } }
+  here() { return ['ca', PARKED.filter((p) => p.there).map((p) => p.i)]; }
+  // every so often another turns up on an empty lot, where nobody is watching
+  restock() {
+    this.stockT = RESTOCK; const W = PARKED.filter((p) => p.kind === 'wild'); if (W.filter((p) => p.there || this.live.has(p.i)).length >= WILD) return;
+    const L = W.filter((p) => !p.there && !this.live.has(p.i) && !this.g.actors.some((a) => a.human && !a.dead && d2(a, p) < 40) && ![...this.live.values()].some((c) => d2(c, p) < 5)); if (!L.length) return; const p = L[Math.floor(Math.random() * L.length)]; p.there = true; p.box.off = false; this.g.all(['cn', p.i]); for (const a of this.g.actors) if (!a.dead && d2(a, p) < 4) collide(a, 0.38);
+  }
+  wake(i) {
+    let c = this.live.get(i); if (c) return c; const p = PARKED[i]; if (!p || !p.there) return null;
+    if (this.live.size >= MAX_LIVE) { const old = [...this.live.values()].filter((k) => !k.seats.some(Boolean) && !k.hold.length).sort((a, b) => b.idle - a.idle)[0]; if (!old) return null; this.home(old); }
+    c = newCar(i, p.x, p.z, p.yaw, p.color, p.police); c.eng = 0; c.kind = p.kind; p.box.off = true; this.live.set(i, c); movers.push(c); this.g.all(['cl', i]); return c;
+  }
+  home(c) { spill(this.g, c); for (const a of c.seats) if (a) this.leave(a); this.live.delete(c.i); const k = movers.indexOf(c); if (k >= 0) movers.splice(k, 1); const p = PARKED[c.i], gone = c.kind === 'buy' || (c.kind === 'wild' && (c.used || c.blown)); /* a stolen car does not go back to its lot */ p.there = !gone; p.box.off = gone; if (c.kind === 'buy') this.voidKey(p.key); this.g.all([gone ? 'cg' : 'cb', c.i]); for (const a of this.g.actors) if (!a.dead && d2(a, c) < 6) collide(a, 0.38); }
+  reset() { this.claims.clear(); for (const c of [...this.live.values()]) { c.hold = []; this.home(c); } this.stock(this.g.humans.size > 0); this.g.all(this.here()); }
+  // the lock goes with the car
+  voidKey(k) { const g = this.g, t = 'i:' + k; for (const h of g.humans.values()) if (h.inv.some((s) => s.i === k)) { h.inv = h.inv.filter((s) => s.i !== k); h.dirty = true; } for (const p of [...g.pickups]) if (p.type === t) g.takePickup(p); for (const c of this.live.values()) if (c.hold.some((q) => q.type === t)) { c.hold = c.hold.filter((q) => q.type !== t); g.all(trunkEvent(g, c)); } }
+  // a new car in a gang's garage. Returns it, or why not
+  deliver(fac) {
+    const mine = PARKED.filter((p) => p.kind === 'buy' && p.fac === fac), at = mine[0]; if ([...this.live.values()].some((c) => d2(c, at) < 4.6)) return 'Move the car out of the garage first';
+    let p = mine.find((q) => !this.live.has(q.i)); if (!p) { const old = mine.map((q) => this.live.get(q.i)).filter((c) => !c.seats.some(Boolean) && !c.hold.length && c.idle > 300 && !this.g.actors.some((a) => a.human && !a.dead && d2(a, c) < 45)).sort((a, b) => b.idle - a.idle)[0]; if (!old) return 'Your gang has eight cars out already'; this.home(old); p = PARKED[old.i]; }
+    p.there = true; const c = this.wake(p.i); p.there = false; return c || 'No car can be delivered right now';
+  }
+  // ---- the ignition. An officer starts a police car and nobody else can; other cars take their key, or thieves tools and a little time
+  start(a, c) {
+    if (c.eng || c.hp <= 0) return; const h = a.human; if (c.police) { if (a.fac === 'P') c.eng = 1; else if (h) h.say('Only an officer can start a police car', 'warn'); return; }
+    const k = PARKED[c.i].key; if (!h || c.hot || (k && count(h, k))) { c.eng = c.used = 1; return; }
+    if (!count(h, 'tools')) { h.say(k ? 'You need its key, or thieves tools' : 'You need thieves tools to start this', 'warn'); return; }
+    if (h.job) return; job(h, 'Hot-wiring', k ? 9 : 5, () => { c.eng = c.hot = c.used = 1; h.say('It is running. Anyone can drive it now', 'good'); }, () => c.hp > 0 && a.seat === 0);
+  }
+  engine(a) { const c = a.car; if (!c || a.seat !== 0 || c.hp <= 0) return; if (c.police && c.eng) { if (a.fac === 'P') c.eng = 0; } else this.start(a, c); }
+  // put right in a garage: engine, tires and body
+  mend(c) { c.hp = CAR.hp; c.ty.fill(0); c.air.fill(0); c.tw.fill(0); c.hub.fill(0); c.pull = 0; c.dents = []; c.idle = 0; this.g.all(['cf', c.i]); if (c.open || c.hold.length) this.g.all(trunkEvent(this.g, c)); }
   // the car whose trunk he is standing at
   trunk(a) { if (a.y > 0.8 || a.car) return null; for (const c of this.live.values()) if (c.hp > 0 && Math.abs(c.ro) < 0.5 && Math.hypot(c.vx, c.vz) < 1.5 && atTrunk(c, a)) return c; const p = PARKED.find((q) => !q.box.off && Math.abs(q.x - a.x) < 5 && Math.abs(q.z - a.z) < 5 && atTrunk(q, a)); return p ? this.wake(p.i) : null; }
   // the car whose door is within reach
@@ -32,14 +61,14 @@ export class Cars {
   use(a) { // get in, or get out; whoever you are dragging goes in first
     if (a.drag) { const r = load(this.g, a); if (r !== undefined) return r; }
     if (a.car) { this.leave(a); return null; } if (a.cap !== 'stand' && a.cap !== 'hop') return null; const i = this.near(a); if (i === null) return null; const c = this.wake(i); if (!c) return 'No car can be moved right now'; if (c.hp <= 0) return c.burn > 0 ? 'It is about to blow up. Get away!' : 'That one is wrecked';
-    const D = c.seats[0], sp = Math.hypot(c.vx, c.vz); if (sp > 5) return null;
+    const D = c.seats[0], sp = Math.hypot(c.vx, c.vz), on = c.eng; if (sp > 5) return null;
     if (D && D.fac !== a.fac) { for (const p of [...c.seats]) if (p) { this.leave(p); knockdown(p, 1.4, null); if (p.human) this.g.feed(p.human, 'You were dragged out of the car', 'gone'); } } // carjacked
     if (!D && c.seats.some((p) => p && p.fac !== a.fac)) for (const p of [...c.seats]) if (p) this.leave(p);
-    const s = c.seats.findIndex((p) => !p); if (s < 0) return 'That car is full'; this.sit(a, c, s); return null;
+    const s = c.seats.findIndex((p) => !p); if (s < 0) return 'That car is full'; if (D && !c.seats[0]) c.eng = on; /* the engine is still running when the driver is pulled out */ this.sit(a, c, s); return null;
   }
-  sit(a, c, s) { c.seats[s] = a; a.car = c; a.seat = s; a.y = a.vy = a.cov = a.roll = a.pk = a.mt = a.mk = 0; a.vx = a.vz = a.kx = a.kz = 0; a.crouch = false; this.place(a); if (a.human) a.human.dirty = true; this.g.near(a, ['dr', c.i]); if (c.bomb && s === 0 && a.fac !== c.bomb.f && a.fac !== 'C') { const b = c.bomb; c.bomb = null; boom(this.g, { x: c.x, y: 0.5, z: c.z }, b.by.gone ? null : b.by, 7, 1.6, 'Car bomb'); this.hurt(c, 9999, b.by.gone ? null : b.by); } }
+  sit(a, c, s) { c.seats[s] = a; a.car = c; a.seat = s; a.y = a.vy = a.cov = a.roll = a.pk = a.mt = a.mk = 0; a.vx = a.vz = a.kx = a.kz = 0; a.crouch = false; this.place(a); if (a.human) a.human.dirty = true; this.g.near(a, ['dr', c.i]); if (c.bomb && s === 0 && a.fac !== c.bomb.f && a.fac !== 'C') { const b = c.bomb; c.bomb = null; boom(this.g, { x: c.x, y: 0.5, z: c.z }, b.by.gone ? null : b.by, 7, 1.6, 'Car bomb'); this.hurt(c, 9999, b.by.gone ? null : b.by); } if (s === 0 && !a.dead) this.start(a, c); }
   leave(a) {
-    const c = a.car; if (!c) return; a.loaded = false; c.seats[a.seat] = null; const seat = a.seat; a.car = null; a.seat = -1; if (seat === 0) c.b = 0; const k = Math.cos(c.yaw), s = Math.sin(c.yaw), u0 = SEATS[seat][0] > 0 ? 1 : -1; let best = null, bd = 1e9;
+    const c = a.car; if (!c) return; a.loaded = false; c.seats[a.seat] = null; const seat = a.seat; a.car = null; a.seat = -1; if (seat === 0) { c.b = 0; if (!c.police && !c.hot) c.eng = 0; } /* the key goes with the driver */ const k = Math.cos(c.yaw), s = Math.sin(c.yaw), u0 = SEATS[seat][0] > 0 ? 1 : -1; let best = null, bd = 1e9;
     for (const [u, v] of [[u0 * 1.4, SEATS[seat][1]], [-u0 * 1.4, SEATS[seat][1]], [u0 * 1.4, -1.6], [0, -2.7], [0, 2.7]]) { const p = { x: c.x + u * k + v * s, z: c.z - u * s + v * k }, x = p.x, z = p.z; collide(p, 0.4); const d = Math.hypot(p.x - x, p.z - z); if (d < bd - 0.05) { bd = d; best = p; } }
     a.x = best.x; a.z = best.z; a.vx = c.vx * 0.4; a.vz = c.vz * 0.4; if (Math.hypot(c.vx, c.vz) > 9) knockdown(a, 1.2, null); if (a.human) { a.human.dirty = true; for (const n of [...a.human.squad]) if (n.car === c) this.leave(n); } this.g.near(a, ['dr', c.i]);
   }
@@ -98,6 +127,7 @@ export class Cars {
   }
   hurt(c, n, by) { if (c.hp <= 0) return; const fx = wheelFx(c); c.hp -= n * (fx?.has('armor') ? 0.25 : fx?.has('plate') ? 0.5 : 1) * (c.plated ? 0.5 : 1); c.idle = 0; if (c.hp > 0) return; c.hp = c.fl = 0; c.trip = null; c.burn = rand(4.5, 6.5); c.by = by; for (const a of c.seats) if (a && a.human) this.g.feed(a.human, 'The car is on fire. Get out!', 'gone'); }
   tick() { // after everyone has moved
+    if ((this.stockT -= DT) <= 0) this.restock();
     for (const c of [...this.live.values()]) {
       (c.hist ||= []).push({ ms: this.g.ms, x: c.x, z: c.z, yaw: c.yaw, ro: c.ro }); if (c.hist.length > 16) c.hist.shift();
       if (c.burn > 0) { c.burn -= DT; if (c.burn <= 0) this.blow(c); } else if (Math.abs(c.ro) > 2.2 && !c.rv && c.hp > 0) this.hurt(c, 30 * DT, null); // left on its roof, it leaks and catches fire
@@ -105,7 +135,7 @@ export class Cars {
       if (!c.stepped && (c.seats[0] || !still(c))) this.step(c, 0); else if (!c.stepped) { c.vx = c.vz = c.w = 0; } c.stepped = false;
       for (const a of c.seats) if (a) { if (a.dead || a.gone || (!a.loaded && a.cap !== 'stand' && a.cap !== 'hop')) this.leave(a); else this.place(a); }
       if (c.open && Math.hypot(c.vx, c.vz) > 4) lid(this.g, c, false); // it slams shut as you drive off
-      if (c.seats.some(Boolean)) continue; c.idle += DT; const p = PARKED[c.i]; if (c.idle > IDLE * (c.hold.length ? 8 : c.fl && c.last && c.last.human ? 4 : 1) + (c.hp > 0 ? 0 : -90) && !this.g.actors.some((a) => a.human && !a.dead && (d2(a, c) < 45 || d2(a, p) < 45))) this.home(c);
+      if (c.seats.some(Boolean)) continue; c.idle += DT; const p = PARKED[c.i]; if (c.kind === 'buy' && c.hp > 0) continue; /* a bought car waits for whoever has the key */ const lim = c.hp <= 0 ? 60 : c.used && c.kind === 'wild' ? TAKEN : IDLE * (c.hold.length ? 8 : c.fl && c.last && c.last.human ? 4 : 1); if (c.idle > lim && !this.g.actors.some((a) => a.human && !a.dead && (d2(a, c) < 45 || d2(a, p) < 45))) this.home(c);
     }
   }
 }

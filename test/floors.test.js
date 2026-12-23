@@ -41,7 +41,7 @@ test('the second floor of a base runs out to both corners, and only the stairs l
     const c = {}; cameraAt(s.x, s.z, 0.4, -1.2, 0, FH + 1.6, c, 1, undefined, FH); assert.ok(c.y < FH + 3.4 && c.y > FH);
     const see = (d, l, dx, dz) => cast3D({ ...spot(t, d, l), y: FH + 1.6 }, { x: dx, y: 0, z: dz }, 20).t; assert.ok(see(1, 11.5 * e, t.side, 0) > 15, 'out over the avenue'); assert.ok(see(3.6, 20 * e, 0, e) > 12, 'down the side street'); assert.ok(see(1, 14.3 * e, t.side, 0) < 1.1, 'a wall between the windows'); assert.ok(cast3D({ ...spot(t, 6, 14 * e), y: FH + 1.6 }, { x: 0, y: 1, z: 0 }, 9).t < 2, 'a ceiling');
     for (const y of [0, 1.5, 2.6, 3.5, 4]) for (const [d, l, dx, dz] of [[-0.6, 11.5, -t.side, 0], [-0.6, 14.3, -t.side, 0], [3.6, t.hz + 0.6, 0, -e], [-0.6, 4.4, -t.side, 0]]) { if (l === 4.4 && y < 1) continue; const p = spot(t, d, l * e), L = ledge(p.x, p.z, dx, dz, 1.2, y); assert.ok(!L || L.h - y > 2.75, `climbed in from ${y}`); }
-    const out = newMove(spot(t, -3, 0).x, t.shopZ + 11.5 * e); walk(out, spot(t, 4, 11.5 * e), true, 3); assert.ok((t.faceX - out.x) * t.side < 0, 'solid at street level');
+    if (e > 0 && !t.look) continue; /* the garage */ const out = newMove(spot(t, -3, 0).x, t.shopZ + 11.5 * e); walk(out, spot(t, 4, 11.5 * e), true, 3); assert.ok((t.faceX - out.x) * t.side < 0, 'solid at street level');
   }
 });
 test('floors hold, ceilings stop shots, and walls stop people', () => {

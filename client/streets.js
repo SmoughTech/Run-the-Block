@@ -13,7 +13,7 @@ const by = (k) => C.kerbside.filter((q) => q.kind === k).map((q) => [q.x, 0.06, 
 }
 // parking meters beside the parked cars, too thin to get in anybody's way
 {
-  const L = []; for (const c of C.cars) { if (c.police || c.i % 2) continue; let s = 0; for (let i = 0; i <= C.NX; i++) { const d = c.x - C.aveX(i); if (Math.abs(d) < C.AVE_W / 2) s = Math.sign(d) * (C.AVE_W / 2 + 0.34) + C.aveX(i); } if (s) L.push([s, 0.06, c.z + 2.9, 1, 1, 1, s > c.x ? -HALF : HALF]); }
+  const L = []; for (const c of C.cars) { if (c.kind !== 'wild') continue; let s = 0; for (let i = 0; i <= C.NX; i++) { const d = c.x - C.aveX(i); if (Math.abs(d) < C.AVE_W / 2) s = Math.sign(d) * (C.AVE_W / 2 + 0.34) + C.aveX(i); } if (s) L.push([s, 0.06, c.z + 2.9, 1, 1, 1, s > c.x ? -HALF : HALF]); }
   scatter(merge([cyl(0.028, 0.034, 1.05, 0, 0.52, 0, 0x5d636a, 0, 0, 0, 8), cyl(0.05, 0.06, 0.05, 0, 0.03, 0, 0x4a4f56, 0, 0, 0, 8), box(0.13, 0.2, 0.09, 0, 1.13, 0, 0x5d636a), paint(new THREE.CylinderGeometry(0.075, 0.075, 0.085, 12, 1).rotateX(HALF).translate(0, 1.25, 0), 0x5d636a), box(0.09, 0.05, 0.004, 0, 1.25, -0.045, 0xcfd8c4), box(0.03, 0.05, 0.006, 0.02, 1.12, -0.047, 0x1b1d20), box(0.07, 0.03, 0.006, 0, 1.07, -0.047, 0xb0392c)]), vcMat, L, false);
 }
 // black bags put out against the walls of the side streets, and paper blown about

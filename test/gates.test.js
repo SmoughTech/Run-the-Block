@@ -9,7 +9,7 @@ const DT = 1 / 30, Z = precinct.shopZ;
 // a squad car with this driver, set down in the road and driven at the gate
 function run(fac, z, yaw, side, n = 200) {
   const g = new Game(); g.actors.length = 0; const c = g.cars.wake(PARKED.findIndex((p) => p.police)), seen = new Set(); Object.assign(c, { x: roadX + side * 4.2, z: Z + z, yaw, vx: 0, vz: 0 });
-  c.seats[0] = { fac, dead: false }; const sent = []; g.all = (e) => { if (e[0] === 'gt') sent.push(e[1]); }; g.near = () => {}; g.cars.place = () => {};
+  c.seats[0] = { fac, dead: false }; c.eng = 1; const sent = []; g.all = (e) => { if (e[0] === 'gt') sent.push(e[1]); }; g.near = () => {}; g.cars.place = () => {};
   for (let i = 0; i < n; i++) { g.cars.drive(c, Math.hypot(c.vx, c.vz) < 9 ? BTN.FWD : 0); g.cars.step(c, 0); gatesTick(g, DT); seen.add(gateBits()); } c.seats[0] = null; for (let i = 0; i < 90; i++) gatesTick(g, DT);
   return { dz: c.z - Z, hp: c.hp, seen, sent, shut: gateBits() === 0 };
 }

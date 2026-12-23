@@ -5,6 +5,7 @@ import { FAC } from '../shared/config.js';
 import { scene, vcMat, roomMat, U, instances } from './world.js';
 import { box, cyl, merge, rng, paint } from './geo.js';
 import { dress, outpost } from './bases.js';
+import { bay, strew } from './garage.js';
 import { place, finish, wreckAt, letterBox, fires } from './props.js';
 const R = C.ROOM, WOOD = 0x6b4a2e, DARK = 0x24262b, STEEL = 0x8b9098;
 // wall, floor, second floor tile, goods, and what stands on the table
@@ -45,7 +46,7 @@ function fit(t) { // measured the way shared/city.js measures: d inward from the
   const [dd, dl] = R.DROP; for (const [a0, a1, c0, c1] of [[-0.6, 0.6, -0.6, -0.54], [-0.6, 0.6, 0.54, 0.6], [-0.6, -0.54, -0.6, 0.6], [0.54, 0.6, -0.6, 0.6]]) b(dd + a0, dd + a1, dl + c0, dl + c1, 0.075, 0.085, 0xe0b23a);
   if (t.fac !== 'P') for (let i = 0; i < 9; i++) { const l = (i < 5 ? -1.6 + i * 1.1 : r.range(-1.4, 2.4)) * (t.tall ? 0.35 : 1) - (t.tall ? 1 : 0), s = r.range(0.4, 0.75), y = i < 5 ? 0.07 : 0.62; { const q = C.spot(t, R.D - 0.08 - s / 2, l), z = Math.round(s * 10) / 10; place('carton', q.x, y, q.z, z, z, i < 5 ? 0.56 : 0.4, { ry: (i % 4) * Math.PI / 2, color: r.pick(GOODS.boxes) }); } }
   b(9.3, 9.7, -7.9, -7.4, 0.07, 2, 0x5a6268); b(9.75, 10.15, -7.9, -7.4, 0.07, 2, 0x5a6268);
-  if (post) outpost(t, b, g, at, r); if (t.kind === 'hq') dress(t, b, g, at, r);
+  if (post) outpost(t, b, g, at, r); if (t.kind === 'hq') { dress(t, b, g, at, r); bay(t, b, g, at, brick, lamps); }
   const m = new THREE.Mesh(merge(g), roomMat); m.position.set(t.faceX, 0, t.shopZ); m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix();
   for (const [d, l] of [[3.8, -3.4], [3.8, 3.4], [7.3, 0], [11.2, 0.5]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.42, p.z, 0.16, 0.06, 1.7, 0, t.name === 'NIGHT CLUB' ? 0xb060ff : 0xffe2b0]); }
 }
@@ -109,7 +110,7 @@ for (const t of C.TILES) if (t.kind === 'hq') {
   }
 }
 for (const b of C.barriers) if (b.sand) place('sand', b.x, 0, b.z, 0.62, 2.5, 1.05, { s: Math.round(b.z) }); else place('jersey', b.x, 0, b.z, 2.5, 0.62, 1.05, { ry: Math.PI / 2, color: 0xa6a49b });
-finish();
+strew(); finish();
 if (signs.length) { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#1d3f8f'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#f2f4f7'; x.font = 'bold 96px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLICE', 256, 68); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
   const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 0.42), new THREE.MeshLambertMaterial({ map: tx }), signs.length), o = new THREE.Object3D(); signs.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.rotation.y = q[3] > 0 ? 0 : Math.PI; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); }
 // ---- guide lights at the police gates: green lamps and a green line where to walk through, red lamps on what is in the way

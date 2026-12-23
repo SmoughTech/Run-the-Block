@@ -15,7 +15,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // only these folders are ever served
 const OPEN = [['/shared/', join(ROOT, 'shared')], ['/three/addons/', join(ROOT, 'node_modules/three/examples/jsm')], ['/three/', join(ROOT, 'node_modules/three/build')], ['/', join(ROOT, 'client')]];
 
-const store = new Store(DATA), game = new Game(store);
+const store = new Store(DATA), game = new Game(store); game.cars.stock(true);
 // tick times over the last finished ten seconds, so any number of monitors can read them
 const perf = { ticks: 0, sum: 0, max: 0, over: 0 }; let shown = { ...perf };
 setInterval(() => { shown = { ...perf }; Object.assign(perf, { ticks: 0, sum: 0, max: 0, over: 0 }); }, 10000).unref();

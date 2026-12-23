@@ -142,7 +142,7 @@ const wallMat = lit(new THREE.MeshLambertMaterial(), {
   scatter(merge([cyl(1.4, 1.4, 2.6, 0, 3.7, 0, 0x5c4231, 0, 0, 0, 10), cyl(0.05, 1.6, 0.9, 0, 5.4, 0, 0x3b3f45, 0, 0, 0, 10), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => box(0.14, 2.6, 0.14, x * 0.9, 1.3, z * 0.9, 0x24262a)), cyl(1.43, 1.43, 0.08, 0, 3.1, 0, 0x24262a, 0, 0, 0, 10), cyl(1.43, 1.43, 0.08, 0, 4.4, 0, 0x24262a, 0, 0, 0, 10)]), vcMat, tanks, true, 900);
   const iron = 0x1d2024, e = [box(3.6, 0.06, 1.1, 0, 0, 0, iron), box(3.6, 0.05, 0.05, 0, 0.95, 0.52, iron), box(0.05, 0.05, 1.1, 1.78, 0.95, 0, iron), box(0.05, 0.05, 1.1, -1.78, 0.95, 0, iron)]; for (let i = 0; i <= 8; i++) e.push(box(0.03, 0.95, 0.03, -1.78 + i * 0.445, 0.47, 0.52, iron)); for (const z of [-0.25, 0.2]) e.push(box(0.05, 4.1, 0.05, 0.1, 1.65, z, iron, 0, 0, 0.62)); for (let i = 0; i < 9; i++) e.push(box(0.2, 0.03, 0.45, 1.15 - i * 0.26, 0.2 + i * 0.36, -0.02, iron));
   scatter(merge(e), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), esc);
-  const br = []; for (const a of C.alleys) { br.push([a.x, 0.075, a.z, a.w, 0.02, a.d, 0, 0x4c4e52]); } instances(cube, lit(new THREE.MeshLambertMaterial(), { key: 'alley', color: ALLEY }), br, false);
+  const br = []; for (const a of C.alleys) { br.push([a.x, 0.075, a.z, a.w, 0.02, a.d, 0, 0x4c4e52]); } for (const l of C.lots) br.push([l.x, 0.1, l.z, l.w, 0.12, l.d + 0.6, 0, 0x4c4e52]); instances(cube, lit(new THREE.MeshLambertMaterial(), { key: 'alley', color: ALLEY }), br, false);
 }
 // ---- neon on the side streets: sixteen signs in one texture -----------------
 // a sign hangs at one corner of the front; the fire escape and the air conditioners keep to the rest of it

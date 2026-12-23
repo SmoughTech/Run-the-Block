@@ -1,6 +1,6 @@
 // Using what you carry: throwing, laying, healing, dosing, breaking in. And everything that then sits or burns in the street.
 import { ITEMS, SLOTS, PACK, NEAR, fly, throwFrom, SPEEDS } from '../shared/items.js';
-import { hurl } from './trunk.js';
+import { hurl, trunkEvent } from './trunk.js';
 import { WEAPONS, FAC, DT, VEST_HP, PART_NAMES, BAG_CUT, clamp } from '../shared/config.js';
 import { ROOM, FH, high, storey, spot, roomOf, inside, los2D, cast3D, streetPoint, cars as PARKED } from '../shared/city.js';
 import { mantleT } from '../shared/move.js';
@@ -73,8 +73,8 @@ export function crack(g, a, t, deep) {
 }
 export function pry(h) { const g = h.g, a = h.actor, t = safeNear(g, a); if (!t || !t.owner || t.owner === a.fac || a.fac === 'P') return false; t.pry = g.time - (t.pryAt || -99) > 8 ? 1 : (t.pry || 0) + 1; t.pryAt = g.time; g.noise(a.x, a.z); if (t.pry >= 9) { t.pry = 0; crack(g, a, t); } else if (t.pry % 3 === 0) h.say(`The safe door is giving: ${t.pry} of 9`); return true; }
 // ---- using one ----
-const job = (h, label, T, fn, ok) => { const a = h.actor; h.job = { label, T, t: 0, x: a.x, z: a.z, fn, ok }; h.dirty = true; };
-export function jobTick(h) { const j = h.job, a = h.actor; if (!j) return; if (a.dead || a.car || d2(a, j) > 0.8 || a.stun > 0.4 || (j.ok && !j.ok())) { h.job = null; h.act = 0; h.dirty = true; return; } j.t += DT; h.act = j.t / j.T; if (j.t >= j.T) { h.job = null; h.act = 0; h.dirty = true; j.fn(); } }
+export const job = (h, label, T, fn, ok) => { const a = h.actor; h.job = { label, T, t: 0, x: a.x, z: a.z, car: a.car || null, fn, ok }; h.dirty = true; };
+export function jobTick(h) { const j = h.job, a = h.actor; if (!j) return; if (a.dead || (a.car || null) !== j.car || (!j.car && d2(a, j) > 0.8) || a.stun > 0.4 || (j.ok && !j.ok())) { h.job = null; h.act = 0; h.dirty = true; return; } j.t += DT; h.act = j.t / j.T; if (j.t >= j.T) { h.job = null; h.act = 0; h.dirty = true; j.fn(); } }
 export function dose(h, k, secs) { h.buff[k] = h.g.time + secs * (h.fx.has('cook') && k !== 'crash' ? 1.5 : 1); h.dirty = true; }
 const legs = ['legLU', 'legLL', 'legRU', 'legRL'], wounds = (g, a) => { g.near(a, ['hl', a.id, PART_NAMES.map((n) => a.parts[n].state).join('')]); if (a.human) a.human.dirty = true; };
 export function use(h, i) {
@@ -102,7 +102,17 @@ export function use(h, i) {
     case 'cuffs': { const m = near(a, 2.3, (q) => q.fac !== a.fac && q.fac !== 'C' && !q.dead && !q.car && DOWN.has(q.cap) && q.cap !== 'groundfire' && q.shield <= 0); if (!m || !hands) return no('Get close to an enemy who is down'); return job(h, 'Cuffing', 1.4, () => { if (m.dead || !DOWN.has(m.cap) || !takeOut(h, id)) return; m.lastHitBy = null; m.lastHitT = -99; g.award(h, a.fac === 'P' ? 70 : 45, a.fac === 'P' ? 120 : 60, a.fac === 'P' ? 'Arrested' : 'Taken alive', true); h.stats.kills++; kill(g, m, null, a.fac === 'P' ? 'arrested' : 'taken alive'); m.deadT = 30; }, () => d2(m, a) < 2.8); }
     case 'disguise': if (!out) return; if (a.hotT > 0 || a.wantedT > 0) return no('Not while people are looking for you'); return job(h, 'Changing', 3, () => { if (takeOut(h, id)) { h.disg = true; h.again(); h.say('You pass for a civilian until you attack', 'good'); } });
     case 'carbomb': { const c = car(); if (!c || !out) return no('Stand beside a car'); if (c.bomb) return no('There is one in there already'); return job(h, 'Wiring', 3, () => { if (!c.bomb && takeOut(h, id)) { c.bomb = { by: a, f: a.fac }; h.say('It goes off when an enemy starts the car'); } }, () => d2(c, a) < 5); }
-    case 'repair': { const c = car(); if (!c || !out) return no('Stand beside a car'); if (c.blown || c.burn > 0) return no('Nothing can save that one'); return job(h, 'Repairing', 4, () => { if (c.blown || !takeOut(h, id)) return; c.hp = CAR.hp; c.ty.fill(0); c.air.fill(0); c.tw.fill(0); c.pull = 0; }, () => d2(c, a) < 5); }
+    // one part at a time, out of the pockets or out of that car's own trunk: the worst tire first, then the engine
+    case 'repair': {
+      const c = car(); if (!c || !out) return no('Stand beside a car'); if (c.blown || c.burn > 0 || c.hp <= 0) return no('Nothing can save that one'); if (!h.fx.has('fix')) return no('You need a Driver\'s outfit to repair cars');
+      const bad = c.ty.indexOf(Math.max(...c.ty)), flat = c.ty[bad] > 0, sick = c.hp < CAR.hp || c.pull, held = (k) => c.hold.find((q) => q.type === 'i:' + k), have = (k) => count(h, k) || held(k); if (!flat && !sick) return no('There is nothing wrong with it');
+      const part = flat && have('tire') ? 'tire' : sick && have('parts') ? 'parts' : null; if (!part) return no(flat ? 'You need a spare tire, on you or in its trunk' : 'You need engine parts, on you or in its trunk');
+      return job(h, part === 'tire' ? 'Changing the tire' : 'Fixing the engine', part === 'tire' ? 5 : 7, () => {
+        if (c.blown || c.hp <= 0) return; if (!takeOut(h, part)) { const q = held(part); if (!q) return; if (q.v > 1) q.v--; else c.hold.splice(c.hold.indexOf(q), 1); g.all(trunkEvent(g, c)); } if (part === 'tire') { c.ty[bad] = c.air[bad] = c.tw[bad] = c.hub[bad] = 0; } else { c.hp = CAR.hp; c.pull = 0; } h.say(part === 'tire' ? 'New tire on' : 'The engine runs like new', 'good');
+      }, () => d2(c, a) < 5 && Math.hypot(c.vx, c.vz) < 1);
+    }
+    case 'tools': if (!a.car || a.seat !== 0) return no('Get in behind the wheel of a car first'); if (a.car.eng) return no('It is running already'); return g.cars.start(a, a.car);
+    case 'tire': case 'parts': return no('Use repair tools beside the car');
     case 'plates': { const c = car(); if (!c || !out) return no('Stand beside a car'); if (c.plated) return no('It has plates already'); return job(h, 'Fitting plates', 4, () => { if (takeOut(h, id)) { c.plated = 1; h.say('That car takes half damage now', 'good'); } }, () => d2(c, a) < 5); }
     case 'nitrous': if (!a.car || a.seat !== 0 || a.car.hp <= 0) return no('Use it at the wheel'); if (a.car.nos > 0) return; spend(); a.car.nos = 5; g.near(a, ['ns', a.car.i]); return;
     case 'heavy': if (a.vest >= 240) return no('Yours is still good'); spend(); a.vest = 250; h.heavy = true; h.dirty = true; return;
