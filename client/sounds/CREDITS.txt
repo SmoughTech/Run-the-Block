@@ -6,7 +6,11 @@ engine, skid, wreck, dent, tumble, ignite, blowout and cardoor: CC0 (https://cre
 
 crash1.ogg (car crashes): "Sound effect car crash", number 394903, by u_mgq59j5ayf on Pixabay, Pixabay Content License (https://pixabay.com/service/license-summary/). Cut to its first 0.6 seconds, faded and levelled. It is NOT CC0: use it as part of this game, and do not pass it on as a sound file by itself.
 
+The guns (g_*.ogg) and their workings (r_*.ogg), cut by tools/cut-guns.py:
+g_* are from "The Free Firearm Sound Library", CC0, opengameart.org/content/the-free-firearm-sound-library, created and recorded by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney.
+r_* are from "Snake's Authentic Gun Sounds" and "Snake's SECOND Authentic Gun Sounds Pack" by SnakeF8, f8studios.itch.io. Free for commercial use, no credit needed; the author calls the second pack public domain.
+
 Everything else in this folder is CC0: Kenney (kenney.nl: Impact Sounds, RPG Audio), artisticdude (RPG Sound Pack).
 They came to this game by way of Sunder.
 
-All other sounds, thunder and gunfire included, are made in code by client/audio.js.
+All other sounds, thunder included, are made in code by client/audio.js.

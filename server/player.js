@@ -4,7 +4,7 @@ import { fxOf, change, profileMsg, rec } from './progress.js';
 import { levelOf } from '../shared/classes.js';
 import { los2D } from '../shared/city.js';
 import { RESPAWN_COST, DT, BTN, SPEED, WEAPONS, FAC, RESPAWN, SPAWN_SHIELD, AID_TIME, BANDAGE_TIME, MAX_BANDAGES, VEST_HP, PRICE, BAG_CUT, PARTS, PART_NAMES, MAX_POLICE, TEAM_GAP, rankOf, SQUAD_MAX, RECRUIT_COST, rivalOf, clamp, BASE_R, UPGRADES, magOf } from '../shared/config.js';
-import { CAR_EYE, CAR_FAR, stepMove, cameraAt, eyeHeight, gunHeight, shotSpread, isSprint, canUseGun, blindMode, blindTop, blindGun, BLIND_SPREAD, bloomAfter, bloomRest } from '../shared/move.js';
+import { ducked, tucked, CAR_EYE, CAR_FAR, stepMove, cameraAt, eyeHeight, gunHeight, shotSpread, isSprint, canUseGun, blindMode, blindTop, blindGun, BLIND_SPREAD, bloomAfter, bloomRest } from '../shared/move.js';
 import { collide, homeOf, roomOf, roomSpot } from '../shared/city.js';
 import { phaseStep } from '../shared/rig.js';
 import { Vector3 } from 'three';
@@ -129,17 +129,17 @@ export class Human {
   body() { const a = this.actor; return { cap: a.cap, slow: this.slow(), armed: !!a.weapon, busy: a.busy || !!a.drag || !!a.crate || a.stomp > 0 }; }
   slow() { const a = this.actor; if (a.dragger || a.stomp > 0 || a.stomped > 0) return 0; return Math.round(100 * (this.up.shoes ? 1.08 : 1) * (this.fx.has('fast') ? 1.05 : 1) * (WEAPONS[a.weapon]?.slow || 1) * (this.heavy && a.vest > 0 ? 0.93 : 1) * (a.riot ? 0.85 : 1) * (this.buff.amph ? 1.18 : this.buff.crash ? 0.8 : 1) * (this.buff.mix ? 1.12 : 1) * (this.buff.weed ? 0.96 : 1) * (a.bag && !this.fx.has('haul') ? 0.93 : 1) * (a.crate ? 0.8 : 1) * (a.drag && !this.fx.has('rush') ? 0.48 : 1) * (a.blood < 60 && !this.buff.pain ? 0.8 : 1) * ((a.w.gut || a.w.heart) && !this.buff.pain ? 0.6 : 1) * (a.stun > 0 ? 0.6 : 1) * (a.busy ? 0.35 : 1) * (a.w.lungs ? 0.6 : 1)) / 100; }
   command(c) {
-    const g = this.g, a = this.actor, b = c.b, pressed = b & ~this.lastB; this.lastB = b; this.ack = c.seq; a.yaw = c.yaw; a.pitch = c.pitch; a.crouch = !!(b & BTN.CROUCH) && a.cap === 'stand' && !a.car;
+    const g = this.g, a = this.actor, b = c.b, pressed = b & ~this.lastB; this.lastB = b; this.ack = c.seq; a.yaw = c.yaw; a.pitch = c.pitch; if (a.car) a.crouch = false;
     const st = bodyState(a), aimDown = !!(b & BTN.AIM); if (!st.canStand) { a.floorMode = aimDown && a.weapon ? 'fire' : 'crawl'; } refreshCap(a);
     if (a.weapon && (a.cap === 'helpless' || a.cap === 'out')) dropGun(g, a);
     if (a.car && !a.loaded && a.cap !== 'stand' && a.cap !== 'hop') g.cars.leave(a);
     if (a.car) { a.pb = b; if (a.seat === 0) g.cars.drive(a.car, b); if (a.car) g.cars.place(a); a.aim += ((aimDown && this.canDriveBy() ? 1 : 0) - a.aim) * Math.min(1, DT * 11); }
-    else { const fell = -a.vy; stepMove(a, c, this.body(), DT); if (fell > 10 && !a.vy && !a.mt && a.shield <= 0) this.land(fell - 10); if (a.dead) return; a.x += a.kx * DT; a.z += a.kz * DT; if (Math.abs(a.kx) + Math.abs(a.kz) > 1) collide(a, 0.38); a.speed = Math.hypot(a.vx, a.vz); if (a.speed > 0.2) a.md = Math.atan2(a.vx, a.vz) - a.yaw; if (a.roll > 0) a.md = a.ra - a.yaw; if (a.mt > 0) a.md = Math.atan2(a.tx - a.ox, a.tz - a.oz) - a.yaw; }
+    else { const fell = -a.vy; stepMove(a, c, this.body(), DT); a.crouch = ducked(a, b, a.cap); if (fell > 10 && !a.vy && !a.mt && a.shield <= 0) this.land(fell - 10); if (a.dead) return; a.x += a.kx * DT; a.z += a.kz * DT; if (Math.abs(a.kx) + Math.abs(a.kz) > 1) collide(a, 0.38); a.speed = Math.hypot(a.vx, a.vz); if (a.speed > 0.2) a.md = Math.atan2(a.vx, a.vz) - a.yaw; if (a.roll > 0) a.md = a.ra - a.yaw; if (a.mt > 0) a.md = Math.atan2(a.tx - a.ox, a.tz - a.oz) - a.yaw; }
     a.ph += a.cap === 'hop' ? (a.speed > 0.3 ? 8.5 : 0) * DT : a.cap === 'crawl' ? a.speed * 5.5 * DT : phaseStep(a.speed, DT);
     // hands
     const sprint = isSprint(b) && a.speed > SPEED.run + 0.4 && !a.cov, W = WEAPONS[a.weapon], o = this.owned[a.weapon]; this.cool -= DT; this.hip = Math.max(0, this.hip - DT); this.bloom = bloomRest(this.bloom, DT);
     const mode = aimDown ? 0 : blindMode(a, a.yaw); if (mode) { this.hip = 0; if ((b & BTN.FIRE) && mode > 0) this.blindT = 0.5; } this.blindT = Math.max(0, (this.blindT || 0) - DT); a.blind = mode > 0 && this.blindT > 0; if (a.blind) a.top = blindTop(a);
-    const rdy = a.car ? (this.canDriveBy() && (aimDown || this.hip > 0) ? 1 : 0) : (sprint && this.hip <= 0) || a.roll > 0 || a.mt > 0 ? 0 : a.cov && !aimDown && !(this.hip > 0) ? 0.5 : 1; a.ready += (rdy - a.ready) * Math.min(1, DT * 12);
+    const rdy = a.car ? (this.canDriveBy() && (aimDown || this.hip > 0) ? 1 : 0) : (sprint && this.hip <= 0) || a.roll > 0 || a.mt > 0 ? 0 : tucked(a) && !aimDown && !(this.hip > 0) ? 0.5 : 1; a.ready += (rdy - a.ready) * Math.min(1, DT * 12);
     if (!this.job) this.workHands(b);
     if (a.reloadT > 0) { a.reloadT -= DT; const T = W ? this.reloadTime(a.weapon) : 1; a.reloadK = clamp(1 - a.reloadT / T, 0, 1); if (a.reloadT <= 0 && o) { const n = Math.min(this.mag(a.weapon) - o.mag, this.res(a.weapon)); o.mag += n; if (W.ammo) takeOut(this, W.ammo, n); else o.res -= n; this.dirty = true; } } else a.reloadK = -1;
     if ((b & BTN.FIRE) && W && o && !a.busy && !this.job && !(a.stomp > 0) && (!sprint || W.melee) && (mode === 0 || (mode > 0 && !W.rocket) || W.melee) && this.canDriveBy() && canUseGun(a.cap, a) && a.reloadT <= 0 && this.cool <= 0 && (W.auto || (pressed & BTN.FIRE))) { if (W.melee) { this.cool = W.rate; a.shield = 0; melee(this, W); } else if (o.mag <= 0) this.reload(); else this.shoot(c, W, o); }
@@ -173,7 +173,7 @@ export class Human {
   }
   // the gun held out over the top or round the end, with nobody looking down it: every shot wanders off its own way
   shootBlind(W, dir) {
-    const g = this.g, a = this.actor, p = blindGun(a.cov, a.top, a.ca, a.sd, {}), w = (this.wild ||= { x: 0, y: 0 }), r = () => Math.random() * 2 - 1; w.x = w.x * 0.55 + r() * 0.11; w.y = w.y * 0.55 + r() * 0.07; const l = Math.hypot(dir.x, dir.z) || 1;
+    const g = this.g, a = this.actor, p = blindGun(a.cov, a.top, a.ca, a.sd, {}, a.crouch), w = (this.wild ||= { x: 0, y: 0 }), r = () => Math.random() * 2 - 1; w.x = w.x * 0.55 + r() * 0.11; w.y = w.y * 0.55 + r() * 0.07; const l = Math.hypot(dir.x, dir.z) || 1;
     const d = new Vector3(dir.x - dir.z / l * w.x, dir.y + w.y, dir.z + dir.x / l * w.x).normalize(); if (fire(g, a, new Vector3(a.x + p.x, a.y + p.y, a.z + p.z), d, W.spread + BLIND_SPREAD, 1, 0)) this.events.push(['mk']);
   }
   canDriveBy() { const a = this.actor; const W = WEAPONS[a.weapon]; return !a.car || (!W?.melee && !W?.rocket && (a.seat > 0 || !W?.long || this.fx.has('heavy'))); } // at the wheel you have one hand for a gun

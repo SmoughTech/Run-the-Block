@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BTN, DT, SPEED } from '../shared/config.js';
-import { TILES, props, boxes, cars, spot, roomOf, castBoxes, collide } from '../shared/city.js';
-import { newMove, stepMove, HUG, cameraAt, eyeHeight, copyMove } from '../shared/move.js';
+import { TILES, props, boxes, cars, spot, roomOf, castBoxes, collide, groundAt } from '../shared/city.js';
+import { newMove, stepMove, HUG, cameraAt, eyeHeight, copyMove, ducked, tucked } from '../shared/move.js';
 const body = { cap: 'stand', slow: 1, armed: true, busy: false }, run = (s, b, yaw, n) => { for (let i = 0; i < n; i++) stepMove(s, { b, yaw }, body, DT); return s; };
 const tap = (s, b, yaw) => { stepMove(s, { b: b | BTN.COVER, yaw }, body, DT); stepMove(s, { b, yaw }, body, DT); };
 // somewhere open: the middle of an avenue
@@ -23,6 +23,14 @@ test('Ctrl takes cover on the wall you aim at, holding and moving along it', () 
   const z = s.z; run(s, BTN.RIGHT, yaw, 30); assert.equal(s.cov, 1); assert.ok(Math.abs(Math.abs(s.z - z) - SPEED.cover) < 0.3); assert.ok(Math.abs(Math.abs(s.x - t.faceX) - HUG) < 0.02);
   run(s, BTN.BACK, yaw, 12); assert.equal(s.cov, 0, 'pulling away leaves it');
 });
+test('Ctrl held in the open keeps you down, and a tap does not', () => {
+  const s = open(); let b = BTN.COVER; stepMove(s, { b, yaw: 0 }, body, DT); assert.ok(!ducked(s, b, 'stand'), 'not on the tap'); run(s, b, 0, 8); assert.ok(ducked(s, b, 'stand')); assert.equal(s.cov, 0);
+  b |= BTN.FWD; run(s, b, 0, 40); assert.ok(Math.abs(Math.hypot(s.vx, s.vz) - SPEED.crouch) < 0.1); run(s, 0, 0, 1); assert.ok(!ducked(s, 0, 'stand'), 'up again');
+});
+test('Ctrl in cover switches between crouching and standing, and twice still rolls', () => {
+  const { yaw, at } = wall(), s = newMove(at.x, at.z); tap(s, 0, yaw); run(s, 0, yaw, 30); assert.equal(s.cov, 1); assert.ok(!ducked(s, 0, 'stand')); tap(s, 0, yaw); run(s, 0, yaw, 20); assert.equal(s.cov, 1); assert.ok(ducked(s, 0, 'stand')); assert.equal(copyMove(s).dk, 1);
+  tap(s, 0, yaw); run(s, 0, yaw, 20); assert.ok(!ducked(s, 0, 'stand')); assert.equal(s.cov, 1); tap(s, BTN.BACK, yaw); tap(s, BTN.BACK, yaw); assert.ok(s.roll > 0); assert.equal(s.cov, 0);
+});
 test('nothing to hide behind: Ctrl does nothing', () => { const s = open(); tap(s, 0, 0); assert.equal(s.cov, 0); });
 test('reaching the end of cover and carrying on takes you out of it', () => {
   const { yaw, t } = wall(), p = spot(t, -1.2, 10), s = newMove(p.x, p.z); tap(s, 0, yaw); run(s, 0, yaw, 20); assert.equal(s.cov, 1);
@@ -38,7 +46,11 @@ test('double tap rolls, out of cover too, and hits walls instead of passing them
   const { yaw, at } = wall(), c = newMove(at.x, at.z); tap(c, 0, yaw); run(c, 0, yaw, 30); assert.equal(c.cov, 1); tap(c, BTN.BACK, yaw); tap(c, BTN.BACK, yaw); assert.equal(c.cov, 0); assert.ok(c.roll > 0); const x = c.x; run(c, BTN.BACK, yaw, 15); assert.ok(Math.abs(c.x - x) > 2);
   const r = newMove(at.x, at.z); tap(r, BTN.FWD, yaw); tap(r, BTN.FWD, yaw); run(r, BTN.FWD, yaw, 25); assert.equal(roomOf(r.x, r.z), null); const q = { x: r.x, z: r.z }; collide(q, 0.36); assert.ok(Math.hypot(q.x - r.x, q.z - r.z) < 0.01);
 });
-test('cars are low cover', () => { const c = cars.find((k) => !k.police && Math.abs(k.x) < 300), s = newMove(c.x + 2.4, c.z); tap(s, 0, -Math.PI / 2); run(s, 0, -Math.PI / 2, 20); assert.equal(s.cov, 2); assert.ok(Math.abs(s.x - c.x - 0.9 - HUG) < 0.03); assert.ok(eyeHeight('stand', false, s) < 1.4); });
+test('cars are low cover', () => { const c = cars.find((k) => !k.police && Math.abs(k.x) < 300), s = newMove(c.x + 2.4, c.z); tap(s, 0, -Math.PI / 2); run(s, 0, -Math.PI / 2, 20); assert.equal(s.cov, 2); assert.ok(Math.abs(s.x - c.x - 0.9 - HUG) < 0.03); assert.ok(eyeHeight('stand', ducked(s, 0, 'stand'), s) < 1.4); tap(s, 0, -Math.PI / 2); assert.equal(s.cov, 2, 'still behind it'); assert.ok(!tucked(s)); assert.ok(eyeHeight('stand', ducked(s, 0, 'stand'), s) > 1.6, 'standing up'); });
+test('on top of a container the camera stays behind you', () => {
+  const b = boxes.find((q) => !q.y0 && !q.low && q.h > 2 && q.h < 3 && q.maxX - q.minX > 1.5 && q.maxZ - q.minZ > 1.5); assert.ok(b); const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2, o = {}, on = groundAt(x, z, b.h + 0.1);
+  assert.ok(Math.abs(on - b.h) < 0.01); let far = 0; for (let y = 0; y < 6.3; y += 0.3) for (const p of [-0.6, 0, 0.5]) { cameraAt(x, z, y, p, 0, b.h + 1.68, o, 1, undefined, b.h); if (o.dist > 2.8) far++; assert.ok(o.y > b.h + 0.2); } assert.ok(far > 40, `${far} of 63`);
+});
 test('indoors the camera stays under the ceiling', () => { const t = TILES[5], p = spot(t, 5, 0), o = {}; for (let y = 0; y < 6.3; y += 0.3) for (const pitch of [-1.1, -0.6, 0]) { cameraAt(p.x, p.z, y, pitch, 0, 1.68, o); assert.ok(o.y < 2.95); } assert.ok(castBoxes(p.x, p.z, t.side, 0, 30, 2) > 5); });
 test('replaying the same commands gives the same result', () => { const a = open(), b = open(); for (let i = 0; i < 300; i++) { const c = { b: (i * 7919) % 8192, yaw: i * 0.05 }; stepMove(a, c, body, DT); stepMove(b, c, body, DT); } assert.deepEqual(a, b); });
 test('aiming a step or two short of the corner slides you to it and leans you out; further in, you stay put', () => {

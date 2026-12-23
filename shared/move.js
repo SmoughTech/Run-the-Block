@@ -9,9 +9,13 @@ export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.62, ROLL_REST = 0.3, DOUBLE_
 const GRAB = 3.4, SLIDE = 9;
 // cov: 0 none, 1 tall cover, 2 low cover. ca: the way the cover faces. cs: -1/1 at its end on that side.
 // et: how long you have been trying to leave. pk: how far you are leaning out. roll > 0 rolling, < 0 getting over it.
-export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, ch: 0, mt: 0, mk: 0, mh: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0 });
-export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
+export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, dk: 0, ch: 0, mt: 0, mk: 0, mh: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0 });
+export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, dk: s.dk, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
 export const isSprint = (b) => !!(b & BTN.SPRINT) && !!(b & BTN.FWD) && !(b & (BTN.AIM | BTN.CROUCH | BTN.BANDAGE | BTN.USE | BTN.FIRE));
+// dk: ducked while in cover, which Ctrl switches. Out of cover he is down for as long as Ctrl or C is held; a tap of Ctrl is too short to count, so a roll does not start with a dip.
+const DUCK_AFTER = 0.12, held = (s, b) => !!(b & BTN.COVER) && s.roll <= 0 && s.tap < DOUBLE_TAP - DUCK_AFTER;
+export const ducked = (s, b, cap) => cap === 'stand' && (s.cov ? !!s.dk : !!(b & BTN.CROUCH) || held(s, b));
+export const tucked = (s) => !!s.cov && (s.cov === 1 || !!s.dk); // behind it and out of sight; standing up behind something low is not
 export const airborne = (s) => s.vy !== 0 || s.y > groundAt(s.x, s.z, s.y) + 0.02;
 
 // ---- getting over things. mk: 1 vaulting, 2 climbing on top, 3 sliding over a car. mt: time left; mh: how high it is; o and t: from where to where.
@@ -43,7 +47,7 @@ function overIt(s, dt) {
 
 // c: { b, yaw }  body: { cap, slow, armed, busy }
 export function stepMove(s, c, body, dt) {
-  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), b = c.b, cap = body.cap, stand = cap === 'stand', pressed = b & ~s.pb; s.pb = b;
+  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), cap = body.cap, stand = cap === 'stand', pressed = c.b & ~s.pb; let b = c.b; s.pb = b;
   let mx = 0, mz = 0;
   if (b & BTN.FWD) { mx += fx; mz += fz; } if (b & BTN.BACK) { mx -= fx; mz -= fz; }
   if (b & BTN.RIGHT) { mx -= fz; mz += fx; } if (b & BTN.LEFT) { mx += fz; mz -= fx; }
@@ -52,15 +56,16 @@ export function stepMove(s, c, body, dt) {
   s.tap = Math.max(0, s.tap - dt); if (s.roll < 0) s.roll = Math.min(0, s.roll + dt);
   if (!stand) { s.cov = 0; s.pk = 0; s.roll = Math.min(0, s.roll); }
   if (s.mt > 0) { if (stand) { overIt(s, dt); s.aim += -s.aim * Math.min(1, dt * 11); return; } s.mt = s.mk = 0; }
-  // ---- cover and rolling share a key: once to take cover or leave it, twice to roll
+  // ---- one key: a tap takes cover, or ducks and stands up in it; twice rolls; held in the open, it keeps you down. Moving away leaves cover.
   if ((pressed & BTN.COVER) && able && s.roll <= 0) {
     if (s.tap > 0 && s.roll === 0) { s.ra = l > 0 ? Math.atan2(mx, mz) : s.cov ? s.ca : c.yaw; s.roll = ROLL_T; s.cov = 0; s.pk = 0; s.tap = 0; }
     else {
       s.tap = DOUBLE_TAP;
-      if (s.cov) { s.cov = 0; s.pk = 0; }
-      else { const h = castCover(s.x, s.z, fx, fz, GRAB, s.y) || (l > 0 && castCover(s.x, s.z, mx, mz, GRAB, s.y)); if (h) { s.cov = h.low ? 2 : 1; s.ch = h.h; s.ca = Math.atan2(h.nx, h.nz); s.cs = 0; s.et = -0.35; s.pk = 0; } }
+      if (s.cov) s.dk = s.dk ? 0 : 1;
+      else { const h = castCover(s.x, s.z, fx, fz, GRAB, s.y) || (l > 0 && castCover(s.x, s.z, mx, mz, GRAB, s.y)); if (h) { s.cov = h.low ? 2 : 1; s.dk = h.low ? 1 : 0; s.ch = h.h; s.ca = Math.atan2(h.nx, h.nz); s.cs = 0; s.et = -0.35; s.pk = 0; } }
     }
   }
+  if ((pressed & BTN.CROUCH) && s.cov) s.dk = s.dk ? 0 : 1; if (!s.cov && held(s, b)) b |= BTN.CROUCH;
   if ((pressed & BTN.JUMP) && able && s.roll <= 0 && (s.cov ? mantle(s, -Math.sin(s.ca), -Math.cos(s.ca), 1, false, false) : mantle(s, l > 0 ? mx : fx, l > 0 ? mz : fz, 1.1, false, isSprint(b)))) return;
   if ((pressed & BTN.JUMP) && s.roll <= 0 && ground && !body.busy && (stand || cap === 'hop')) { s.vy = JUMP_V * (stand ? 1 : 0.6) * Math.min(1, 0.4 + 0.6 * body.slow); s.cov = 0; s.pk = 0; }
   const aiming = !!(b & BTN.AIM) && body.armed && s.roll <= 0;
@@ -89,7 +94,7 @@ export function stepMove(s, c, body, dt) {
 function hug(s, mx, mz, moving, aiming, slow, dt) {
   const nx = Math.sin(s.ca), nz = Math.cos(s.ca), tx = nz, tz = -nx, out = s.pk * PEEK * s.cs, bx = s.x - tx * out, bz = s.z - tz * out;
   const h = castCover(bx, bz, -nx, -nz, s.et < 0 ? GRAB + 0.6 : 1.2, s.y); if (!h) { s.cov = 0; s.pk = 0; return; }
-  s.ca = Math.atan2(h.nx, h.nz); s.cov = h.low ? 2 : 1; s.ch = h.h;
+  s.ca = Math.atan2(h.nx, h.nz); const kind = h.low ? 2 : 1; if (kind !== s.cov) s.dk = h.low ? 1 : 0; s.cov = kind; s.ch = h.h;
   const gap = h.t - HUG, near = Math.abs(gap) < 0.12, push = clamp(gap / dt, -SLIDE, SLIDE); if (near && s.et < 0) s.et = 0;
   let along = near && moving ? mx * tx + mz * tz : 0; const away = moving ? mx * nx + mz * nz : 0, side = Math.abs(along) > 0.3 ? Math.sign(along) : 0;
   if (side) s.sd = side;
@@ -106,28 +111,29 @@ function hug(s, mx, mz, moving, aiming, slow, dt) {
 // over-the-shoulder camera: where it sits and which way it looks. sh: 1 right shoulder, -1 left
 export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1, fy = 0) {
   const fx = Math.sin(yaw), fz = Math.cos(yaw), sg = sh < 0 ? -1 : 1, rx = -fz * sg, rz = fx * sg, cp = Math.cos(pitch), sp = Math.sin(pitch), base = storey(fy) * FH; let room = inside(x, z, fy); if (room && room.tall && (fy > FH * 3 - 0.5 || (depthIn(room, x) > 11.3 && Math.abs(z - room.shopZ) < ROOM.W))) room = null; // no ceiling over the roof or the stairs
-  const off = Math.min((0.78 - 0.06 * aim) * Math.abs(sh), Math.max(0.1, castBoxes(x, z, rx, rz, 1.05, 2, true, fy) - 0.25));
+  const top = fy > 3 ? 2 : Math.max(2, fy + 0.3); // what you are standing on, a container say, is not a wall behind you
+  const off = Math.min((0.78 - 0.06 * aim) * Math.abs(sh), Math.max(0.1, castBoxes(x, z, rx, rz, 1.05, top, true, fy) - 0.25));
   const px = x + rx * off, pz = z + rz * off; let d = far - 1.25 * aim;
-  const back = castBoxes(px, pz, -fx, -fz, d * cp + 0.25, 2, true, fy); d = Math.max(0.35, Math.min(d, (back - 0.25) / Math.max(cp, 0.2)));
+  const back = castBoxes(px, pz, -fx, -fz, d * cp + 0.25, top, true, fy); d = Math.max(0.35, Math.min(d, (back - 0.25) / Math.max(cp, 0.2)));
   if (room && sp < -0.01) d = Math.max(0.35, Math.min(d, (base + 2.85 - eye) / -sp)); // under the ceiling, and under the top of the door
   out.dx = fx * cp; out.dy = sp; out.dz = fz * cp; out.px = px; out.py = eye; out.pz = pz; out.dist = d;
-  out.x = px - out.dx * d; out.floor = base + 0.25; out.y = Math.max(out.floor, eye - out.dy * d); out.z = pz - out.dz * d;
+  out.x = px - out.dx * d; out.floor = (fy > 1.5 && fy < 3 ? fy : base) + 0.25; out.y = Math.max(out.floor, eye - out.dy * d); out.z = pz - out.dz * d;
   return out;
 }
 const up = (cap) => cap === 'stand' || cap === 'hop';
-export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.mt > 0 ? (s.mk === 3 ? 1.1 : 1.4) : s && s.cov === 2 ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
+export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.mt > 0 ? (s.mk === 3 ? 1.1 : 1.4) : s && s.cov === 2 && crouch ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
 export const gunHeight = (cap, crouch, s) => (up(cap) ? (s && s.cov === 2 ? 1.56 : crouch ? 1.2 : 1.42) : 0.4) + (s ? s.y : 0);
 export function shotSpread(W, aim, speed, bloom, crouch, oneHand, s, grip) {
   const blind = s && s.cov ? (1 - aim) * 0.03 : 0, air = s && s.vy ? 0.04 : 0;
   return (W.spread * (1 - 0.4 * aim) + bloom + (1 - aim) * (0.02 + speed * 0.003) * (crouch || (s && s.cov) ? 0.7 : 1) + (oneHand ? (W.long ? 0.04 : 0.015) : 0) + blind + air) * (grip ? 0.67 : 1);
 }
 // Firing from cover without aiming: 0 an ordinary shot (he faces away from it), 1 blind, over the top or round the end, -1 nothing but wall in front
-export const blindMode = (s, yaw) => (!s.cov || Math.sin(yaw) * Math.sin(s.ca) + Math.cos(yaw) * Math.cos(s.ca) > 0.1 ? 0 : s.cov === 2 || s.cs ? 1 : -1);
+export const blindMode = (s, yaw) => (!tucked(s) || Math.sin(yaw) * Math.sin(s.ca) + Math.cos(yaw) * Math.cos(s.ca) > 0.1 ? 0 : s.cov === 2 || s.cs ? 1 : -1);
 // where the gun is held out while firing blind, from the feet
 // how high the gun has to go to clear the cover: beside the cabin of a car that is over its roof, not into its windows
 const _bg = {}, _bd = { x: 0, y: 0, z: 0 };
 export function blindTop(s) { if (s.cov !== 2) return s.ch; const p = blindGun(2, s.ch, s.ca, s.sd, _bg); p.x += s.x; p.y += s.y || 0; p.z += s.z; _bd.x = -Math.sin(s.ca); _bd.z = -Math.cos(s.ca); return cast3D(p, _bd, 1.3).shell ? ROOF : s.ch; }
-export function blindGun(cov, ch, ca, sd, out) { const nx = Math.sin(ca), nz = Math.cos(ca), t = cov === 2 ? 0 : sd * 0.62; out.x = nz * t - nx * (cov === 2 ? 0.12 : 0.02); out.z = -nx * t - nz * (cov === 2 ? 0.12 : 0.02); out.y = cov === 2 ? ch + 0.16 : 1.4; return out; }
+export function blindGun(cov, ch, ca, sd, out, low = false) { const nx = Math.sin(ca), nz = Math.cos(ca), t = cov === 2 ? 0 : sd * 0.62; out.x = nz * t - nx * (cov === 2 ? 0.12 : 0.02); out.z = -nx * t - nz * (cov === 2 ? 0.12 : 0.02); out.y = cov === 2 ? ch + 0.16 : low ? 0.95 : 1.4; return out; }
 export const BLIND_SPREAD = 0.13;
 export const canUseGun = (cap, s) => (cap === 'stand' || cap === 'hop' || cap === 'groundfire') && !(s && (s.roll > 0 || s.mt > 0));
 export const clampPitch = (p) => clamp(p, -1.1, 1.15);

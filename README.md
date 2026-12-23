@@ -138,7 +138,8 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | --- | --- |
 | WASD, Shift, C | Move, sprint, crouch |
 | Space | Jump; handbrake in a car |
-| Ctrl or V | Take cover against what you're looking at; press again, or walk away, to leave it |
+| Ctrl or V | Take cover against what you're looking at. In cover, crouch or stand up; walk away to leave it |
+| Ctrl or V, held in the open | Stay crouched until you let go |
 | Ctrl or V twice | Roll |
 | Right / left mouse | Aim (slows you down) / fire (doesn't) |
 | 1 / 2 or wheel, R | Two-handed weapon / sidearm, reload |
@@ -179,7 +180,7 @@ deploy/   server setup
 - **Shots are fair at normal pings.** The server rewinds other people by up to 400 ms to what the shooter saw.
 - **You only receive what is near you**, within about 180 m, with distant people updated less often.
 - **Hits match what you see.** Client and server pose the same skeleton from `shared/rig.js`.
-- **All the art is code.** There are no model or texture files. Most sounds are made in code too; the recorded ones are in `client/sounds`, with their credits.
+- **All the art is code.** There are no model or texture files. Most sounds are made in code too; the recorded ones, the guns among them, are in `client/sounds`, with their credits. `tools/cut-guns.py` cuts the gun sounds from the original packs.
 
 Tuning numbers (weapons, prices, win conditions, ranks) are in `shared/config.js`.
 

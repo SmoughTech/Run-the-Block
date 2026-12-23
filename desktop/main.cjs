@@ -21,7 +21,7 @@ app.whenReady().then(() => {
     if (!open.some((d) => f.startsWith(d))) return new Response('', { status: 403 });
     try { return new Response(await readFile(f), { headers: { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' } }); } catch { return new Response('', { status: 404 }); }
   });
-  win = new BrowserWindow({ width: 1440, height: 860, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#0b0e15', title: 'Run the Block', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true,
+  win = new BrowserWindow({ width: 1440, height: 860, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#0b0e15', title: 'Turf Wars', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [`--rtb-server=${SERVER}`], contextIsolation: true, nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required' } });
   win.removeMenu(); win.once('ready-to-show', () => { win.maximize(); win.show(); });
   const wc = win.webContents; wc.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
