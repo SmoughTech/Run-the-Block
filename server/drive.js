@@ -59,7 +59,7 @@ export function board(g, n, dt) {
       if (B.lift && !D) return { x: n.x, z: n.z }; if (L && Math.hypot(L.vx, L.vz) > 4) return null; const w = C.wake(B.i), seat = w ? w.seats.findIndex((p) => !p) : -1, p = B.lift ? null : w && plan(w, goal.x, goal.z); dropClaim(g, n); n.carT = rand(4, 9); if (seat < 0 || (!B.lift && !p)) return null;
       C.sit(n, w, seat); if (p) { w.trip = { ...p, by: n, gx: goal.x, gz: goal.z, k: 0, t: 0, wait: 7, stuck: 0, back: 0, tries: 0, shift: 0, block: 0, pass: null }; } return true;
     }
-    const side = u > 0 ? 1 : -1; return { x: c.x + side * k * 1.6, z: c.z - side * s * 1.6 };
+    const side = u > 0 ? 1 : -1; return { x: c.x + side * k * 0.95, z: c.z - side * s * 0.95 }; // the door itself: walking counts as there from more than a metre off
   }
   n.carT = (n.carT ?? rand(0, 2)) - dt; if (n.carT > 0 || !goal || n.guard || n.tgt || n.blood < 40) return null; n.carT = rand(1.5, 3); const far = d2(n, goal); if (far < FAR) return null;
   for (const c of C.live.values()) if (c.trip && c.trip.wait > 0 && c.trip.by !== n && c.trip.by.fac === n.fac && n.fac !== 'C' && c.seats.some((p) => !p) && Math.hypot(c.trip.gx - goal.x, c.trip.gz - goal.z) < 45 && d2(n, c) < 24) { n.board = { i: c.i, t: 0, lift: true }; return null; }
