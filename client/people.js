@@ -2,7 +2,7 @@
 // shared/rig.js; this file dresses it, damages it and smooths it.
 import * as THREE from 'three';
 import { PARTS, PART_NAMES, FAC, WEAPONS, WEAPON_BY_ID, stowRead, clamp, angDiff, rankName } from '../shared/config.js';
-import { buildSkeleton, pose, limbOK, giveFeet, GUN } from '../shared/rig.js';
+import { buildSkeleton, pose, limbOK, giveFeet, giveHands, GUN } from '../shared/rig.js';
 import { ROLL_T, MANTLE_T, STOMP_T, cameraAt, eyeHeight, CAR_EYE, CAR_FAR } from '../shared/move.js';
 import { cast3D, paved } from '../shared/city.js';
 import { seatPos } from '../shared/car.js';
@@ -13,7 +13,7 @@ import { loft, box, cyl, merge, rng, canvasTex, paint } from './geo.js';
 import { fitName, chain } from '../shared/classes.js';
 import { rand, V, particle, spray, chunks, splat, gib, flash, COL } from './fx.js';
 import { play } from './audio.js';
-import { man, without, INV, vestGeo } from './man.js';
+import { man, without, INV, HAND_OF, vestGeo } from './man.js';
 
 // ---- flesh: bullet tunnels are cut out in the shader, so holes are real ----
 const HN = 12, RIM = 'vec3 rv = normalize(cameraPosition - vWP); outgoingLight += (diffuseColor.rgb * 0.5 + 0.02) * vec3(0.55, 0.68, 1.0) * pow(1.0 - max(dot(rv, wN), 0.0), 3.0) * (1.3 - 0.7 * uDay); { float mx = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (mx > 0.62) outgoingLight *= (0.62 + 0.26 * (1.0 - exp((0.62 - mx) / 0.26))) / mx; }'; // white cloth never gets bright enough to glow
@@ -71,7 +71,7 @@ export class Person {
   constructor(d, isMe, myFac) {
     Object.assign(this, { id: d.i, fac: d.f, name: d.n, rank: d.r, fit: d.o || '', title: d.y || '', boss: d.b, me: isMe, buf: [], rig: buildSkeleton(), x: 0, z: 0, yaw: 0, pitch: 0, speed: 0, ph: 0, t: rand(0, 9), cap: d.d ? 'dead' : 'stand', flags: 0, wid: 0, weapon: null, ready: 0, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, clutch: null, hurtPart: null, emit: d.e.map(emitter), hb: 0, pool: 0, poolT: 0, stepPh: 0, stumps: [], shown: false, aimT: 0, y: 0, md: 0, cov: 0, ca: 0, sd: 1, rollK: -1, mk: 0, mant: -1, x3: false, hd: 0, dragging: false, stompK: -1, rolling: false, air: false, car: 0, seat: -1, carYaw: 0, wheel: 0, tilt: null, ch: 0, blind: false, aimAt: null, tps: !!d.n, eyeP: null, eyeT: 0, vx: 0, vz: 0, was: null });
     const O = (this.look = man(d)), rig = this.rig; for (const n of PART_NAMES) { const m = new THREE.Mesh(NOTHING, cleanMat); m.castShadow = true; Object.defineProperty(m.userData, 'person', { value: this }); /* hidden from clone(), which copies userData as JSON */ m.userData.part = n; m.visible = false; rig.parts[n].node.add(m); rig.parts[n].mesh = m; }
-    this.quiet = !!d.o && chain(d.o).includes('scout'); this.bones = PART_NAMES.map((n) => rig.parts[n].node); this.body = new THREE.SkinnedMesh(O.body, cleanMat); this.body.boundingSphere = BOUNDS; this.body.castShadow = true; this.body.bind(new THREE.Skeleton(this.bones.slice(), INV), new THREE.Matrix4()); rig.root.add(this.body);
+    this.quiet = !!d.o && chain(d.o).includes('scout'); this.bones = PART_NAMES.map((n) => rig.parts[n].node); this.body = new THREE.SkinnedMesh(O.body, cleanMat); this.body.boundingSphere = BOUNDS; this.body.castShadow = true; this.body.bind(new THREE.Skeleton([...this.bones, ...giveHands(rig)], INV), new THREE.Matrix4()); rig.root.add(this.body);
     if (O.tag) rig.parts.chest.node.add(new THREE.Mesh(tagGeo, policeTag)); this.vest = new THREE.Mesh(vestGeo(O.fat), vcMat); this.vest.visible = false; rig.parts.chest.node.add(this.vest);
     this.sack = new THREE.Mesh(bagGeo, vcMat); this.sack.visible = false; this.sack.castShadow = true; this.sack.position.set(0, -0.06, -0.24); this.sack.rotation.z = 0.7; rig.parts.chest.node.add(this.sack);
     this.box = new THREE.Mesh(crateGeo, vcMat); this.box.visible = false; this.box.castShadow = true; this.box.position.set(0, -0.02, 0.36); rig.j.chest.g.add(this.box); this.sl = 0; this.worn = {};
@@ -139,8 +139,8 @@ export class Person {
   }
   setPart(i, s, dx, dz, quiet) {
     const n = PART_NAMES[i], p = this.rig.parts[n], P = PARTS[n], was = p.state; p.state = s === 2 ? 'gone' : s === 1 ? 'broken' : 'ok'; if (was === p.state) return; const L = P.limb && this.rig.limbs[P.limb];
-    if (s === 1) { L.j2.kink.set(rand(-0.7, 0.7), 0, (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.1)); if (P.upper) L.j1.kink.set(rand(-0.25, 0.25), 0, L.side * rand(0.1, 0.35)); if (!quiet) { play('bone', this); const b = new THREE.Mesh(shardGeo, vcMat); b.rotation.set(rand(0.6, 2.4), 0, rand(0.6, 2.4)); p.node.add(b); this.stumps.push(b); } return; }
-    if (s !== 2) return; this.own(i); if (n === 'neck') for (const k of ['head', 'jaw']) this.own(PART_NAMES.indexOf(k)); if (P.upper) this.own(PART_NAMES.indexOf(L.lower.name)); const show = !quiet && this.shown; p.node.getWorldPosition(_w); if (show) { chunks(_w, dx, dz, n === 'head' ? 18 : 11, [COL.blood, COL.blood, this.look.skin, COL.bone]); spray(_w, dx, 0, dz, 14, 2.5); splat(_w.x, _w.z, rand(0.25, 0.45)); play('splat', this); }
+    if (s === 1) { const leg = P.limb.startsWith('leg'), z = Math.random() < 0.5 ? -1 : 1; L.j2.kink.set(leg ? rand(0.2, 0.4) : -rand(0.05, 0.3), 0, z * rand(0.03, leg ? 0.1 : 0.2)); if (P.upper) L.j1.kink.set(leg ? rand(-0.2, -0.05) : 0, 0, L.side * rand(0.02, 0.1)); if (!quiet) { play('bone', this); const b = new THREE.Mesh(shardGeo, vcMat); b.rotation.set(rand(0.6, 2.4), 0, rand(0.6, 2.4)); p.node.add(b); this.stumps.push(b); } return; }
+    if (s !== 2) return; this.own(i); { const q = P.limb?.startsWith('arm') ? PART_NAMES.indexOf(L.lower.name) : -1; if (q >= 0 && L.lower.state !== 'gone' || q === i) { this.mine.add(HAND_OF[q]); this.own(q); this.rig.parts[PART_NAMES[q]].mesh.geometry = this.look['hand' + q]; if (this.body.geometry !== this.look.body) this.body.geometry.dispose(); this.body.geometry = without(this.look, this.mine); } } if (n === 'neck') for (const k of ['head', 'jaw']) this.own(PART_NAMES.indexOf(k)); if (P.upper) this.own(PART_NAMES.indexOf(L.lower.name)); const show = !quiet && this.shown; p.node.getWorldPosition(_w); if (show) { chunks(_w, dx, dz, n === 'head' ? 18 : 11, [COL.blood, COL.blood, this.look.skin, COL.bone]); spray(_w, dx, 0, dz, 14, 2.5); splat(_w.x, _w.z, rand(0.25, 0.45)); play('splat', this); }
     const fly = (o) => { if (show) { const c = new THREE.Group(); o.getWorldPosition(c.position); o.getWorldQuaternion(c.quaternion); scene.add(c); const k = o.clone(); k.position.set(0, 0, 0); k.quaternion.identity(); c.add(k); gib(c, dx * 2.5 + rand(-1.5, 1.5), rand(1.5, 4), dz * 2.5 + rand(-1.5, 1.5)); } };
     const stump = (g, y, up) => { const b = new THREE.Mesh(stumpGeo, vcMat); b.position.y = y; if (up) b.rotation.x = Math.PI; g.add(b); this.stumps.push(b); this.emit.push({ node: g, lp: V(0, y, 0), n: V(0, up ? 1 : -1, 0), rate: 2, sp: 1 }); };
     if (P.upper) { const lo = L.lower; if (lo.state !== 'gone') { lo.state = 'gone'; fly(lo.node); lo.node.visible = false; } p.node.visible = false; stump(L.j1.g, -0.03); } else if (P.limb) { p.node.visible = false; stump(L.j2.g, 0); } else if (n === 'neck') { fly(this.rig.j.neck.g); for (const k of ['neck', 'head', 'jaw']) { this.rig.parts[k].state = 'gone'; this.rig.parts[k].node.visible = false; } stump(this.rig.j.chest.g, 0.33, true); } else { if (n === 'jaw') fly(p.node); p.node.visible = false; if (n === 'head') this.emit.push({ node: this.rig.j.neck.g, lp: V(0, 0.08, 0), n: V(0, 1, 0), rate: 2, sp: 1 }); }

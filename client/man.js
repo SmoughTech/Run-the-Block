@@ -1,12 +1,12 @@
 // Builds a person out of people.bin: one skinned body for drawing, and the same triangles cut into the game's fourteen parts for wounds.
 import * as THREE from 'three';
 import { PART_NAMES } from '../shared/config.js';
-import { buildSkeleton } from '../shared/rig.js';
+import { buildSkeleton, giveHands } from '../shared/rig.js';
 import { wearing } from './wardrobe.js';
 const raw = await (await fetch('/people.bin')).arrayBuffer(), view = new DataView(raw), hl = view.getUint32(0, true), HEAD = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, hl))), N = HEAD.n; let at = 4 + hl;
 const u8 = (n) => { const a = new Uint8Array(raw, at, n); at += n; return a; }, POS = new Int16Array(raw, at, N * 9); at += N * 18; const WT = u8(N * 12), BONE = u8(N * 12), COL = u8(N * 3), SLOT = u8(N), OWN = u8(N);
-const rest = buildSkeleton(); rest.body.position.y = 0.9; rest.root.updateMatrixWorld(true);
-export const INV = PART_NAMES.map((n) => rest.parts[n].node.matrixWorld.clone().invert());
+const rest = buildSkeleton(), fingers = giveHands(rest); rest.body.position.y = 0.9; rest.root.updateMatrixWorld(true);
+export const INV = [...PART_NAMES.map((n) => rest.parts[n].node), ...fingers].map((o) => o.matrixWorld.clone().invert()), HAND_OF = { 7: 14, 9: 21 }; // a left and a right hand draw themselves until the forearm is gone
 const lin = (hex, k = 1, m = 1) => { const c = new THREE.Color(hex), l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; return [l + (c.r - l) * k, l + (c.g - l) * k, l + (c.b - l) * k].map((v) => v * m); }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const A = (g, k, a, s, n) => g.setAttribute(k, new THREE.BufferAttribute(a, s, n));
 function build(L, W) { // L: which triangles. W: whose colours
@@ -17,7 +17,7 @@ function build(L, W) { // L: which triangles. W: whose colours
     for (let k = 0; k < 9; k++) pos[o * 9 + k] = POS[i * 9 + k] / 16000; wt.set(WT.subarray(i * 12, i * 12 + 12), o * 12); bone.set(BONE.subarray(i * 12, i * 12 + 12), o * 12); own[o] = OWN[i]; const c = C[SLOT[i]], skin = SLOT[i] < 6 && (SLOT[i] !== 1 || W.bald); let r = [0, 1, 2].map((k) => (COL[i * 3 + k] / 127.5) ** 2);
     if (skin) { const l = r[0] * 0.3 + r[1] * 0.59 + r[2] * 0.11; const lip = r[0] > r[1] * 1.45; r = lip ? [0.8, 0.68, 0.66] : r.map((v) => 0.42 + 0.58 * (v * 0.15 + 0.85 * l)); } for (let k = 0; k < 3; k++) { const v = c ? c[k] * r[k] : 0.012 + r[k] * 2.1; col[o * 9 + k] = col[o * 9 + 3 + k] = col[o * 9 + 6 + k] = v; }
     // a part that draws itself takes a little of its neighbours along, so that no gap opens where they meet
-    for (let q = 0; q < 14; q++) { let w = 0; for (let k = 0; k < 12; k++) if (bone[o * 12 + k] === q) w = Math.max(w, wt[o * 12 + k]); if (q === own[o] || w > 26) more[q].push(o); }
+    if (own[o] < 14) for (let q = 0; q < 14; q++) { let w = 0; for (let k = 0; k < 12; k++) if (bone[o * 12 + k] === q) w = Math.max(w, wt[o * 12 + k]); if (q === own[o] || w > 26) more[q].push(o); }
   });
   const body = new THREE.BufferGeometry(); A(body, 'position', pos, 3); A(body, 'color', col, 3); A(body, 'skinIndex', bone, 4); A(body, 'skinWeight', wt, 4, true); body.computeVertexNormals();
   return { body, own, more, pos, col };
@@ -31,6 +31,7 @@ export function man(d) { // d: what the server says about somebody
   const K = d.l ? d : null, v = d.s % 28, key = K ? d.f + JSON.stringify([d.o, d.l, d.w, d.m]) : d.f + (d.h || '') + v; let m = men.get(key); if (m) return m;
   const W = wearing(d.f, v, d.h || 0, K), h = 'h' + W.face + '/', names = [...W.head.map((n) => h + n), ...W.body], L = tris(names, W.longHat ? (i, n) => !n.endsWith('/scarf') || Math.min(POS[i * 9 + 1], POS[i * 9 + 4], POS[i * 9 + 7]) > 1.69 * 16000 : null); /* no knot sticking out through the hair */ if (W.longHat) L.push(...tris([h + 'under'])); // long hair shows below a hat
   const X = build(L, W); m = { body: X.body, own: X.own, geo: {}, top: W.top, pants: W.pants, skin: W.skin, vested: W.vested, fat: W.fat, tag: W.tag, far: far(W) };
+  for (const q in HAND_OF) { let g; Object.defineProperty(m, 'hand' + q, { get: () => (g ??= part(X, [...X.more[q], ...[...X.own.keys()].filter((i) => X.own[i] === HAND_OF[q])], q)) }); }
   PART_NAMES.forEach((n, q) => { let g; Object.defineProperty(m.geo, n, { enumerable: true, get: () => (g ??= part(X, X.more[q], q)) }); }); men.set(key, m); if (men.size > 220) men.delete(men.keys().next().value); return m;
 }
 // the shared body without the parts that now draw themselves
