@@ -35,7 +35,7 @@ function kill(p, by, n) {
   if (n === 'head' && (WEAPONS[by.f.w].dmg > 23 || by.f.w === 'shotgun')) p.setPart(part('head'), 2, dx, dz); p.bandaged([[part('chest'), 0, 0.02, 0.1, 0, 0.2, 1, 2, 0]]); due.push([rand(0.6, 1.4), p.f.side]);
 }
 function fire(p, foe) {
-  const m = p.f, W = WEAPONS[m.w], far = Math.hypot(foe.x - p.x, foe.z - p.z), many = m.w === 'shotgun', near = clamp(1.25 - far / 30, 0.35, 1); p.muzzle(_a); p.shot(m.w); flash(_a, many, true); play(m.w, p, loud * 0.73); if (many) play('pump', p, loud * 0.6);
+  const m = p.f, W = WEAPONS[m.w], far = Math.hypot(foe.x - p.x, foe.z - p.z), many = m.w === 'shotgun', near = clamp(1.25 - far / 30, 0.35, 1); p.muzzle(_a); p.shot(m.w); flash(_a, many, true); play(m.w, p, loud * (many ? 0.52 : 0.73)); if (many) play('pump', p, loud * 0.6);
   if (Math.random() < (many ? 0.34 : W.auto ? 0.08 : 0.2) * near * (foe.f.low ? 0.6 : 1)) {
     const n = pick(SPOTS), node = foe.rig.parts[n].node; _b.set(rand(-0.05, 0.05), rand(-0.05, 0.08), 0.08); node.localToWorld(_b); tracer(_a, _b); const front = Math.cos(foe.yaw - p.yaw) < 0 ? -1 : 1;
     for (let i = 0; i < (many ? 4 : 1); i++) foe.hit([0, 0, part(n), rand(-0.07, 0.07), rand(-0.06, 0.1), -front * 0.1, 0, 0, front, W.hole, 1, many ? 1 : 0]);

@@ -10,7 +10,9 @@ The guns (g_*.ogg) and their workings (r_*.ogg), cut by tools/cut-guns.py:
 g_* are from "The Free Firearm Sound Library", CC0, opengameart.org/content/the-free-firearm-sound-library, created and recorded by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney.
 r_* are from "Snake's Authentic Gun Sounds" and "Snake's SECOND Authentic Gun Sounds Pack" by SnakeF8, f8studios.itch.io. Free for commercial use, no credit needed; the author calls the second pack public domain.
 
+bone1 (bones breaking) is CC0, craigsmith on freesound.org, pack 37728. blast1 (the front of explosions) is g_hunting1 slowed down. marker1 (your shot landing) is r_dry1.
+
 Everything else in this folder is CC0: Kenney (kenney.nl: Impact Sounds, RPG Audio), artisticdude (RPG Sound Pack).
 They came to this game by way of Sunder.
 
-All other sounds, thunder included, are made in code by client/audio.js.
+All other sounds, thunder and the rest of each explosion included, are made in code by client/audio.js.

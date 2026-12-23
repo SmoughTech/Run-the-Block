@@ -14,6 +14,6 @@ export function hangStart(g) { for (const f of ['A', 'B']) for (let i = 0; i < H
 export function hangTick(g) {
   for (const f of ['A', 'B']) {
     const hq = g.hq[f]; if (g.actors.filter((n) => n.hang === f && !n.dead).length >= HANGERS) { g.hangAt[f] = g.time + 25; continue; } if (g.time < g.hangAt[f]) continue;
-    const s = streetPoint(hq.capX, hq.capZ, 45, 90); if ([...g.humans.values()].some((h) => h.actor && !h.actor.dead && d2(h.actor, s) < 40)) continue; add(g, f, s); g.hangAt[f] = g.time + 25;
+    let s; for (let i = 0; i < 20 && !(s && Math.hypot(s.x - hq.capX, s.z - hq.capZ) > 32); i++) s = streetPoint(hq.capX, hq.capZ, 45, 90); /* the map's edge can push a point back to the base */ if ([...g.humans.values()].some((h) => h.actor && !h.actor.dead && d2(h.actor, s) < 40)) continue; add(g, f, s); g.hangAt[f] = g.time + 25;
   }
 }
