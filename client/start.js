@@ -43,7 +43,7 @@ export function stage(dt, camera) {
     const wide = tab === 'skills' || tab === 'settings'; camera.position.set(STAND[0] - 4.1, 1.35, STAND[1] - 0.2); camera.lookAt(STAND[0], 1.12, STAND[1] - (wide ? 2.2 : 1.05)); fov(camera, 44);
     if (!doll) doll = new Person(desc(fac), false, null); doll.x = STAND[0]; doll.z = STAND[1]; doll.y = 0; doll.yaw = -Math.PI / 2 - 0.25 + spin; doll.speed = 0; doll.cap = 'stand'; doll.update(dt, 4); doll.ring.visible = false; if (doll.plate) doll.plate.visible = false; return;
   }
-  aside += (1 - aside) * (1 - Math.exp(-dt * 1.6)); fov(camera, 46); overlook(t, camera, aside); fight(dt, camera, tab === 'play' ? 0.4 : 0.15);
+  aside += (1 - aside) * (1 - Math.exp(-dt * 1.6)); fov(camera, 46 + 10 * aside); overlook(t, camera, aside); fight(dt, camera, tab === 'play' ? 0.4 : 0.15);
 }
 export function offStage() { doll = drop(doll); clearFight(); }
 const fov = (c, v) => { if (c.fov !== v) { c.fov = v; c.updateProjectionMatrix(); } };

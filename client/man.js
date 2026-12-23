@@ -29,7 +29,7 @@ function far(W) { const c = (a) => new THREE.Color(...a), T = lin(W.top, 0.85, 0
 const men = new Map();
 export function man(d) { // d: what the server says about somebody
   const K = d.l ? d : null, v = d.s % 28, key = K ? d.f + JSON.stringify([d.o, d.l, d.w, d.m]) : d.f + (d.h || '') + v; let m = men.get(key); if (m) return m;
-  const W = wearing(d.f, v, d.h || 0, K), h = 'h' + W.face + '/', names = [...W.head.map((n) => h + n), ...W.body], L = tris(names, W.longHat ? (i, n) => !n.endsWith('/scarf') || Math.min(POS[i * 9 + 1], POS[i * 9 + 4], POS[i * 9 + 7]) > 1.69 * 16000 : null); /* no knot sticking out through the hair */ if (W.longHat) L.push(...tris([h + 'under'])); // long hair shows below a hat
+  const W = wearing(d.f, v, d.h || 0, K), h = 'h' + W.face + '/', names = [...W.head.map((n) => h + n), ...W.body], L = tris(names, W.longHat ? (i, n) => !n.endsWith('/scarf') || Math.min(POS[i * 9 + 1], POS[i * 9 + 4], POS[i * 9 + 7]) > 1.722 * 16000 : null); /* no knot sticking out through the hair */ if (W.longHat) L.push(...tris([h + 'under'])); // long hair shows below a hat
   const X = build(L, W); m = { body: X.body, own: X.own, geo: {}, top: W.top, pants: W.pants, skin: W.skin, vested: W.vested, fat: W.fat, tag: W.tag, far: far(W) };
   for (const q in HAND_OF) { let g; Object.defineProperty(m, 'hand' + q, { get: () => (g ??= part(X, [...X.more[q], ...[...X.own.keys()].filter((i) => X.own[i] === HAND_OF[q])], q)) }); }
   PART_NAMES.forEach((n, q) => { let g; Object.defineProperty(m.geo, n, { enumerable: true, get: () => (g ??= part(X, X.more[q], q)) }); }); men.set(key, m); if (men.size > 220) men.delete(men.keys().next().value); return m;
