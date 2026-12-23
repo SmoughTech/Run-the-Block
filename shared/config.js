@@ -1,5 +1,5 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-export const VERSION = '0.5.10'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.5.11'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -81,23 +81,23 @@ export const rankName = (fac, r) => (fac === 'P' ? RANKS.P : RANKS.gang)[r];
 export const SQUAD_MAX = 1, RECRUIT_COST = { A: 100, B: 100, P: 0 };
 
 // ---- anatomy ---------------------------------------------------------------
-// size: width, height, depth of the part. Hits are tested against these boxes
+// size: width, height, depth of the part; at: where the middle of that box is from the part's own middle. Hits are tested against these boxes
 // on the server; the client dresses each one in its own shaped mesh.
 export const PARTS = {
-  pelvis:  { size: [0.33, 0.17, 0.2],   hp: 200, label: 'pelvis' },
-  abdomen: { size: [0.32, 0.18, 0.19],  hp: 200, label: 'abdomen' },
-  chest:   { size: [0.4, 0.32, 0.23],   hp: 260, label: 'chest' },
-  neck:    { size: [0.1, 0.07, 0.1],    hp: 55,  label: 'neck' },
-  head:    { size: [0.19, 0.19, 0.21],  hp: 85,  label: 'skull' },
-  jaw:     { size: [0.15, 0.065, 0.16], hp: 26,  label: 'jaw' },
-  armLU: { size: [0.105, 0.3, 0.105], hp: 90,  label: 'left upper arm',  limb: 'armL', upper: true },
-  armLL: { size: [0.09, 0.36, 0.09],  hp: 70,  label: 'left forearm',    limb: 'armL' },
-  armRU: { size: [0.105, 0.3, 0.105], hp: 90,  label: 'right upper arm', limb: 'armR', upper: true },
-  armRL: { size: [0.09, 0.36, 0.09],  hp: 70,  label: 'right forearm',   limb: 'armR' },
-  legLU: { size: [0.155, 0.45, 0.155], hp: 130, label: 'left thigh',  limb: 'legL', upper: true },
-  legLL: { size: [0.12, 0.45, 0.13],   hp: 100, label: 'left shin',   limb: 'legL' },
-  legRU: { size: [0.155, 0.45, 0.155], hp: 130, label: 'right thigh', limb: 'legR', upper: true },
-  legRL: { size: [0.12, 0.45, 0.13],   hp: 100, label: 'right shin',  limb: 'legR' },
+  pelvis:  { size: [0.32, 0.18, 0.225],  at: [0, 0.01, 0.024],  hp: 200, label: 'pelvis' },
+  abdomen: { size: [0.32, 0.21, 0.23],  at: [0, 0.013, 0.027], hp: 200, label: 'abdomen' },
+  chest:   { size: [0.35, 0.33, 0.24],  at: [0, 0.028, 0.017], hp: 260, label: 'chest' },
+  neck:    { size: [0.115, 0.1, 0.105],  at: [0, 0.052, 0.03],  hp: 55,  label: 'neck' },
+  head:    { size: [0.155, 0.18, 0.2], at: [0, 0.014, 0.058], hp: 85,  label: 'skull' },
+  jaw:     { size: [0.11, 0.07, 0.11], at: [0, 0.02, 0.08],   hp: 26,  label: 'jaw' },
+  armLU: { size: [0.105, 0.31, 0.12],  at: [-0.004, 0.026, 0.002], hp: 90,  label: 'left upper arm',  limb: 'armL', upper: true },
+  armLL: { size: [0.08, 0.33, 0.095],  at: [-0.008, -0.016, 0.006], hp: 70, label: 'left forearm',    limb: 'armL' },
+  armRU: { size: [0.105, 0.31, 0.12],  at: [0.004, 0.026, 0.002], hp: 90,   label: 'right upper arm', limb: 'armR', upper: true },
+  armRL: { size: [0.08, 0.33, 0.095],  at: [0.008, -0.016, 0.006], hp: 70,  label: 'right forearm',   limb: 'armR' },
+  legLU: { size: [0.155, 0.45, 0.17],   at: [-0.006, 0, 0.024], hp: 130, label: 'left thigh',  limb: 'legL', upper: true },
+  legLL: { size: [0.115, 0.5, 0.135],   at: [0.009, -0.005, -0.008], hp: 100, label: 'left shin',   limb: 'legL' },
+  legRU: { size: [0.155, 0.45, 0.17],   at: [0.006, 0, 0.024], hp: 130, label: 'right thigh', limb: 'legR', upper: true },
+  legRL: { size: [0.115, 0.5, 0.135],   at: [-0.009, -0.005, -0.008], hp: 100, label: 'right shin',  limb: 'legR' },
 };
 export const PART_NAMES = Object.keys(PARTS), partIdx = Object.fromEntries(PART_NAMES.map((n, i) => [n, i]));
 const col = (n, x, z, r, ys) => ys.map((y) => ({ n, c: [x, y, z], r }));
@@ -112,6 +112,7 @@ export const ORGANS = {
   legLU: col('femoral', -0.035, 0.02, 0.02, [0.16, 0.06, -0.04, -0.14]), legRU: col('femoral', 0.035, 0.02, 0.02, [0.16, 0.06, -0.04, -0.14]),
   armLU: col('brachial', -0.03, 0, 0.016, [0.08, 0, -0.08]), armRU: col('brachial', 0.03, 0, 0.016, [0.08, 0, -0.08]),
 };
+for (const n in ORGANS) for (const o of ORGANS[n]) o.c = o.c.map((v, i) => v + PARTS[n].at[i]); // they sit in the middle of the body too
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const angDiff = (a, b) => { const d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); };
 // the beam over a business: whose colour, and whether it pulses. While it is being taken it pulses in the old colour up to half way, then in the new one.

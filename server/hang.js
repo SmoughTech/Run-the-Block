@@ -1,4 +1,4 @@
-// Friends of the gang: girlfriends and hangers-on who belong at a base. To every rule they are civilians;
+// Friends of the gang: hangers-on who belong at a base. To every rule they are civilians;
 // they only dress the part, and drift between a few places round the front door and the bar instead of walking the city.
 import { TILES, spot, streetPoint } from '../shared/city.js';
 import { rand, d2 } from './util.js';
@@ -8,7 +8,7 @@ const PLACES = [[-0.8, -4.9, -4, -4.3], [-1.9, -5.6, -0.8, -4.6], [-0.8, 4.4, -4
 export const places = Object.fromEntries(TILES.filter((t) => t.kind === 'hq' && t.fac !== 'P').map((t) => [t.fac, PLACES.map(([d, l, fd, fl]) => { const p = spot(t, d, l), q = spot(t, fd, fl); return { x: p.x, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z) }; })]));
 const free = (g, f) => { const L = places[f].filter((p) => !g.actors.some((a) => a.hang && a.dest === p && !a.dead)); return L[(Math.random() * L.length) | 0]; };
 export function nextPlace(g, n) { n.dest = free(g, n.hang); n.stay = rand(18, 55); return n.dest; }
-function add(g, f, at) { const n = g.spawnAI('C', { x: at.x, z: at.z }, null); n.hang = f; n.stay = 0; let k = (Math.random() * 14) | 0; for (let i = 0; i < 14 && g.actors.some((a) => a !== n && a.hang === f && !a.dead && a.seed % 14 === k); i++) k = (k + 1) % 14; n.seed = k + 14 * ((Math.random() * 7e4) | 0); return n; } // no two dressed alike
+function add(g, f, at) { const n = g.spawnAI('C', { x: at.x, z: at.z }, null); n.hang = f; n.stay = 0; let k = (Math.random() * 28) | 0; for (let i = 0; i < 28 && g.actors.some((a) => a !== n && a.hang === f && !a.dead && a.seed % 28 === k); i++) k = (k + 1) % 28; n.seed = k + 28 * ((Math.random() * 7e4) | 0); return n; } // no two dressed alike
 export function hangStart(g) { for (const f of ['A', 'B']) for (let i = 0; i < HANGERS; i++) { const p = free(g, f), n = add(g, f, p); n.dest = p; n.yaw = p.yaw; n.stay = rand(5, 50); } }
 // whoever was killed is replaced, later, by somebody who walks in from down the street
 export function hangTick(g) {

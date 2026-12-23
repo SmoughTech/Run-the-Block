@@ -42,15 +42,19 @@ export const SKIN = [0xe2ae8a, 0xc08a60, 0x86573b, 0xefc6a2, 0x5e3c29, 0xd49a72]
 export const LOOK = [
   { id: 'skin', name: 'Skin', n: SKIN.length, swatch: SKIN },
   { id: 'hair', name: 'Hair', n: HAIR.length, swatch: HAIR },
-  { id: 'cut', name: 'Hairstyle', names: ['Short', 'Long', 'Ponytail', 'Bun', 'Curls', 'Shaved'] },
-  { id: 'face', name: 'Face', names: ['Clean', 'Beard', 'Bandana', 'Glasses'] },
+  { id: 'cut', name: 'Hairstyle', names: ['Short', 'Long', 'Swept back', 'Buzz cut', 'Curls', 'Bald'] },
+  { id: 'beard', name: 'Beard', names: ['Clean', 'Full beard', 'Stubble', 'Goatee', 'Moustache'] },
   { id: 'hat', name: 'Hat', names: ['None', 'Cap', 'Beanie', 'Headscarf', 'Hood'] },
-  { id: 'top', name: 'Jacket', names: ['Hoodie', 'Bomber', 'Tracksuit', 'T-shirt', 'Parka'] },
+  { id: 'top', name: 'Jacket', names: ['Hoodie', 'Bomber', 'Tracksuit', 'T-shirt', 'Parka', 'Open jacket', 'Shirt'] },
   { id: 'shade', name: 'Color', names: ['Bright', 'Deep', 'Dark', 'Black'] },
+  { id: 'wear', name: 'On the face', names: ['Nothing', 'Bandana', 'Glasses'] },
+  { id: 'head', name: 'Face', names: ['One', 'Two', 'Three', 'Four', 'Five', 'Six'] },
 ];
 for (const l of LOOK) l.n ||= l.names.length;
 export const goodLook = (l) => Array.isArray(l) && l.length === LOOK.length && l.every((v, i) => Number.isInteger(v) && v >= 0 && v < LOOK[i].n);
-export const startLook = (seed) => LOOK.map((l, i) => Math.floor(seed / 7 ** i) % (l.id === 'face' || l.id === 'hat' ? 2 : l.n));
+export const startLook = (seed) => LOOK.map((l, i) => Math.floor(seed / 7 ** (i % 7) + i) % (l.id === 'wear' ? 1 : l.id === 'hat' ? 2 : l.n));
+// what somebody chose before there were six faces: the beard, bandana or glasses used to be one choice
+export const lookOf = (p) => (goodLook(p.l) ? p.l : Array.isArray(p.l) && p.l.length === 7 && goodLook([...p.l.slice(0, 3), p.l[3] === 1 ? 1 : 0, ...p.l.slice(4), Math.max(0, p.l[3] - 1), (p.seed || 0) % 6]) ? [...p.l.slice(0, 3), p.l[3] === 1 ? 1 : 0, ...p.l.slice(4), Math.max(0, p.l[3] - 1), (p.seed || 0) % 6] : startLook(p.seed));
 
 // ---- what winning a war is worth. Never money or guns: that would help the same side win again
 export const WIN_MIN = 30 * 60, WIN_BONUS = 0.5, STAY_BONUS = 0.1, WIN_TIERS = [1, 5, 10, 25, 50];

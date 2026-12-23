@@ -1,8 +1,8 @@
 // What a player keeps for good: level, unlocks, outfit, looks, wars won. And what winning or staying to the end of a war pays.
-import { NODE, spent, xpFor, fxOf, canUnlock, goodLook, startLook, winTier, WIN_MIN, WIN_BONUS, STAY_BONUS, TITLES } from '../shared/classes.js';
-export const profileMsg = (p, g) => ({ t: 'pf', xp: p.xp, u: p.u || [], o: p.o || '', l: p.l || startLook(p.seed), wins: p.wins || 0, title: titleOf(g, p), n: g.humans.size, no: g.war.no });
+import { NODE, spent, xpFor, fxOf, canUnlock, goodLook, lookOf, winTier, WIN_MIN, WIN_BONUS, STAY_BONUS, TITLES } from '../shared/classes.js';
+export const profileMsg = (p, g) => ({ t: 'pf', xp: p.xp, u: p.u || [], o: p.o || '', l: lookOf(p), wins: p.wins || 0, title: titleOf(g, p), n: g.humans.size, no: g.war.no });
 export const titleOf = (g, p) => (p.title && p.title.no === g.war.no ? p.title.t : '');
-export const dressed = (g, p, fit) => ({ o: fit, l: p.l || startLook(p.seed), w: winTier(p.wins), m: p.mark === g.war.no ? 1 : 0, y: titleOf(g, p) }); // for whoever sees them
+export const dressed = (g, p, fit) => ({ o: fit, l: lookOf(p), w: winTier(p.wins), m: p.mark === g.war.no ? 1 : 0, y: titleOf(g, p) }); // for whoever sees them
 // one change to a character. Returns true if something changed
 export function change(p, m) {
   if (m.t === 'ul' && typeof m.i === 'string' && canUnlock(p, m.i)) { (p.u ||= []).push(m.i); return true; }

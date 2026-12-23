@@ -7,8 +7,8 @@ import { PARTS, WEAPONS, clamp } from './config.js';
 import { SEATS, HIP, FLOOR, WHEEL, seatGun, rollH, PIVOT } from './carshape.js';
 import { blindGun, eyeHeight, CAR_EYE, HAND, STOMP_T, STOMP_HIT } from './move.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), ZERO = V(), DOWN = V(0, -1, 0);
-const A_UP = 0.3, A_LO = 0.31;
-export const THIGH = 0.45, SHIN = 0.375, ANKLE = 0.075;
+const A_UP = 0.3, A_LO = 0.33;
+export const THIGH = 0.45, SHIN = 0.435, ANKLE = 0.075;
 
 export function buildSkeleton() {
   const root = new Group(), body = new Group(); root.add(body);
@@ -20,11 +20,11 @@ export function buildSkeleton() {
   const chest = joint('chest', spine, 0, 0.18, 0); part('chest', chest, 0.16); chest.add(rig.holder);
   const neck = joint('neck', chest, 0, 0.32, 0); part('neck', neck, 0.03); part('head', neck, 0.215); part('jaw', neck, 0.088, 0.028);
   for (const [s, sx] of [['L', 1], ['R', -1]]) {
-    const sh = joint('sh' + s, chest, sx * 0.24, 0.27, 0), up = part('arm' + s + 'U', sh, -0.15);
+    const sh = joint('sh' + s, chest, sx * 0.205, 0.27, 0), up = part('arm' + s + 'U', sh, -0.15);
     const el = joint('el' + s, sh, 0, -0.3, 0), lo = part('arm' + s + 'L', el, -0.17);
     rig.limbs['arm' + s] = { upper: up, lower: lo, j1: rig.j['sh' + s], j2: rig.j['el' + s], side: sx };
-    const hip = joint('hip' + s, body, sx * 0.095, 0, 0), th = part('leg' + s + 'U', hip, -0.225);
-    const kn = joint('kn' + s, hip, 0, -0.45, 0), shn = part('leg' + s + 'L', kn, -0.225, 0.005), ank = new Group(); ank.position.set(0, -SHIN, 0); kn.add(ank); rig.foot[s] = ank;
+    const hip = joint('hip' + s, body, sx * 0.095, 0.06, 0), th = part('leg' + s + 'U', hip, -0.225);
+    const kn = joint('kn' + s, hip, 0, -0.45, 0), shn = part('leg' + s + 'L', kn, -0.255, 0.005), ank = new Group(); ank.position.set(0, -SHIN, 0); kn.add(ank); rig.foot[s] = ank;
     rig.limbs['leg' + s] = { upper: th, lower: shn, j1: rig.j['hip' + s], j2: rig.j['kn' + s], side: sx };
   }
   return rig;

@@ -30,9 +30,9 @@ export function poseRig(a, s) {
 export function rayBody(a, s, o, d, maxT) {
   poseRig(a, s); const hits = [];
   for (const n of PART_NAMES) {
-    if (a.parts[n].state === 2) continue; const sz = PARTS[n].size; _inv.copy(rig.parts[n].node.matrixWorld).invert(); _o.copy(o).applyMatrix4(_inv); _d.copy(d).transformDirection(_inv);
+    if (a.parts[n].state === 2) continue; const { size: sz, at } = PARTS[n]; _inv.copy(rig.parts[n].node.matrixWorld).invert(); _o.copy(o).applyMatrix4(_inv); _d.copy(d).transformDirection(_inv);
     let t0 = 0, t1 = maxT, ok = true;
-    for (let i = 0; i < 3 && ok; i++) { const p = _o.getComponent(i), v = _d.getComponent(i), h = sz[i] / 2; if (Math.abs(v) < 1e-9) { ok = Math.abs(p) <= h; continue; } const ta = (-h - p) / v, tb = (h - p) / v; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); ok = t0 <= t1; }
+    for (let i = 0; i < 3 && ok; i++) { const p = _o.getComponent(i) - at[i], v = _d.getComponent(i), h = sz[i] / 2; if (Math.abs(v) < 1e-9) { ok = Math.abs(p) <= h; continue; } const ta = (-h - p) / v, tb = (h - p) / v; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); ok = t0 <= t1; }
     if (ok) hits.push({ t: t0, a, part: n, lp: _o.clone().addScaledVector(_d, t0), ld: _d.clone() });
   }
   return hits.sort((x, y) => x.t - y.t);

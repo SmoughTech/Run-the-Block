@@ -1,10 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { wearing, FITS } from '../client/wardrobe.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
 import { Human } from '../server/player.js';
 import { kill, describe } from '../server/actor.js';
 import { change, rec, payWar, clockIn } from '../server/progress.js';
-import { NODES, NODE, LOOK, levelOf, xpFor, pointsLeft, fxOf, chain, startLook, goodLook, WIN_MIN } from '../shared/classes.js';
+import { NODES, NODE, LOOK, levelOf, xpFor, pointsLeft, fxOf, chain, startLook, goodLook, lookOf, WIN_MIN } from '../shared/classes.js';
 import { WEAPONS, BTN } from '../shared/config.js';
 const store = () => ({ profiles: {}, touch() {} }), conn = () => ({ ping: 0, sent: [], json(m) { this.sent.push(m); }, ws: { readyState: 3 } });
 function player(g, fac, xp = 0, u = [], o = '') { const key = 'k' + Math.random(), h = new Human(g, conn(), 'T' + key.slice(-3), { xp, seed: 5, u, o }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); return h; }
@@ -16,7 +18,7 @@ test('levels follow the XP exactly, and every point can be spent in the end', ()
 });
 test('unlocks need points and the step before; outfits need the unlock; looks must be on the list', () => {
   const p = { xp: xpFor(4), seed: 1 }; assert.ok(!change(p, { t: 'ul', i: 'scout' })); assert.ok(change(p, { t: 'ul', i: 'runner' })); assert.ok(!change(p, { t: 'ul', i: 'runner' })); assert.ok(!change(p, { t: 'ul', i: 'scout' }), 'one point left'); assert.ok(!change(p, { t: 'wr', i: 'medic' })); assert.ok(change(p, { t: 'wr', i: 'runner' }));
-  for (const i of ['__proto__', 'constructor', null, 7, {}]) { assert.ok(!change(p, { t: 'ul', i })); assert.ok(!change(p, { t: 'wr', i })); } for (const l of [null, [], [99, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0.5], ['0', 0, 0, 0, 0, 0, 0]]) assert.ok(!change(p, { t: 'lk', l })); for (let s = 0; s < 1e6; s += 7919) assert.ok(goodLook(startLook(s))); assert.equal(p.u.length, 1); assert.equal(LOOK.length, 7);
+  for (const i of ['__proto__', 'constructor', null, 7, {}]) { assert.ok(!change(p, { t: 'ul', i })); assert.ok(!change(p, { t: 'wr', i })); } for (const l of [null, [], [99, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0.5], ['0', 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]]) assert.ok(!change(p, { t: 'lk', l })); for (let s = 0; s < 1e6; s += 7919) assert.ok(goodLook(startLook(s))); assert.equal(p.u.length, 1); assert.equal(LOOK.length, 9);
 });
 test('only the pistol is there from the start: other guns cannot be bought or picked up before their level', () => {
   const g = new Game(store()), h = player(g, 'A'); alone(g); h.cash = 5000; for (const w in WEAPONS) if (w !== 'pistol') { assert.ok(WEAPONS[w].lvl > 1); h.buy(w); assert.ok(!h.owned[w], w); g.addPickup(w, h.actor.x, h.actor.z); h.take(); assert.ok(!h.owned[w]); } assert.equal(h.cash, 5000);
@@ -39,4 +41,13 @@ test('winning pays those who were there for it: XP, a win and a title, never mon
   const g = new Game(store()), w = player(g, 'A', 1000), late = player(g, 'A', 1000), l = player(g, 'B', 1000), gone = 'gone'; g.store.profiles[gone] = { xp: 10, seed: 1 }; g.recs.set(gone, { f: 'A', name: 'x', t: WIN_MIN, x: 200, kills: 0, money: 0, aids: 0, road: 0 }); for (const h of [w, late, l]) rec(g, h).x = 400; rec(g, w).t = rec(g, l).t = WIN_MIN; rec(g, w).kills = 3; clockIn(g, 0.5); assert.equal(rec(g, late).t, 0.5); const cash = w.cash; g.war.over = 60; payWar(g, 'A');
   assert.equal(w.profile.xp, 1200); assert.equal(w.profile.wins, 1); assert.equal(w.cash, cash); assert.equal(late.profile.xp, 1040); assert.ok(!late.profile.wins); assert.equal(l.profile.xp, 1040); assert.equal(g.store.profiles[gone].xp, 110); assert.equal(w.profile.title.t, 'Top Gun'); g.war.no++; assert.equal(describe(w.actor).m, 1); assert.equal(describe(w.actor).y, 'Top Gun'); g.war.no++; assert.equal(describe(w.actor).m, 0);
   w.join('P'); assert.equal(rec(g, w).x, 0, 'changing sides starts the clock again');
+});
+test('looks saved before there were six faces are kept: the beard, bandana or glasses move to their own choice', () => {
+  const was = (face) => lookOf({ seed: 8, l: [2, 3, 1, face, 4, 1, 2] }); assert.deepEqual(was(0), [2, 3, 1, 0, 4, 1, 2, 0, 2]); assert.deepEqual(was(1), [2, 3, 1, 1, 4, 1, 2, 0, 2]); assert.deepEqual(was(2), [2, 3, 1, 0, 4, 1, 2, 1, 2]); assert.deepEqual(was(3), [2, 3, 1, 0, 4, 1, 2, 2, 2]);
+  const now = [1, 2, 5, 4, 0, 6, 3, 1, 5]; assert.equal(lookOf({ seed: 1, l: now }), now); for (const l of [undefined, 'x', [9, 9, 9, 9, 9, 9, 9], [1]]) assert.ok(goodLook(lookOf({ seed: 5, l })));
+});
+test('every outfit, side and look has all of its pieces, and each unlock has an outfit of its own', () => {
+  const b = readFileSync(new URL('../client/people.bin', import.meta.url)), P = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))).p, ok = (W) => { for (const n of [...W.head.map((x) => `h${W.face}/${x}`), ...W.body]) assert.ok(P[n], n); };
+  assert.deepEqual(Object.keys(FITS).sort(), NODES.map((n) => n.id).sort()); for (const f of 'ABPC') for (let v = 0; v < 28; v++) { ok(wearing(f, v)); if (f === 'C') for (const h of 'AB') ok(wearing(f, v, h)); }
+  for (const f of 'ABP') for (const o of ['', ...Object.keys(FITS)]) for (let j = 0; j < LOOK[5].n; j++) for (let k = 0; k < 30; k++) ok(wearing(f, 0, 0, { o, l: [k % 6, k % 6, k % 6, k % 5, (k * 3 + 1) % 5, j, k % 4, k % 3, k % 6], w: k % 6, m: k % 2 }));
 });

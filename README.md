@@ -181,7 +181,7 @@ deploy/   server setup
 - **Shots are fair at normal pings.** The server rewinds other people by up to 400 ms to what the shooter saw.
 - **You only receive what is near you**, within about 180 m, with distant people updated less often.
 - **Hits match what you see.** Client and server pose the same skeleton from `shared/rig.js`.
-- **All the art is code.** There are no model or texture files. Most sounds are made in code too; the recorded ones, the guns among them, are in `client/sounds`, with their credits. `tools/cut-guns.py` cuts the gun sounds from the original packs.
+- **Nearly all the art is code.** There are no texture files, and one model file: `client/people.bin` holds the pieces that everybody is put together from (six heads, hair, beards, hats, clothes and gear). They were made in Blender from the MakeHuman base body, clothes and hair and ankle boots by MargaretToigo, all CC0. `client/wardrobe.js` decides who wears what, `client/man.js` builds them, and people far away are drawn as a few plain shapes in the same colours. Most sounds are made in code too; the recorded ones, the guns among them, are in `client/sounds`, with their credits. `tools/cut-guns.py` cuts the gun sounds from the original packs.
 
 Tuning numbers (weapons, prices, win conditions, ranks) are in `shared/config.js`.
 
