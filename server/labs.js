@@ -26,7 +26,7 @@ export function useLab(h) {
 }
 // everything you carry that sells, at your own base. The gang takes its share and a party splits the rest; at the precinct it is a bounty
 export function deal(h) {
-  const g = h.g, a = h.actor, hq = g.hq[h.fac]; if (!a || a.dead || (Math.hypot(a.x - hq.capX, a.z - hq.capZ) > BASE_R && homeOf(a.x, a.z)?.i !== hq.i)) return;
+  const g = h.g, a = h.actor, hq = g.hq[h.fac]; if (!a || a.dead || (Math.hypot(a.x - hq.capX, a.z - hq.capZ) > BASE_R && homeOf(a.x, a.z, a.y)?.i !== hq.i)) return;
   let v = 0; for (const s of [...h.inv]) { const I = ITEMS[s.i]; if (!I.sell) continue; v += I.sell * s.n; h.inv.splice(h.inv.indexOf(s), 1); } if (!v) { h.say('You have nothing to sell', 'warn'); return; } h.dirty = true;
   if (h.fac === 'P') { g.award(h, 30, Math.round(v / 2), 'Drugs handed in'); return; }
   const gang = Math.round(v * DEAL_CUT), P = mates(h).filter((m) => m === h || (m.actor && !m.actor.dead)), each = Math.floor((v - gang) / P.length); g.bank(h.fac, gang); rec(g, h).money += v; g.award(h, Math.min(80, 10 + (v >> 4)), v - gang - each * (P.length - 1), `Sold $${v}`); for (const m of P) if (m !== h) g.award(m, 10, each, `${h.name} sold $${v}`); h.events.push(['tm', gang]);

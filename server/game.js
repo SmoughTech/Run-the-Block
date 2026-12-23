@@ -58,7 +58,7 @@ export class Game {
   }
   dropBag(a) { if (a.crate) { a.crate = 0; this.addPickup('i:supplies', a.x, a.z, 1, -1, a.y); if (a.human) a.human.dirty = true; } if (a.bag) { this.addPickup('cash', a.x, a.z, a.bag, -1, a.y); a.bag = a.bags = 0; if (a.human) a.human.dirty = true; } }
   bankBag(a) {
-    const hq = this.hq[a.fac]; if (!a.bag || a.fac === 'P' || (Math.hypot(a.x - hq.capX, a.z - hq.capZ) > BASE_R && homeOf(a.x, a.z)?.i !== hq.i)) return; const v = a.bag, cut = a.human ? Math.round(v * a.human.cutOf()) : 0; a.bag = a.bags = 0; this.bank(a.fac, v - cut);
+    const hq = this.hq[a.fac]; if (!a.bag || a.fac === 'P' || (Math.hypot(a.x - hq.capX, a.z - hq.capZ) > BASE_R && homeOf(a.x, a.z, a.y)?.i !== hq.i)) return; const v = a.bag, cut = a.human ? Math.round(v * a.human.cutOf()) : 0; a.bag = a.bags = 0; this.bank(a.fac, v - cut);
     if (a.human) { const h = a.human; h.stats.runs = (h.stats.runs || 0) + 1; rec(this, h).money += v; const P = mates(h).filter((m) => m === h || (m.actor && !m.actor.dead)), each = Math.floor(cut / P.length); this.award(h, 40 + Math.min(60, v >> 4), cut - each * (P.length - 1), `Delivered $${v}`); for (const m of P) if (m !== h) this.award(m, 15, each, `${h.name} delivered $${v}`); h.events.push(['tm', v - cut]); }
   }
   takePickup(p) { if (p.from) { removeFrom(this, p); return; } const i = this.pickups.indexOf(p); if (i >= 0) this.pickups.splice(i, 1); this.all(['pg', p.id]); }

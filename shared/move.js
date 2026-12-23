@@ -2,7 +2,7 @@
 // own browser, so moving feels instant and the two agree afterwards. Everything
 // that decides the next step lives in the state s, which the server sends back.
 import { BTN, SPEED, WEAPONS, clamp } from './config.js';
-import { collide, castBoxes, castCover, cast3D, groundAt, roomOf, ledge, storey, depthIn, FH } from './city.js';
+import { collide, castBoxes, castCover, cast3D, groundAt, roomOf, inside, ledge, storey, depthIn, FH, ROOM } from './city.js';
 import { ROOF } from './carshape.js';
 
 export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.62, ROLL_REST = 0.3, DOUBLE_TAP = 0.32, HUG = 0.43, PEEK = 0.8;
@@ -26,9 +26,9 @@ export const bloomRest = (b, dt) => Math.max(0, b - dt * (b > 0.03 ? 0.13 : 0.04
 export const CLIMB_IN = 0.87; // a climb first closes up to the edge, then goes this far onto it
 function mantle(s, dx, dz, reach, auto, fast) {
   let L = ledge(s.x, s.z, dx, dz, reach, s.y); if (!L || -(dx * L.nx + dz * L.nz) < 0.6) return false; dx = -L.nx; dz = -L.nz; L = ledge(s.x, s.z, dx, dz, reach, s.y); if (!L) return false; // straight across it
-  const rise = L.h - s.y, deep = L.out - L.t, over = L.car ? L.side && (L.hood || !auto) : rise <= 1.4 && deep <= 1.7, on = !L.car && !auto && rise <= 2.75 && deep >= 0.6 && !(rise > 1.2 && roomOf(s.x, s.z));
+  const rise = L.h - s.y, deep = L.out - L.t, over = L.car ? L.side && (L.hood || !auto) : rise <= 1.4 && deep <= 1.7, on = !L.car && !auto && rise <= 2.75 && deep >= 0.6 && !(rise > 1.2 && inside(s.x, s.z, s.y));
   const go = (kind) => {
-    const d = kind === 2 ? L.t + 0.45 : L.out + 0.5, x = s.x + dx * d, z = s.z + dz * d, low = groundAt(x, z, s.y), y = kind === 2 ? L.h : s.y > 3 && s.y - low > 1 ? s.y : low; /* out of an upstairs window: over the sill, and then down */ _mq.x = x; _mq.z = z; _mq.y = y; if (auto && roomOf(x, z) !== roomOf(s.x, s.z)) return false; /* a window takes a jump */ collide(_mq, 0.36); if (Math.hypot(_mq.x - x, _mq.z - z) > 0.05) return false;
+    const d = kind === 2 ? L.t + 0.45 : L.out + 0.5, x = s.x + dx * d, z = s.z + dz * d, low = groundAt(x, z, s.y), y = kind === 2 ? L.h : s.y > 3 && s.y - low > 1 ? s.y : low; /* out of an upstairs window: over the sill, and then down */ _mq.x = x; _mq.z = z; _mq.y = y; if (auto && inside(x, z, s.y) !== inside(s.x, s.z, s.y)) return false; /* a window takes a jump */ collide(_mq, 0.36); if (Math.hypot(_mq.x - x, _mq.z - z) > 0.05) return false;
     _mo.x = s.x; _mo.y = L.h + 0.5; _mo.z = s.z; _md.x = dx; _md.z = dz; if (cast3D(_mo, _md, d + 0.3).t < d + 0.2) return false; // room for him above it
     s.mk = kind; s.mt = MANTLE_T[kind]; s.mh = L.h; s.ox = s.x; s.oy = s.y; s.oz = s.z; s.tx = x; s.ty = y; s.tz = z; s.cov = 0; s.pk = 0; s.et = 0; s.vy = 0; return true;
   };
@@ -105,7 +105,7 @@ function hug(s, mx, mz, moving, aiming, slow, dt) {
 
 // over-the-shoulder camera: where it sits and which way it looks. sh: 1 right shoulder, -1 left
 export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1, fy = 0) {
-  const fx = Math.sin(yaw), fz = Math.cos(yaw), sg = sh < 0 ? -1 : 1, rx = -fz * sg, rz = fx * sg, cp = Math.cos(pitch), sp = Math.sin(pitch), base = storey(fy) * FH; let room = roomOf(x, z); if (room && room.tall && (fy > FH * 3 - 0.5 || depthIn(room, x) > 11.3)) room = null; // no ceiling over the roof or the stairs
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), sg = sh < 0 ? -1 : 1, rx = -fz * sg, rz = fx * sg, cp = Math.cos(pitch), sp = Math.sin(pitch), base = storey(fy) * FH; let room = inside(x, z, fy); if (room && room.tall && (fy > FH * 3 - 0.5 || (depthIn(room, x) > 11.3 && Math.abs(z - room.shopZ) < ROOM.W))) room = null; // no ceiling over the roof or the stairs
   const off = Math.min((0.78 - 0.06 * aim) * Math.abs(sh), Math.max(0.1, castBoxes(x, z, rx, rz, 1.05, 2, true, fy) - 0.25));
   const px = x + rx * off, pz = z + rz * off; let d = far - 1.25 * aim;
   const back = castBoxes(px, pz, -fx, -fz, d * cp + 0.25, 2, true, fy); d = Math.max(0.35, Math.min(d, (back - 0.25) / Math.max(cp, 0.2)));

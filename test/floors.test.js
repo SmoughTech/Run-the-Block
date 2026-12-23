@@ -9,7 +9,7 @@ import { tileTick } from '../server/turf.js';
 import { xpFor, chain } from '../shared/classes.js';
 import { BTN, DT } from '../shared/config.js';
 import { ITEMS, LABS } from '../shared/items.js';
-import { tall, high, lookouts, TILES, cast3D, homeOf, BASEFURN, LOOKFURN, OPEN, FH, RUN, spot, groundAt, labSpot, castBoxes, los2D, boxes, roomOf, collide, FURN, ROOM } from '../shared/city.js';
+import { tall, high, lookouts, TILES, cast3D, homeOf, BASEFURN, LOOKFURN, OPEN, FH, RUN, spot, groundAt, labSpot, castBoxes, los2D, boxes, roomOf, collide, FURN, ROOM, WING, inside, ledge, pieces } from '../shared/city.js';
 import { newMove, stepMove, cameraAt } from '../shared/move.js';
 const conn = () => ({ ping: 0, sent: [], json(m) { this.sent.push(m); }, ws: { readyState: 3 } }), store = () => ({ profiles: {}, touch() {} });
 function player(g, fac, o = '') { const key = 'k' + Math.random(), h = new Human(g, conn(), 'T' + key.slice(-4), { xp: xpFor(150), seed: 5, u: o ? chain(o) : [], o }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); h.actor.shield = 0; return h; }
@@ -31,6 +31,17 @@ test('you can walk from the street to the roof of every one of them, and back do
     go(1.6, 0, 0); go(7.8, 0, 0); go(7.8, 4.1, 0); go(10.4, 4.1, 0); go(10.8, 7.4, 0);
     for (let k = 1; k <= 3; k++) { go(12.65, 7.4, (k - 1) * FH); go(12.65, -0.2, k * FH); go(10.9, -0.4, k * FH); if (k < 3) go(10.9, 7.4, k * FH); }
     go(2, 0, FH * 3); go(10.9, -0.4, FH * 3); go(12.65, -0.2, FH * 3); go(12.65, 7.3, FH * 2);
+  }
+});
+test('the second floor of a base runs out to both corners, and only the stairs lead there', () => {
+  const wide = high.filter((t) => t.wide); assert.equal(wide.length, 6); for (const q of pieces) assert.ok(q.w > 0.04 && q.d > 0.04 && q.h > q.y0, 'no paper-thin walls');
+  for (const t of wide) for (const e of [-1, 1]) {
+    const s = newMove(spot(t, 12.65, 0).x, spot(t, 0, -0.4).z), go = (d, l) => { assert.ok(walk(s, spot(t, d, l)), `${t.name} ${e}: stuck at ${((t.faceX - s.x) * t.side).toFixed(1)}, ${(s.z - t.shopZ).toFixed(1)} going to ${d}, ${l}`); assert.ok(Math.abs(s.y - FH) < 0.05, `y ${s.y}`); };
+    s.y = FH; go(10.9, -0.4); go(10.4, 7.3 * e); go(10.4, 9.4 * e); go(6.5, 9.4 * e); go(6, 16.5 * e); go(1, 16.5 * e); go(1, 20 * e); go(6.6, 20 * e); assert.equal(inside(s.x, s.z, s.y), t); assert.equal(inside(s.x, s.z, 0), null); assert.equal(homeOf(s.x, s.z, s.y), t.look ? null : t);
+    const c = {}; cameraAt(s.x, s.z, 0.4, -1.2, 0, FH + 1.6, c, 1, undefined, FH); assert.ok(c.y < FH + 3.4 && c.y > FH);
+    const see = (d, l, dx, dz) => cast3D({ ...spot(t, d, l), y: FH + 1.6 }, { x: dx, y: 0, z: dz }, 20).t; assert.ok(see(1, 11.5 * e, t.side, 0) > 15, 'out over the avenue'); assert.ok(see(3.6, 20 * e, 0, e) > 12, 'down the side street'); assert.ok(see(1, 14.3 * e, t.side, 0) < 1.1, 'a wall between the windows'); assert.ok(cast3D({ ...spot(t, 6, 14 * e), y: FH + 1.6 }, { x: 0, y: 1, z: 0 }, 9).t < 2, 'a ceiling');
+    for (const y of [0, 1.5, 2.6, 3.5, 4]) for (const [d, l, dx, dz] of [[-0.6, 11.5, -t.side, 0], [-0.6, 14.3, -t.side, 0], [3.6, t.hz + 0.6, 0, -e], [-0.6, 4.4, -t.side, 0]]) { if (l === 4.4 && y < 1) continue; const p = spot(t, d, l * e), L = ledge(p.x, p.z, dx, dz, 1.2, y); assert.ok(!L || L.h - y > 2.75, `climbed in from ${y}`); }
+    const out = newMove(spot(t, -3, 0).x, t.shopZ + 11.5 * e); walk(out, spot(t, 4, 11.5 * e), true, 3); assert.ok((t.faceX - out.x) * t.side < 0, 'solid at street level');
   }
 });
 test('floors hold, ceilings stop shots, and walls stop people', () => {

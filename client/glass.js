@@ -17,6 +17,10 @@ let im = null, cr = null, next = 0; const NC = 90, _m = new THREE.Matrix4(), _q 
 const put = (m, i, x, y, z, w, h, along, roll = 0) => { m.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, along ? Math.PI / 2 : 0, roll)), _s.set(w, h, w && 1))); m.instanceMatrix.needsUpdate = true; };
 const draw = (p) => { const on = !p.out; put(im, p.i, p.x, p.y, p.z, on ? p.w : 0, on ? p.h : 0, p.along); if (p.decal) p.decal.visible = on; };
 for (const t of C.TILES) for (const s of [-1, 1]) { const R = C.ROOM, m = 4.4; for (const [a, b] of [[R.WIN[0], m], [m, R.WIN[1]]]) { const p = pane(t.faceX - t.side * 0.15, t.shopZ + s * (a + b) / 2, b - a, R.SILL + 0.02, 2.93, 1); p.shop = t; p.outer = b > m; p.s = s; if (t.tall) for (const y of [C.FH, C.FH * 2]) pane(p.x, p.z, b - a, y + R.SILL + 0.02, y + 3, 1); } }
+for (const t of C.TILES) if (t.wide) for (const s of [-1, 1]) { // the corners of the bases
+  const lo = C.FH + C.ROOM.SILL + 0.02, hi = C.FH + 3; for (const [a, b] of C.WING.FRONT) for (const q of [0, 1]) pane(t.faceX - t.side * 0.15, t.shopZ + s * (a + (b - a) * (q + 0.5) / 2), (b - a) / 2, lo, hi, 1);
+  for (const [a, b] of C.WING.END) for (const q of [0, 1]) pane(t.faceX - t.side * (a + (b - a) * (q + 0.5) / 2), t.shopZ + s * (t.hz - 0.15), (b - a) / 2, lo, hi, 0);
+}
 { const G = C.GATE, T = C.precinct; for (const e of [-1, 1]) { const z = T.shopZ + G.Z * e; pane(C.roadX, z + (G.HD - 0.07) * e, G.HW * 2 - 0.28, G.SILL, G.H, 0); for (const s of [-1, 1]) pane(C.roadX + s * (G.HW - 0.07), z, G.HD * 2 - 0.28, G.SILL, G.H, 1); } }
 im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, panes.length); im.frustumCulled = false; im.renderOrder = 4; scene.add(im); panes.forEach(draw);
 { // a bullet hole with cracks running out from it

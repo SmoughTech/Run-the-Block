@@ -90,7 +90,7 @@ export class Human {
       if (W.melee || W.rocket) { this.say('You already have one', 'warn'); return; } if (n && put(this.inv, W.ammo, n) === n) { this.say('Your pockets are full', 'warn'); return; } g.takePickup(p); this.dirty = true; return; }
     g.takePickup(p); this.arm(p.type, { mag: n, res: 0 }); if (!p.v && W.ammo) put(this.inv, W.ammo, Math.min(W.mag, 30)); this.dirty = true;
   }
-  shopTile() { const a = this.actor; if (!a || a.dead) return null; const t = this.g.tileOf(a); if (t.kind === 'hq' ? Math.hypot(a.x - t.capX, a.z - t.capZ) > BASE_R && !homeOf(a.x, a.z) : !roomOf(a.x, a.z)) return null; if (t.kind === 'hq' && t.fac === this.fac) return t; if (t.kind === 'gun' && (!t.owner || t.owner === this.fac)) return t; return null; }
+  shopTile() { const a = this.actor; if (!a || a.dead) return null; const t = this.g.tileOf(a); if (t.kind === 'hq' ? Math.hypot(a.x - t.capX, a.z - t.capZ) > BASE_R && !homeOf(a.x, a.z, a.y) : !roomOf(a.x, a.z)) return null; if (t.kind === 'hq' && t.fac === this.fac) return t; if (t.kind === 'gun' && (!t.owner || t.owner === this.fac)) return t; return null; }
   buy(item) {
     if (item === 'sell') { deal(this); return; } if (item.startsWith('lab:')) { setUp(this, item.slice(4)); return; }
     const a = this.actor, t = this.shopTile(); if (!t) return; if (Object.hasOwn(UPGRADES, item)) { const U = UPGRADES[item]; if (this.up[item]) return; if (this.cash < U.price) { this.say(`Not enough money: that is $${U.price}`, 'warn'); return; } this.cash -= U.price; this.up[item] = 1; this.dirty = true; this.say(`${U.name}: yours until the war ends`, 'good'); return; }

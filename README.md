@@ -88,7 +88,7 @@ E at the back of a car lifts the trunk lid. A trunk holds five money bags or box
 
 ### Upper floors and drug facilities
 
-The precinct and both gang bases have two windowed floors and a roof, with cover under the windows and behind them. Across the street from each stands an open lookout: no glass, no inner walls, and a roof the width of the block that looks over the base and both ways along the avenue. Nobody owns a lookout, so an attacker can take it too.
+The precinct and both gang bases have two windowed floors and a roof, with cover under the windows and behind them. Across the street from each stands an open lookout: no glass, no inner walls, and a roof the width of the block that looks over the base and both ways along the avenue. The second floor of each of these buildings runs on into the buildings at both corners of its block, with windows on the avenue and on the side street. The only way up is the stairs in the middle. Nobody owns a lookout, so an attacker can take it too.
 
 Eight businesses have a second and third floor and an open roof, reached by the stairs in the back room or, from the street, with a grappling hook. You can jump out of the windows; the higher you are, the more it hurts. Only people on the ground floor count when a business is being taken. The AI does not use the upper floors.
 

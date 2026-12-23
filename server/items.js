@@ -2,7 +2,7 @@
 import { ITEMS, SLOTS, PACK, NEAR, fly, throwFrom, SPEEDS } from '../shared/items.js';
 import { hurl } from './trunk.js';
 import { WEAPONS, FAC, DT, VEST_HP, PART_NAMES, BAG_CUT, clamp } from '../shared/config.js';
-import { ROOM, FH, high, storey, spot, roomOf, los2D, cast3D, streetPoint, cars as PARKED } from '../shared/city.js';
+import { ROOM, FH, high, storey, spot, roomOf, inside, los2D, cast3D, streetPoint, cars as PARKED } from '../shared/city.js';
 import { MANTLE_T } from '../shared/move.js';
 import { labHit } from './labs.js';
 import { CAR, FLAT } from '../shared/car.js';
@@ -26,7 +26,7 @@ export const softer = (a) => (a.human ? (a.human.fx.has('demo') ? 0.5 : 1) * a.h
 export function boom(g, p, by, R, power, name) {
   const at = { x: p.x, z: p.z }, y = p.y || 0.3; g.all(['bx', r2(p.x), r2(y), r2(p.z), R]); g.noise(p.x, p.z); if (by && !by.gone) { by.hotT = 9; by.crimT = 60; }
   for (const a of [...g.actors]) {
-    const d = Math.hypot(a.x - p.x, a.z - p.z, (a.y + 0.9 - y) * 0.7); if (a.dead || d > R || a.shield > 0 || (by && a !== by && a.fac === by.fac)) continue; if (d > 1.6 && !los2D(p.x, p.z, a.x, a.z, 1.6, a.y)) continue; if ((a.y > 3 || y > 3.3) && Math.abs(a.y - y) > 2.4 && roomOf(a.x, a.z)) continue; // a floor in between
+    const d = Math.hypot(a.x - p.x, a.z - p.z, (a.y + 0.9 - y) * 0.7); if (a.dead || d > R || a.shield > 0 || (by && a !== by && a.fac === by.fac)) continue; if (d > 1.6 && !los2D(p.x, p.z, a.x, a.z, 1.6, a.y)) continue; if ((a.y > 3 || y > 3.3) && Math.abs(a.y - y) > 2.4 && inside(a.x, a.z, a.y)) continue; // a floor in between
     const k = (1 - d / R) * power * softer(a) * (a.car ? 0.4 : 1), l = Math.hypot(a.x - p.x, a.z - p.z) || 1, dir = { x: (a.x - p.x) / l, y: 0.3, z: (a.z - p.z) / l }; if (by && a !== by) { g.onHit(by, a); a.hitWith = name; } if (!a.car) { knockdown(a, 1.2 + 1.8 * k, dir); launch(a, dir.x * 10 * k, Math.min(8, 6 * k), dir.z * 10 * k); }
     a.blood = Math.max(1, a.blood - 55 * k); if (a.human) a.human.dirty = true; for (const [part, m] of [['chest', 300], ['legLL', 120], ['legRL', 100], ['armLL', 90], ['head', 100]]) if (!a.dead) damagePart(g, a, part, m * k * k, dir);
   }
