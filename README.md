@@ -54,7 +54,7 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 - **Cash runs.** Each business also puts a bag of money by the safe in its back room from time to time. Carry it to your headquarters: you keep 30% to spend on weapons and upgrades, and the gang banks 70%. If you die, you drop the bag and anyone can take it.
 - **Pocket and gang money.** Gang members keep 60% of what they are paid for kills, captures and patching people up; the other 40% goes to the gang. Each time a player comes back after dying it costs the gang $50, or whatever it has left.
 - **Bubble craps.** Each hideout has a machine: stand at it and press E. The dice are thrown by a physics simulation on the server, and it takes line, come, odds, place, buy, lay, field, hardway, one-roll, hop, small/tall/all, fire, doubles and repeater bets, plus a $5 jackpot bet. Both hideouts share one jackpot, which grows with losing bets and carries over between wars. It is played only with money earned in the game.
-- **Your street is defended.** Each headquarters has barricades to spawn behind and guards on post.
+- **Your street is defended.** Each headquarters has barricades to spawn behind and guards on post. The precinct has a guard house at each end of its street. The barriers in the road drop only for a car with an officer driving, so a stolen squad car will not get you in or out. Green lights mark the ways through the barricades and red lights mark what is blocked.
 - Each gang keeps at least **10 AI crew** besides its guards. Losses below that are replaced for free, one every few seconds.
 - Businesses pay the gang. That money buys a bigger crew and better guns. **A gang that banks $250,000 wins the war**, as does one that holds 24 of the 36 businesses for 15 minutes.
 - **Police** (up to 12 players) earn by shutting down businesses where there has been shooting. A closed business pays nobody.
@@ -75,11 +75,13 @@ Police cars wait around the precinct. From the front seats, L switches the light
 
 Crashes bend the metal where the car was hit. Bumpers, doors, the hood and the trunk work loose and then fall off, windows break, headlights go out, and a bent front wheel pulls the steering to one side. A hit near a corner spins a car; a hard one from the side can roll it over. Rock it back with A and D, or get out: a car left on its roof catches fire. A badly damaged car loses power and smokes. At zero it burns for about five seconds and explodes, hurting anyone within 9 m and setting off cars beside it. The server decides hits, damage and explosions; each client works out the dents from the same list (`client/wreck.js`).
 
+Tires can be shot out: one pistol round or two from an SMG makes a flat. A hard knock near a wheel does it too. A flat pulls the car to that side and costs speed and grip. Drive on it for about 260 m and it shreds to the bare rim, which sparks and slides; later, or after another hard hit, the wheel comes off and rolls away. A car on three wheels can only limp. AI drivers give up on a car like that. A car that goes home gets new tires.
+
 Sprint at something low and you vault it, or slide across the hood or trunk of a car. At a jog it takes a moment of pushing against it. Space vaults or climbs whatever is in front of you, up to a shipping container, and takes you over the low cover you are behind. The rules are in `shared/move.js` (`mantle`), so the server and your own screen agree.
 
 **G** drags anybody who is down by the back of the collar: your own side in any state, the other side once they are dead, unconscious or unarmed. You move at half speed with one hand free to shoot. A long gun fired with one hand kicks about four times as hard, throws its shots wide and swings back by itself. A dragged friend keeps his own gun and can go on firing. **E** beside a car puts a wounded friend in a passenger seat, where he stays until the driver gets out. Dragging a living rival to within a step of the curb offers **F**, the curb stomp: it takes 1.7 seconds, during which you cannot move or shoot (`server/drag.js`).
 
-Bullets meet the car you see. Every gun shoots through the glass. Rifles also go through doors and body panels and hit the people inside, but the engine and wheels stop everything. No bullet comes out of the other side, so a car always protects someone behind it.
+Bullets meet the car you see. Every gun shoots through the glass. Rifles also go through doors and body panels and hit the people inside, but the engine and wheels stop everything (and a hit on a wheel damages the tire, not the car). No bullet comes out of the other side, so a car always protects someone behind it.
 
 ### Cover
 

@@ -4,6 +4,7 @@ import * as C from '../shared/city.js';
 import { FAC } from '../shared/config.js';
 import { scene, vcMat, U, instances } from './world.js';
 import { box, cyl, merge, rng, paint } from './geo.js';
+import { dress } from './bases.js';
 const R = C.ROOM, WOOD = 0x6b4a2e, DARK = 0x24262b, STEEL = 0x8b9098;
 // wall, floor, second floor tile, goods, and what stands on the table
 const LOOK = {
@@ -11,7 +12,7 @@ const LOOK = {
   'FISH MARKET': [0x8fb0b8, 0x5d6e74, 0x7f939a, 'fish'], BAR: [0x5a2f26, 0x4a3422, 0x563d28, 'bottles'], LIQUOR: [0x4f5b46, 0x5b5348, 0x6b6256, 'bottles'], 'NIGHT CLUB': [0x3a2450, 0x1b1a22, 0x2c2340, 'bottles'], HOTEL: [0x7a3a34, 0x5a2622, 0x6e322c, 'books'], THEATER: [0x6e2028, 0x3a1216, 0x4a181d, 'books'],
   'POOL HALL': [0x3d5444, 0x4a3422, 0x533b26, 'bottles', 'pool'], LAUNDROMAT: [0x9fb6c4, 0xb9bcbc, 0x7d8a92, 'machines'], GARAGE: [0x6c7074, 0x3c3e40, 0x3c3e40, 'tools'], 'CHOP SHOP': [0x5d5852, 0x343638, 0x343638, 'tools'], 'CAR WASH': [0x5f8fa8, 0x55595c, 0x55595c, 'tools'], HARDWARE: [0xa07c4a, 0x5a554c, 0x5a554c, 'tools'], WAREHOUSE: [0x77736a, 0x484a4c, 0x484a4c, 'boxes'], PARKING: [0x8a8c8a, 0x424446, 0x424446, 'boxes'],
   'GUN STORE': [0x5f5a44, 0x4a3a2a, 0x54422f, 'guns', 'guns'], 'PAWN SHOP': [0x8a7440, 0x5a4a34, 0x64533b, 'guns'], JEWELER: [0x3c4a5c, 0x2a2c34, 0x3a3d48, 'glass'], BANK: [0xb8ae94, 0x7a756a, 0xa49e90, 'glass'], 'CHECK CASHING': [0xa8a078, 0x6a675e, 0x7d7a70, 'glass'], RECORDS: [0x6d4a7a, 0x4a3f36, 0x54483e, 'books'], ARCADE: [0x2c3060, 0x1c1c26, 0x2e2a4a, 'machines'], FLORIST: [0xb7c49a, 0x7b7a6c, 0x8b8a7a, 'plants'],
-  'POLICE PRECINCT': [0x7f90a6, 0x5c6470, 0x6b7480, 'books'], 'RED HOUSE': [0x7a2c24, 0x3f332a, 0x4a3c31, 'boxes', 'guns'], 'GREEN ROOM': [0x2f5c40, 0x33362e, 0x3d4137, 'boxes', 'guns'],
+  'POLICE PRECINCT': [0xa9b3bf, 0x5c6470, 0x6b7480, 'books'], 'RED HOUSE': [0x7a2c24, 0x3f332a, 0x4a3c31, 'guns', 'guns'], 'GREEN ROOM': [0x2f5c40, 0x33362e, 0x3d4137, 'guns', 'guns'],
 }, PLAIN = [0xa89f8a, 0x6a655a, 0x787266, 'boxes'];
 const GOODS = { food: [0xc8442e, 0xe0b23a, 0x3f8a4a, 0xe6dfc9, 0x9a5a2a], fish: [0x9fb4bd, 0xd7dfe0, 0x7f9aa6], bottles: [0x2f6b3c, 0x7a4a1c, 0xb8862e, 0x9fb8b0, 0x5a1f1c], books: [0x7c2f2a, 0x2f4a6b, 0x5b6b3a, 0xc4b48a], machines: [0xdadfe2, 0xc4cbd0], tools: [0xb03a2a, 0x3b5f8a, 0xd0a030, 0x6c7076], boxes: [0xa98554, 0x8f6e42, 0xb99a68], guns: [0x24272c, 0x4b3421, 0x31353b], glass: [0xe8d27a, 0xd9e4ea, 0xf0f0f0], plants: [0x3f7a3c, 0xd0466a, 0xe0b040, 0x5a9a4a] };
 export const lamps = [];
@@ -23,24 +24,22 @@ function fit(t) { // measured the way shared/city.js measures: d inward from the
   for (let i = 0; i < 9; i++) for (let k = 0; k < 10; k++) b(i * R.D / 9, (i + 1) * R.D / 9, -8 + k * 1.6, -6.4 + k * 1.6, 0, 0.075, (i + k) % 2 ? f1 : f2);
   for (const s of [-1, 1]) { b(0.3, R.D, s * 7.98, s * 8.05, 0, 1.1, low); b(0.3, R.D, s * 7.99, s * 8.05, 1.1, 3.6, wall); b(0.3, R.D, s * 7.95, s * 8, 1.06, 1.14, dim(wall, 0.35)); }
   b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 1.1, low); b(R.D - 0.01, R.D + 0.05, -8, 8, 1.1, 3.6, dim(wall, 0.9)); b(0, R.D, -8, 8, 3.56, 3.62, 0x4b4a47); for (const d of [2.6, 5.6, 11]) b(d - 0.1, d + 0.1, -8, 8, 3.4, 3.58, 0x35332f);
-  // the front: brick piers, sills, a frame round the smashed windows and what is left of the glass
+  // the front: brick piers, sills and window frames; the glass itself is in client/glass.js
   for (const s of [-1, 1]) {
     b(0, 0.3, s * R.DOOR, s * R.WIN[0], 0, 3, brick); b(0, 0.3, s * R.WIN[1], s * 8, 0, 3, brick); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], 0, R.SILL, dim(brick, 0.85)); b(-0.06, 0.36, s * R.WIN[0], s * R.WIN[1], R.SILL - 0.05, R.SILL + 0.03, DARK);
-    for (const l of [R.WIN[0], 4.4, R.WIN[1]]) b(0.1, 0.2, s * (l - 0.04), s * (l + 0.04), R.SILL, 3, DARK); b(0.1, 0.2, s * R.WIN[0], s * R.WIN[1], 2.92, 3, DARK);
-    for (let i = 0; i < 9; i++) { const top = r.r() < 0.5, h = r.range(0.12, 0.5), l = s * r.range(R.WIN[0] + 0.2, R.WIN[1] - 0.2), p = paint(new THREE.CylinderGeometry(0, r.range(0.05, 0.16), h, 3).scale(1, 1, 0.12).rotateY(Math.PI / 2 + r.range(-0.2, 0.2)).rotateX(top ? Math.PI : 0).translate(S * 0.15, top ? 2.92 - h / 2 : R.SILL + h / 2, l), 0xa9c4cc); g.push(p); }
-    for (let i = 0; i < 7; i++) g.push(box(r.range(0.05, 0.16), 0.01, r.range(0.05, 0.16), S * r.range(0.4, 1.6), 0.085, s * r.range(2, 6.8), 0x9fb8c0, 0, r.r() * 3));
+    for (const l of [R.WIN[0], 4.4, R.WIN[1]]) b(0.1, 0.2, s * (l - 0.04), s * (l + 0.04), R.SILL, 3, DARK); b(0.1, 0.2, s * R.WIN[0], s * R.WIN[1], 2.92, 3, DARK); b(0.12, 0.18, s * R.WIN[0], s * R.WIN[1], 2.42, 2.47, DARK);
   }
   b(0, 0.3, -8, 8, 3, 3.6, dim(brick, 0.9)); b(0.02, 0.28, -R.DOOR, -R.DOOR + 0.07, 0, 3, DARK); b(0.02, 0.28, R.DOOR - 0.07, R.DOOR, 0, 3, DARK); b(0.4, 1.7, -R.DOOR - 0.06, -R.DOOR, 0.1, 2.7, WOOD); b(1.5, 1.6, -R.DOOR, -R.DOOR + 0.06, 1.2, 1.3, 0xc9a94a); b(-0.5, 0.9, -1.1, 1.1, 0.075, 0.09, 0x2c2a28);
   // the wall between the shop and the back
   const p0 = R.PART, p1 = R.PART + 0.2; b(p0, p1, -8, R.GAP[0], 0, 3.58, dim(wall, 0.82)); b(p0, p1, R.GAP[1], 8, 0, 3.58, dim(wall, 0.82)); b(p0, p1, R.GAP[0], R.GAP[1], 2.4, 3.58, dim(wall, 0.82)); for (const l of [R.GAP[0], R.GAP[1]]) b(p0 - 0.05, p1 + 0.05, l - 0.07, l + 0.07, 0, 2.45, DARK); b(p0 - 0.05, p1 + 0.05, R.GAP[0], R.GAP[1], 2.38, 2.48, DARK);
   // counter and till
   const K = R.COUNTER; b(K[0], K[1], K[2], K[3], 0, 1, dim(WOOD, 0.9)); b(K[0] - 0.06, K[1] + 0.06, K[2] - 0.06, K[3] + 0.06, 1, 1.08, kind === 'glass' ? 0xb8c4c8 : 0x3a2a1e); b(5.3, 5.75, -4.45, -4, 1.08, 1.34, DARK); b(5.35, 5.7, -4.42, -4.3, 1.34, 1.5, 0x3f5a4a); for (let i = 0; i < 5; i++) b(2.9 + i * 0.42, 3.1 + i * 0.42, -4.35, -4.1, 1.08, 1.2 + r.r() * 0.16, r.pick(pal));
-  b(2.2, 7.4, -8, -7.6, 0.9, 0.96, DARK); b(2.2, 7.4, -8, -7.6, 1.5, 1.56, DARK); b(2.2, 7.4, -8, -7.6, 2.1, 2.16, DARK); // shelves behind it
+  if (t.kind !== 'hq') { b(2.2, 7.4, -8, -7.6, 0.9, 0.96, DARK); b(2.2, 7.4, -8, -7.6, 1.5, 1.56, DARK); b(2.2, 7.4, -8, -7.6, 2.1, 2.16, DARK); } // shelves behind it
   const thing = (d, l, y) => { const c = r.pick(pal), [x, z] = at(d, l); if (kind === 'bottles') g.push(cyl(0.035, 0.05, 0.3, x, y + 0.15, z, c, 0, 0, 0, 6)); else if (kind === 'plants') g.push(cyl(0.07, 0.05, 0.12, x, y + 0.06, z, 0x8a4a30, 0, 0, 0, 6), paint(new THREE.IcosahedronGeometry(0.15, 0).translate(x, y + 0.24, z), c)); else if (kind === 'guns') { g.push(box(0.05, 0.06, 0.62, x, y + 0.14, z, c, 0.1), box(0.04, 0.14, 0.06, x, y + 0.07, z + 0.1, c)); } else { const h = r.range(0.14, 0.36); g.push(box(0.22, h, r.range(0.14, 0.3), x, y + h / 2, z, c)); } };
-  const step = kind === 'guns' ? 0.8 : 0.36; for (const y of [0.96, 1.56, 2.16]) for (let d = 2.5; d < 7.2; d += step) if (r.r() < 0.8) thing(d, -7.78, y);
+  const step = kind === 'guns' ? 0.8 : 0.36; if (t.kind !== 'hq') for (const y of [0.96, 1.56, 2.16]) for (let d = 2.5; d < 7.2; d += step) if (r.r() < 0.8) thing(d, -7.78, y);
   // the standing shelf, or a row of machines
   const H = R.SHELF; if (kind === 'machines') for (let i = 0; i < 4; i++) { const d = H[0] + 0.6 + i * 1.2; b(d - 0.52, d + 0.52, H[2], H[3], 0, 2.1, r.pick(pal)); b(d - 0.34, d + 0.34, H[2] - 0.03, H[2], 0.95, 1.55, t.name === 'ARCADE' ? 0x5fd0ff : 0x1c2228); b(d - 0.4, d + 0.4, H[2] - 0.12, H[2], 0.8, 0.88, DARK); }
-  else { b(H[0], H[1], H[2] + 0.5, H[2] + 0.6, 0, 2.1, DARK); for (const y of [0.1, 0.7, 1.3, 1.9]) b(H[0], H[1], H[2], H[3], y, y + 0.05, dim(WOOD, 0.8)); for (const y of [0.15, 0.75, 1.35]) for (let d = H[0] + 0.25; d < H[1] - 0.1; d += kind === 'guns' ? 0.6 : 0.42) for (const l of [H[2] + 0.22, H[3] - 0.2]) if (r.r() < 0.75) thing(d, l, y); }
+  else if (t.fac !== 'P') { b(H[0], H[1], H[2] + 0.5, H[2] + 0.6, 0, 2.1, DARK); for (const y of [0.1, 0.7, 1.3, 1.9]) b(H[0], H[1], H[2], H[3], y, y + 0.05, dim(WOOD, 0.8)); for (const y of [0.15, 0.75, 1.35]) for (let d = H[0] + 0.25; d < H[1] - 0.1; d += kind === 'guns' ? 0.6 : 0.42) for (const l of [H[2] + 0.22, H[3] - 0.2]) if (r.r() < 0.75) thing(d, l, y); }
   const T = R.TABLE, slot = t.kind === 'hq' && t.fac !== 'P'; if (slot); /* client/craps.js puts the machine here */ else if (tab === 'pool') { b(T[0], T[1], T[2], T[3], 0.66, 0.8, WOOD); b(T[0] + 0.09, T[1] - 0.09, T[2] + 0.09, T[3] - 0.09, 0.8, 0.81, 0x1f6b45); for (let i = 0; i < 6; i++) { const [x, z] = at(r.range(3.9, 4.9), r.range(2.2, 3.2)); g.push(paint(new THREE.IcosahedronGeometry(0.04, 1).translate(x, 0.85, z), r.pick([0xf0e8d8, 0xc03020, 0xe0b020, 0x2040a0]))); } } else { b(T[0], T[1], T[2], T[3], 0.72, 0.8, 0x7a5a3a); const [x, z] = at(4.4, 2.7); for (let i = 0; i < 3; i++) tab === 'guns' ? g.push(box(0.05, 0.06, 0.7, x - 0.4 + i * 0.4, 0.84, z, r.pick(GOODS.guns), 0, 0.3)) : g.push(cyl(0.05, 0.05, 0.1, x - 0.3 + i * 0.3, 0.85, z + r.range(-0.4, 0.4), r.pick(pal))); }
   if (!slot) for (const d of [T[0] + 0.1, T[1] - 0.1]) for (const l of [T[2] + 0.1, T[3] - 0.1]) b(d - 0.05, d + 0.05, l - 0.05, l + 0.05, 0, 0.7, DARK);
   // pictures and a stripe in the colour of the sign
@@ -48,8 +47,9 @@ function fit(t) { // measured the way shared/city.js measures: d inward from the
   // the safe room: a heavy safe, boxes along the walls, and a square where the bags are left
   const [sd, sl] = R.SAFE, f = sl + 0.6; b(sd - 0.5, sd + 0.5, sl - 0.6, sl + 0.6, 0.05, 1.4, 0x3c4a4a); b(sd - 0.42, sd + 0.42, f, f + 0.05, 0.13, 1.32, 0x4d5e5e); b(sd - 0.36, sd + 0.36, f + 0.05, f + 0.07, 0.2, 1.25, 0x5b6e6e); { const [x] = at(sd, 0); g.push(cyl(0.1, 0.1, 0.06, x, 0.86, f + 0.09, 0xc9ccd0, Math.PI / 2, 0, 0, 14), cyl(0.03, 0.03, 0.05, x, 0.86, f + 0.13, DARK, Math.PI / 2)); for (let i = 0; i < 3; i++) g.push(box(0.3, 0.025, 0.025, x + 0.2, 0.55, f + 0.11, 0xc9ccd0, 0, 0, i * Math.PI / 3)); for (const y of [0.35, 1.1]) g.push(cyl(0.035, 0.035, 0.14, x - 0.4, y, f + 0.06, STEEL)); }
   const [dd, dl] = R.DROP; for (const [a0, a1, c0, c1] of [[-0.6, 0.6, -0.6, -0.54], [-0.6, 0.6, 0.54, 0.6], [-0.6, -0.54, -0.6, 0.6], [0.54, 0.6, -0.6, 0.6]]) b(dd + a0, dd + a1, dl + c0, dl + c1, 0.075, 0.085, 0xe0b23a);
-  for (let i = 0; i < 9; i++) { const l = i < 5 ? -1.6 + i * 1.1 : r.range(-1.4, 2.4), s = r.range(0.4, 0.75), y = i < 5 ? 0.07 : 0.62; b(R.D - 0.08 - s, R.D - 0.08, l - s / 2, l + s / 2, y, y + (i < 5 ? 0.56 : s * 0.7), r.pick(GOODS.boxes)); }
+  if (t.fac !== 'P') for (let i = 0; i < 9; i++) { const l = i < 5 ? -1.6 + i * 1.1 : r.range(-1.4, 2.4), s = r.range(0.4, 0.75), y = i < 5 ? 0.07 : 0.62; b(R.D - 0.08 - s, R.D - 0.08, l - s / 2, l + s / 2, y, y + (i < 5 ? 0.56 : s * 0.7), r.pick(GOODS.boxes)); }
   b(9.3, 9.7, -7.9, -7.4, 0.07, 2, 0x5a6268); b(9.75, 10.15, -7.9, -7.4, 0.07, 2, 0x5a6268);
+  if (t.kind === 'hq') dress(t, b, g, at, r);
   const m = new THREE.Mesh(merge(g), vcMat); m.position.set(t.faceX, 0, t.shopZ); m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix();
   for (const [d, l] of [[3.8, -3.4], [3.8, 3.4], [7.3, 0], [11.2, 0.5]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.42, p.z, 0.16, 0.06, 1.7, 0, t.name === 'NIGHT CLUB' ? 0xb060ff : 0xffe2b0]); }
 }
@@ -82,6 +82,18 @@ for (const t of C.TILES) if (t.kind === 'hq') {
 }
 if (signs.length) { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#1d3f8f'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#f2f4f7'; x.font = 'bold 96px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLICE', 256, 68); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
   const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 0.42), new THREE.MeshLambertMaterial({ map: tx }), signs.length), o = new THREE.Object3D(); signs.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.rotation.y = q[3] > 0 ? 0 : Math.PI; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); }
+// ---- guide lights: green lamps either side of every way through, with a green line across the ground, and red lamps on what is in the way
+{
+  const on = [], P = (t, a, dz, y, go) => on.push([t.faceX + t.side * (11.5 + a), y, t.shopZ + dz, 0.2, 0.15, 0.2, 0, go]), line = (t, a0, a1, dz) => on.push([t.faceX + t.side * (11.5 + (a0 + a1) / 2), 0.085, t.shopZ + dz, Math.abs(a1 - a0), 0.025, 0.09, 0, 1]);
+  for (const t of C.TILES) if (t.kind === 'hq') for (const e of [-1, 1]) {
+    if (t.fac === 'P') { const z = C.GATE.Z * e; for (const [a, y] of [[-9.65, 1.31], [-7.68, 1.33], [7.68, 1.33], [9.4, 1.17]]) P(t, a, z, y, 1); line(t, -9.45, -7.9, z); line(t, 7.9, 9.2, z); P(t, -11.1, z, 1.31, 0); P(t, 11.2, z, 1.17, 0); continue; }
+    const W = -5.5 * e, B = 5 * e, D = -2.9 * e, w = W - 2 * e, near = e > 0 ? W - 2 : B - 2.7, far = e > 0 ? B + 2.7 : W + 2, za = e > 0 ? 19 : 19.2, ya = e > 0 ? 0.94 : 2.68; // the scrapped car, the container, the drum between them
+    P(t, -9.8, 18.8 * e, 1.33, 1); P(t, near + (e > 0 ? 0.25 : 0), za * e, ya, 1); line(t, -9.6, near + 0.2, 18.8 * e); // along the pavement by the building
+    P(t, B - 2.7 * e, 19.2 * e, 2.68, 1); P(t, D + 0.33 * e, 18.6 * e, 1.05, 1); line(t, D + 0.4 * e, B - 2.85 * e, 18.9 * e); // the gap a car fits through
+    P(t, W, 19 * e, 1.72, 0); P(t, B, 19.2 * e, 2.68, 0); P(t, 9.2, 18.4 * e, 1.2, 0); P(t, -0.9 * e, 14 * e, 1.2, 0); P(t, 6.3 * e, 13.2 * e, 1.33, 0);
+  }
+  for (const go of [0, 1]) { const m = new THREE.MeshBasicMaterial(); m.color.setRGB(...(go ? [0.02, 1.5, 0.16] : [0.95, 0, 0])); instances(new THREE.BoxGeometry(1, 1, 1), m, on.filter((q) => q[7] === go).map((q) => q.slice(0, 7)), false); }
+}
 const fire = new THREE.InstancedMesh(new THREE.ConeGeometry(0.17, 0.6, 5).translate(0, 0.3, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), flames.length * 3), _o = new THREE.Object3D(), _c = new THREE.Color(); fire.frustumCulled = false; scene.add(fire);
 for (let i = 0; i < flames.length * 3; i++) fire.setColorAt(i, i % 3 ? _c.setRGB(3, 0.9, 0.15) : _c.setRGB(3.4, 2, 0.5));
 export const fireNear = (x, z) => { let b = 99; for (const f of flames) b = Math.min(b, Math.hypot(f[0] - x, f[1] - z)); return b; };

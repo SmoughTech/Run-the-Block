@@ -61,7 +61,7 @@ test('sprinting at the hood of a car slides you across it; the cabin takes Space
   const s = newMove(c.x - 1.5, c.z - 0.3); stepMove(s, { b: BTN.JUMP, yaw: Math.PI / 2 }, body, DT); assert.equal(s.mk, 3); run(s, 0, Math.PI / 2, 40); assert.ok(s.x > c.x + 1.2 && s.y === 0);
 });
 test('Space climbs onto the shipping container, you can stand and walk up there, and step off', () => {
-  for (const f of ['A', 'P']) { const p = propsOf(f, 'box')[0], e = [-1, 1].find((k) => { const o = { x: p.x, z: p.z + k * 2.2 }, w = { ...o }; collide(w, 0.38); return Math.hypot(w.x - o.x, w.z - o.z) < 0.01; }), yaw = e > 0 ? Math.PI : 0, s = newMove(p.x, p.z + e * 1.7);
+  for (const f of ['A', 'B']) { const p = propsOf(f, 'box')[0], e = [-1, 1].find((k) => { const o = { x: p.x, z: p.z + k * 2.2 }, w = { ...o }; collide(w, 0.38); return Math.hypot(w.x - o.x, w.z - o.z) < 0.01; }), yaw = e > 0 ? Math.PI : 0, s = newMove(p.x, p.z + e * 1.7);
     run(s, BTN.FWD, yaw, 30); assert.equal(s.y, 0, 'not by walking'); stepMove(s, { b: BTN.JUMP, yaw }, body, DT); assert.equal(s.mk, 2); const c = copyMove(s); run(s, 0, yaw, 40); run(c, 0, yaw, 40); assert.deepEqual(s, c); assert.ok(Math.abs(s.y - p.h) < 0.01); run(s, BTN.FWD, yaw, 6); assert.ok(Math.abs(s.y - p.h) < 0.01); run(s, BTN.BACK, yaw, 60); assert.equal(s.y, 0); }
 });
 test('Space goes over the low cover you are behind, and a wall is still a wall', () => {

@@ -1,4 +1,5 @@
 // Sockets. Clients send intentions; nothing they say about results is believed.
+import { gateBits } from './gates.js';
 import { WebSocketServer } from 'ws';
 import { VERSION, MAX_PLAYERS, SNAP_EVERY, VIEW_IN, VIEW_OUT, WEAPONS } from '../shared/config.js';
 import { M_CMD, M_SNAP, ENT_BYTES, SELF_BYTES, CAR_BYTES, readCmd, writeEnt, writeSelf, writeCar } from '../shared/protocol.js';
@@ -29,7 +30,7 @@ export function attach(server, game, store) {
         const { key, profile } = store.profile(m.key), old = game.humans.get(key); if (old) { game.removeHuman(old); old.conn.json({ t: 'no', why: 'You joined from another window.' }); old.conn.ws.close(); }
         if (game.humans.size >= MAX_PLAYERS) return conn.json({ t: 'no', why: 'The city is full (64 players). Try again in a minute.' });
         let name = clean(m.name, 16) || 'Nobody'; const names = new Set([...game.humans.values()].map((x) => x.name)); if (names.has(name)) { let i = 2; while (names.has(`${name.slice(0, 13)} ${i}`)) i++; name = `${name.slice(0, 13)} ${i}`; }
-        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => game.pickupEvent(p)), ['cs', [...game.cars.live.values()].map((c) => [c.i, c.dents, c.blown ? 1 : 0])]); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
+        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => game.pickupEvent(p)), ['cs', [...game.cars.live.values()].map((c) => [c.i, c.dents, c.blown ? 1 : 0])], ['gt', gateBits()]); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
       }
       if (!h) return;
       switch (m.t) {

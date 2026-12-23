@@ -1,3 +1,4 @@
+import { beamOf } from '../shared/config.js';
 import { stomp } from '../server/drag.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -171,4 +172,8 @@ test('the curb stomp: only at a curb, only on a living rival, and it can be stop
   at(); if (!a.drag) { g.time += 1; h.grab(); } assert.equal(a.drag, m); stomp(g, a); assert.ok(a.stomp > 0); press(h, BTN.FWD | BTN.FIRE, 0, 0, 25); assert.ok(!m.dead && Math.abs(m.x + 0.8 - X) < 0.05, 'his mouth on the edge'); assert.ok(Math.abs(a.x - X) < 0.6); press(h, 0, 0, 0, 10); assert.ok(m.dead); assert.equal(m.parts.head.state, 2); assert.equal(h.stats.kills, 1); press(h, 0, 0, 0, 30); assert.equal(a.stomp, 0); const x = a.x, y = a.z; press(h, BTN.FWD, 0, 0, 20); assert.ok(Math.hypot(a.x - x, a.z - y) > 1, 'and he can walk away');
   const q = downed('B', 'out'); q.a.x = X - 1.2; q.a.z = z; q.m.x = X - 0.8; q.m.z = z + 0.5; q.h.grab(); stomp(q.g, q.a); assert.ok(q.a.stomp > 0); press(q.h, 0, 0, 0, 10); kill(q.g, q.a, null, 'shot'); q.g.step(); q.g.step(); assert.ok(!q.m.dead); assert.equal(q.m.stomped, 0); for (const c of cars) c.box.off = false;
   const f = downed('A', 'out'); f.a.x = X - 1.2; f.a.z = z; f.m.x = X - 0.8; f.m.z = z; f.h.grab(); stomp(f.g, f.a); assert.equal(f.a.stomp, 0, 'never a friend');
+});
+test('the beam pulses in the old colour until a capture is half done, then in the new one', () => {
+  assert.deepEqual(beamOf('A', 0, null), { f: 'A', pulse: false }); assert.deepEqual(beamOf('A', 49, 'B'), { f: 'A', pulse: true }); assert.deepEqual(beamOf('A', 50, 'B'), { f: 'B', pulse: true });
+  assert.deepEqual(beamOf(null, 20, 'A'), { f: null, pulse: true }); assert.deepEqual(beamOf(null, 80, 'A'), { f: 'A', pulse: true }); assert.deepEqual(beamOf(null, 0, 'A'), { f: null, pulse: false });
 });

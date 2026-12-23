@@ -3,10 +3,11 @@
 import { load } from './drag.js';
 import { DT, BTN, clamp } from '../shared/config.js';
 import { cars as PARKED, movers, collide, los2D } from '../shared/city.js';
-import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR } from '../shared/car.js';
+import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, FLAT, RIM, OFF } from '../shared/car.js';
+import { WHEELS } from '../shared/carshape.js';
 import { rand, d2, r2 } from './util.js';
 import { damagePart, knockdown } from './actor.js';
-const MAX_LIVE = 48, IDLE = 150, DOOR = 2.7, BLAST = 9;
+const MAX_LIVE = 48, IDLE = 150, DOOR = 2.7, BLAST = 9, AIR = 24, TREAD = 260, BARE = 700, NAMES = ['Front left', 'Front right', 'Rear left', 'Rear right'];
 
 export class Cars {
   constructor(g) { this.g = g; this.live = new Map(); this.claims = new Map(); movers.length = 0; for (const c of PARKED) c.box.off = false; }
@@ -52,16 +53,23 @@ export class Cars {
       if (k.v > 4) { this.hurt(c, (k.v - 4) * 9, null); this.dent(c, k.lu, k.lv, k.nu, k.nv, k.v); g.near(c, ['cr', c.i, r2(k.v), r2(c.x - k.nx * 1.6), r2(c.z - k.nz * 1.6)], 110); }
       if (k.v > 13) for (const a of c.seats) if (a && !a.dead) a.blood = Math.max(1, a.blood - (k.v - 12) * 2.5);
     }
-    const sp = Math.hypot(c.vx, c.vz); if (sp > 3.5) this.mow(c, sp, who);
+    const sp = Math.hypot(c.vx, c.vz); if (sp > 3.5) this.mow(c, sp, who); if (sp > 2 && Math.abs(c.ro) < 0.3) for (let i = 0; i < 4; i++) if (c.ty[i] === FLAT || c.ty[i] === RIM) { c.tw[i] += sp * DT * (b & BTN.JUMP ? 3 : 1); if (c.tw[i] > (c.ty[i] === FLAT ? TREAD : BARE)) this.tire(c, i, c.ty[i] + 1); } // driven on, a flat shreds and then the wheel goes
   }
   // a dent, in the car's own space. Everyone is told, and each client bends the metal the same way
   dent(c, u, v, nu, nv, hard) {
     const d = [u, v, nu, nv, hard].map(r2); c.dents.push(d); if (c.dents.length > 16) c.dents.shift(); this.g.all(['dn', c.i, ...d]);
+    WHEELS.forEach(([x, z], i) => { // a knock close to a wheel bursts the tire; harder ones break the hub
+      const f = hard * clamp(1.3 - Math.hypot(x - u, z - v), 0, 1) * (c.ty[i] ? 1.25 : 1); if (f > 5) this.tire(c, i, FLAT); if (f > 4 && (c.hub[i] += f - 4) > 7) this.tire(c, i, OFF); });
     if (hard > 7 && v > 0.5) c.pull = clamp(c.pull + Math.sign(u || 1) * Math.min(0.045, (hard - 6) * 0.004), -0.1, 0.1);
   }
+  // a tire gets worse, never better
+  tire(c, i, to) {
+    if (to <= c.ty[i]) return; c.ty[i] = to; c.tw[i] = 0; const h = c.seats[0] && c.seats[0].human; if (h) this.g.feed(h, `${NAMES[i]} ${to === FLAT ? 'tire is flat' : to === RIM ? 'tire is gone: you are on the rim' : 'wheel came off'}`, to === OFF ? 'gone' : 'warn');
+  }
+  shoot(c, i, n) { c.idle = 0; if (c.ty[i] === FLAT) { c.tw[i] += n * 2; if (c.tw[i] > TREAD) this.tire(c, i, RIM); } else if (!c.ty[i] && (c.air[i] += n) >= AIR) this.tire(c, i, FLAT); }
   // the tank goes up
   blow(c) {
-    const g = this.g, by = c.by && !c.by.gone ? c.by : null; c.burn = 0; c.blown = true; c.hp = 0; g.near(c, ['ex', c.i, r2(c.x), r2(c.z)], 260); g.shotX = c.x; g.shotZ = c.z; g.shotT = g.time;
+    const g = this.g, by = c.by && !c.by.gone ? c.by : null; c.burn = 0; c.blown = true; c.hp = 0; { const a = c.i & 3, b = (a + 1 + (c.i >> 2) % 3) & 3; for (let i = 0; i < 4; i++) this.tire(c, i, i === a || i === b ? OFF : RIM); } g.near(c, ['ex', c.i, r2(c.x), r2(c.z)], 260); g.shotX = c.x; g.shotZ = c.z; g.shotT = g.time;
     const inside = c.seats.filter(Boolean); for (const a of inside) this.leave(a);
     for (const a of [...g.actors]) {
       const d = d2(a, c), was = inside.includes(a); if (a.dead || a.car || d > BLAST || a.shield > 0 || (by && a !== by && a.fac === by.fac) || (!was && d > 2.5 && !los2D(c.x, c.z, a.x, a.z, 2))) continue; const k = was ? 1 : 1 - d / BLAST, l = d || 1, dir = { x: (a.x - c.x) / l, y: 0.3, z: (a.z - c.z) / l };

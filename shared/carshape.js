@@ -1,6 +1,6 @@
 // The exact shape of a car, for bullets and for drawing: painted shell, roof, pillars, wheels and glass.
 // Everything is in the car's own space: x to its left, y up, z forward.
-export const BELT = 0.96, ROOF = 1.47, XB = 0.77, XR = 0.62, F0 = 0.88, F1 = 0.3, B0 = -1.34, B1 = -0.86, MID = -0.36, WHEELS = [[0.8, 1.3], [-0.8, 1.3], [0.8, -1.28], [-0.8, -1.28]];
+export const BELT = 0.96, ROOF = 1.47, XB = 0.77, XR = 0.62, F0 = 0.88, F1 = 0.3, B0 = -1.34, B1 = -0.86, MID = -0.36, WHEELS = [[0.765, 1.3], [-0.765, 1.3], [0.765, -1.28], [-0.765, -1.28]], ARCH = 0.46; // the wheels, tucked into round wells this big
 export const PROFILE = [[-2.02, 0.36], [2.02, 0.36], [2.06, 0.66], [1.86, 0.86], [0.92, 0.94], [-1.4, 0.95], [-2.04, 0.88]], EDGE = 0.05, HALF = 0.87; // the shell is this outline, rounded off by EDGE
 // where people sit: to the left, forward, how far they lean back, how far ahead their feet are
 export const SEATS = [[0.37, 0.1, -0.25, 0.56], [-0.37, 0.1, -0.25, 0.56], [0.37, -0.62, -0.12, 0.3], [-0.37, -0.62, -0.12, 0.3]], HIP = 0.5, FLOOR = 0.47;
@@ -24,17 +24,18 @@ function rod(P, Q, r) { // a pillar: the closest the ray comes to it
 }
 // A ray against a car. t: where it meets it. glass: it met a window. soft: a rifle gets through there.
 // end: the furthest it can possibly get. Nothing ever comes out of the other side of a car.
-export function rayCar(P, Q) {
-  let t = Infinity, out = 0, n = null, soft = true, glass = false, pane = -1, inside = false;
+// wheel: which wheel stopped it, or -1. ty: the state of the tires, because a wheel that has come off stops nothing.
+export function rayCar(P, Q, ty = null) {
+  let wheel = -1, t = Infinity, out = 0, n = null, soft = true, glass = false, pane = -1, inside = false;
   const solid = (s) => { if (C.t0 <= 0) { inside = true; return; } if (C.t0 < t) { t = C.t0; n = C.n; soft = s; } };
   if (clip(SHELL, P, Q)) { solid(true); out = C.t1; } if (clip(TOP, P, Q)) { solid(true); out = Math.max(out, C.t1); }
-  for (const [wx, wz] of WHEELS) { const a = Q[1] * Q[1] + Q[2] * Q[2], y = P[1] - 0.34, z = P[2] - wz, b = y * Q[1] + z * Q[2], q = b * b - a * (y * y + z * z - 0.1156); if (a < 1e-9 ? y * y + z * z > 0.1156 : q <= 0) continue; let a0 = a < 1e-9 ? -Infinity : (-b - Math.sqrt(q)) / a, a1 = a < 1e-9 ? Infinity : (-b + Math.sqrt(q)) / a, nn = null; if (Math.abs(Q[0]) > 1e-9) { const x0 = (wx - 0.11 - P[0]) / Q[0], x1 = (wx + 0.11 - P[0]) / Q[0], lo = Math.min(x0, x1); if (lo > a0) { a0 = lo; nn = [-Math.sign(Q[0]), 0, 0]; } a1 = Math.min(a1, Math.max(x0, x1)); } else if (Math.abs(P[0] - wx) > 0.11) continue; if (a0 >= a1 || a0 <= 0 || a0 >= t - 0.02) continue; t = a0; soft = false; n = nn || [0, (y + Q[1] * a0) / 0.34, (z + Q[2] * a0) / 0.34]; }
+  for (let w = 0; w < 4; w++) { if (ty && ty[w] === 3) continue; const [wx, wz] = WHEELS[w], a = Q[1] * Q[1] + Q[2] * Q[2], y = P[1] - 0.34, z = P[2] - wz, b = y * Q[1] + z * Q[2], q = b * b - a * (y * y + z * z - 0.1156); if (a < 1e-9 ? y * y + z * z > 0.1156 : q <= 0) continue; let a0 = a < 1e-9 ? -Infinity : (-b - Math.sqrt(q)) / a, a1 = a < 1e-9 ? Infinity : (-b + Math.sqrt(q)) / a, nn = null; if (Math.abs(Q[0]) > 1e-9) { const x0 = (wx - 0.11 - P[0]) / Q[0], x1 = (wx + 0.11 - P[0]) / Q[0], lo = Math.min(x0, x1); if (lo > a0) { a0 = lo; nn = [-Math.sign(Q[0]), 0, 0]; } a1 = Math.min(a1, Math.max(x0, x1)); } else if (Math.abs(P[0] - wx) > 0.11) continue; if (a0 >= a1 || a0 <= 0 || a0 >= t + (nn ? 0.1 : -0.02)) continue; /* the side of a tire is seen through the open well */ t = a0; soft = false; wheel = w; n = nn || [0, (y + Q[1] * a0) / 0.34, (z + Q[2] * a0) / 0.34]; }
   if (clip(CABIN, P, Q)) {
     out = Math.max(out, C.t1); if (C.t0 <= 0) inside = true; const at = C.t0, side = C.k, nn = C.n; let post = -1; for (const r of PILLARS) { const p = rod(P, Q, r); if (p > 0 && p < t && (post < 0 || p < post)) post = p; }
-    if (at > 0 && at < t - 0.002 && side < 4) { if (post > 0 && post < at + 0.06) { t = post; n = nn; soft = false; } else { t = at; n = nn; glass = true; pane = side === 2 ? 0 : side === 3 ? 1 : (side ? 4 : 2) + (P[2] + Q[2] * at > MID ? 0 : 1); } }
-    else if (post > 0 && post < t) { t = post; n = nn || n; soft = false; }
+    if (at > 0 && at < t - 0.002 && side < 4) { if (post > 0 && post < at + 0.06) { wheel = -1; t = post; n = nn; soft = false; } else { wheel = -1; t = at; n = nn; glass = true; pane = side === 2 ? 0 : side === 3 ? 1 : (side ? 4 : 2) + (P[2] + Q[2] * at > MID ? 0 : 1); } }
+    else if (post > 0 && post < t) { wheel = -1; t = post; n = nn || n; soft = false; }
   }
-  if (inside || t === Infinity) return null; let end = Math.max(t, out); if (!glass && soft && clip(ENGINE, P, Q) && C.t0 > 0) end = Math.min(end, C.t0); return { t, end, glass, soft: glass || soft, pane, n: n || [0, 1, 0] };
+  if (inside || t === Infinity) return null; let end = Math.max(t, out); if (!glass && soft && clip(ENGINE, P, Q) && C.t0 > 0) end = Math.min(end, C.t0); return { t, end, glass, soft: glass || soft, pane, wheel, n: n || [0, 1, 0] };
 }
 // where somebody in a car holds a gun, from the middle of their seat. rel: where they aim, measured from the way the car points
 export function seatGun(seat, rel, long, out) {

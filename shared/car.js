@@ -14,8 +14,12 @@ export const CAR = { hw: 0.92, hl: 2.15, h: 1.49, hp: 420, top: 25, back: 7.5 };
 // where people sit, from the middle of the car: u to its left, v forward
 export { SEATS };
 export const seatPos = (c, i, out = {}) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), [u, v] = SEATS[i]; out.x = c.x + u * k + v * s; out.z = c.z - u * s + v * k; return out; };
-export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, idle: 0, fl: 0, ro: 0, rv: 0, pull: 0, burn: 0, dents: [] }) /* fl: a police car's lights (1) and siren (2) */;
+export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, idle: 0, fl: 0, ro: 0, rv: 0, pull: 0, burn: 0, dents: [], ty: [0, 0, 0, 0], air: [0, 0, 0, 0], tw: [0, 0, 0, 0], hub: [0, 0, 0, 0] }) /* fl: a police car's lights (1) and siren (2) */;
 export const carSpeed = (c) => c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
+// Tires, in the order of WHEELS: 0 sound, 1 flat, 2 down to the bare rim, 3 torn off.
+export const FLAT = 1, RIM = 2, OFF = 3, crippled = (c) => c.ty.includes(OFF) || c.ty.filter(Boolean).length > 2;
+const T = { top: 1, drag: 0, pull: 0, front: 1, rear: 1 }, TOPS = [1, 0.86, 0.66, 0.45], DRAGS = [0, 0.35, 1.4, 3], PULLS = [0, 0.022, 0.045, 0.09], GRIPS = [1, 0.8, 0.6, 0.5];
+function tires(c) { T.top = T.front = T.rear = 1; T.drag = T.pull = 0; for (let i = 0; i < 4; i++) { const k = c.ty[i]; if (!k) continue; T.top *= TOPS[k]; T.drag += DRAGS[k]; T.pull += PULLS[k] * (i % 2 ? -1 : 1) * (i < 2 ? 1 : 0.35); T[i < 2 ? 'front' : 'rear'] *= GRIPS[k]; } return T; }
 const P = { x: 0, z: 0, y: 0 };
 // b: the driver's buttons (0 when nobody drives). Returns the hardest knock it took: { v, nx, nz, with } or null.
 export function stepCar(c, b, dt) {
@@ -24,14 +28,15 @@ export function stepCar(c, b, dt) {
   if (Math.abs(c.ro) > 0.3) { // sliding along on its side or its roof
     const sp = Math.hypot(v, u), k = sp > 0 ? Math.max(0, sp - 5.2 * dt) / sp : 0; v *= k; u *= k; c.w *= Math.exp(-0.9 * dt); c.st *= 0.9;
   } else {
+  const W = tires(c);
   // engine and brakes: strong off the line, breathless near the top
-  if (gas > 0) v += (v < -0.5 ? 15 : (c.hp < 170 ? 0.5 + c.hp / 340 : 1) * 7.8 * (1 - Math.max(0, v) / CAR.top) + 0.4) * dt; else if (gas < 0) v = v > 0.5 ? Math.max(0, v - 15 * dt) : Math.max(-CAR.back, v - 5 * dt);
-  const drag = (hand ? 7 : gas ? 0.12 : driven ? 1.5 : 3.5) * dt + Math.abs(v) * (gas ? 0.012 : 0.09) * dt + Math.abs(c.pull) * 9 * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
+  if (gas > 0) v += (v < -0.5 ? 15 : (c.hp < 170 ? 0.5 + c.hp / 340 : 1) * 7.8 * (1 - Math.max(0, v) / (CAR.top * W.top)) + 0.4) * dt; else if (gas < 0) v = v > 0.5 ? Math.max(0, v - 15 * dt) : Math.max(-CAR.back, v - 5 * dt);
+  const drag = (hand ? 7 : gas ? 0.12 : driven ? 1.5 : 3.5) * dt + Math.abs(v) * (gas ? 0.012 : 0.09) * dt + (Math.abs(c.pull) * 9 + W.drag) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
   // the wheel takes time to come round, and turns less at speed
-  const lock = 0.58 / (1 + Math.abs(v) * 0.075), want = turn * lock + (Math.abs(v) > 0.5 ? c.pull : 0); /* a bent wheel drags it to one side */ c.st += clamp(want - c.st, -1.9 * dt, 1.9 * dt) + (turn ? 0 : -c.st * Math.min(1, dt * 3));
+  const lock = 0.58 / (1 + Math.abs(v) * 0.075) * (0.5 + 0.5 * W.front), want = turn * lock + (Math.abs(v) > 0.5 ? c.pull + W.pull : 0); /* a bent wheel or a flat drags it to one side */ c.st += clamp(want - c.st, -1.9 * dt, 1.9 * dt) + (turn ? 0 : -c.st * Math.min(1, dt * 3));
   const spin = v / 2.7 * Math.tan(c.st) * (hand ? 1.55 : 1); c.w += (spin - c.w) * Math.min(1, dt * (hand ? 4 : 6.5));
   // tyres pull the slide straight; with the handbrake on they mostly do not
-  const grip = hand ? 1.3 : Math.abs(u) > 3.5 ? 3 : 7.5; u *= Math.exp(-grip * dt); if (Math.abs(u) > 1.5) v -= Math.sign(v) * Math.abs(u) * 0.35 * dt;
+  const grip = (hand ? 1.3 : Math.abs(u) > 3.5 ? 3 : 7.5) * W.rear; u *= Math.exp(-grip * dt); if (Math.abs(u) > 1.5) v -= Math.sign(v) * Math.abs(u) * 0.35 * dt;
     if (Math.abs(u) > 12.5) c.rv -= Math.sign(u) * (Math.abs(u) - 10) * 4.5 * dt; // the tyres dig in and it trips over them
   }
   tumble(c, turn, dt);

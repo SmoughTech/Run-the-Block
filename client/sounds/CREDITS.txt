@@ -2,6 +2,8 @@ Run the Block - recorded sounds
 
 water.ogg (the body of the rain) and fire.ogg (barrel fires): "Nature Ambient Pack Vol 1" by JC Sounds, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), opengameart.org/node/180349. Trimmed, levelled and looped; the game filters them further.
 
+engine, skid, wreck, dent, tumble, ignite, blowout and cardoor: CC0 (https://creativecommons.org/publicdomain/zero/1.0/), craigsmith on freesound.org, packs 37695, 37696 and 37728, vintage film studio recordings. Cut by tools/cut-sounds.py.
+
 Everything else in this folder is CC0: Kenney (kenney.nl: Impact Sounds, RPG Audio), artisticdude (RPG Sound Pack).
 They came to this game by way of Sunder.
 

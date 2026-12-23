@@ -1,5 +1,5 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-export const VERSION = '0.4.0'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.4.1'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -95,3 +95,5 @@ export const ORGANS = {
 };
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const angDiff = (a, b) => { const d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); };
+// the beam over a business: whose colour, and whether it pulses. While it is being taken it pulses in the old colour up to half way, then in the new one.
+export const beamOf = (owner, prog, by) => { const on = prog > 0 && !!by && by !== owner; return { f: (on && prog >= 50 ? by : owner) || null, pulse: on }; };

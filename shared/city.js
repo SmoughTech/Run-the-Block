@@ -132,8 +132,8 @@ for (const q of solid) if (!q.cut) collider(q.x0, q.x1, q.z0, q.z1, 200, 'brick'
 
 // ---- headquarters: both ends of the street are barricaded, with a gap a car can weave through
 // a is measured across the avenue from its centre line, away from the building
-for (const t of TILES) if (t.kind === 'hq') {
-  const put = (k, a, dz, w, d, h) => { if (t.fac === 'P') { k = { wreck: 'steel', sand: 'jersey', crate: 'block', drum: 'cone', box: 'box' }[k]; if (k === 'steel') { d = 0.7; h = 1.15; } } const x = t.faceX + t.side * (11.5 + a), z = t.shopZ + dz; props.push({ k, x, z, w, d, h, s: props.length }); collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, k === 'sand' || k === 'jersey' || k === 'block' ? 'concrete' : k === 'crate' ? 'brick' : 'metal', h < 1.3); };
+for (const t of TILES) if (t.kind === 'hq' && t.fac !== 'P') {
+  const put = (k, a, dz, w, d, h) => { const x = t.faceX + t.side * (11.5 + a), z = t.shopZ + dz; props.push({ k, x, z, w, d, h, s: props.length }); collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, k === 'sand' ? 'concrete' : k === 'crate' ? 'brick' : 'metal', h < 1.3); };
   t.posts = [];
   for (const e of [-1, 1]) {
     put('wreck', -5.5 * e, 19 * e, 4.3, 1.8, 1.45); put('drum', -2.9 * e, 18.6 * e, 0.7, 0.7, 0.95); put('box', 5 * e, 19.2 * e, 5.6, 2.4, 2.6); put('sand', 9.2, 18.4 * e, 1.9, 0.7, 1.1); put('crate', -10.3, 18.8 * e, 1.3, 1.3, 1.25);
@@ -142,6 +142,28 @@ for (const t of TILES) if (t.kind === 'hq') {
     t.posts.push({ x: t.faceX + t.side * (11.5 - 0.9 * e), z: t.shopZ + 12.9 * e, yaw: e > 0 ? 0 : Math.PI }, { x: t.faceX + t.side * (11.5 + 8.9), z: t.shopZ + 17 * e, yaw: e > 0 ? 0 : Math.PI });
   }
 }
+// ---- the precinct: a guard house in the middle of the road at each end of its street, with a gate on either side of it.
+// Behind each gate a steel barrier comes up out of the road. It is down only for a car with an officer at the wheel; people walk round by the pavement.
+export const GATE = { Z: 18.2, HW: 1, HD: 1.4, SILL: 1.05, H: 2.7, IN: 1.15, OUT: 7.3, UP: 1.02, RISE: 1.15 }, gates = [];
+export const precinct = TILES.find((t) => t.fac === 'P'), roadX = precinct.faceX + precinct.side * 11.5;
+{
+  const t = precinct, G = GATE, at = (a0, a1, z0, z1, h, surf, low, y0) => collider(roadX + a0, roadX + a1, t.shopZ + Math.min(z0, z1), t.shopZ + Math.max(z0, z1), h, surf, low, y0);
+  const put = (k, a, dz, w, d, h) => { props.push({ k, x: roadX + a, z: t.shopZ + dz, w, d, h, s: props.length }); at(a - w / 2, a + w / 2, dz - d / 2, dz + d / 2, h, k === 'steel' || k === 'cone' ? 'metal' : 'concrete', true); };
+  t.posts = [];
+  for (const e of [-1, 1]) {
+    const o = (G.Z + G.HD) * e, n = (G.Z - G.HD) * e, w = 0.14 * e, S = G.SILL; // o faces out to the city, n into the yard, where the doorway is
+    at(-G.HW, G.HW, o, o - w, S, 'concrete', true); for (const s of [-1, 1]) { at(s > 0 ? G.HW - 0.14 : -G.HW, s > 0 ? G.HW : 0.14 - G.HW, o, n, S, 'concrete', true); at(s > 0 ? 0.5 : -G.HW, s > 0 ? G.HW : -0.5, n, n + w, S, 'concrete', true); for (const q of [o - w / 2, n + w / 2]) at(s * (G.HW - 0.07) - 0.07, s * (G.HW - 0.07) + 0.07, q - 0.07, q + 0.07, G.H, 'metal'); }
+    at(-G.HW - 0.2, G.HW + 0.2, o, n, G.H + 0.2, 'metal', false, G.H);
+    for (const s of [-1, 1]) {
+      at(s * 7.6 - 0.25, s * 7.6 + 0.25, G.Z * e - 0.25, G.Z * e + 0.25, 1.25, 'concrete', true);
+      const z = G.Z * e + 1.1 * e, box = at(s > 0 ? G.IN : -G.OUT, s > 0 ? G.OUT : -G.IN, z - 0.3, z + 0.3, G.UP, 'metal', true); gates.push({ i: gates.length, s, e, x: roadX + s * (G.IN + G.OUT) / 2, z: t.shopZ + z, w: G.OUT - G.IN, open: false, box });
+    }
+    put('block', -10.4, G.Z * e, 1.8, 1.8, 1.25); put('jersey', 10.35, G.Z * e, 2.2, 0.7, 1.1); // no room for a car on the pavement either
+    put('jersey', 0, 12.6 * e, 2.6, 0.7, 1.1); put('steel', 9.75, 9 * e, 3, 0.7, 1.15); put('cone', -0.8, 15.4 * e, 0.7, 0.7, 0.95); put('cone', 0.8, 15.4 * e, 0.7, 0.7, 0.95); put('cone', 9.6, 4.5 * e, 0.7, 0.7, 0.95);
+    t.posts.push({ x: roadX, z: t.shopZ + G.Z * e, yaw: e > 0 ? 0 : Math.PI }, { x: roadX + 8.9, z: t.shopZ + 15.6 * e, yaw: e > 0 ? 0 : Math.PI });
+  }
+}
+export function setGate(i, open) { const g = gates[i]; g.open = open; g.box.off = open; }
 // ---- the edge of the map: one unbroken wall of buildings across the last street
 {
   const E = MAP + SW, D = 22, L = E + D; let es = 77; const er = () => { es = (es * 16807) % 2147483647; return es / 2147483647; };
@@ -232,7 +254,7 @@ export function cast3D(o, d, maxT, skip = null, at = null) {
   const cube = (P, Q) => { t0 = 0; let t1 = best; ax = 1; for (let a = 0; a < 3; a++) { if (Math.abs(Q[a]) < 1e-9) { if (P[a] < _mn[a] || P[a] > _mx[a]) return false; continue; } let ta = (_mn[a] - P[a]) / Q[a], tb = (_mx[a] - P[a]) / Q[a]; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = a; } t1 = Math.min(t1, tb); if (t0 > t1) return false; } return t0 > 0; };
   const shell = (m, i, mover) => { const s = Math.sin(m.yaw), c = Math.cos(m.yaw), rx = o.x - m.x, rz = o.z - m.z, P = [rx * c - rz * s, o.y, rx * s + rz * c], Q = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], a = m.ro || 0, sa = Math.sin(a), ca = Math.cos(a);
     if (a) { const h = P[1] - rollH(a), x = P[0]; P[0] = x * ca + h * sa; P[1] = h * ca - x * sa + PIVOT; const qx = Q[0]; Q[0] = qx * ca + Q[1] * sa; Q[1] = Q[1] * ca - qx * sa; }
-    const r = rayCar(P, Q); if (r && a) { const x = r.n[0]; r.n = [x * ca - r.n[1] * sa, x * sa + r.n[1] * ca, r.n[2]]; } if (!r || r.t >= best) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = mover; hit.shell = r; hit.ci = i; };
+    const r = rayCar(P, Q, mover && mover.ty); if (r && a) { const x = r.n[0]; r.n = [x * ca - r.n[1] * sa, x * sa + r.n[1] * ca, r.n[2]]; } if (!r || r.t >= best) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = mover; hit.shell = r; hit.ci = i; };
   for (let s = 0; s <= best * hl + 12; s += 12) {
     const k = hl > 1e-6 ? s / hl : 0;
     for (const b of cellAt(o.x + d.x * k, o.z + d.z * k)) {
