@@ -22,7 +22,7 @@ async function load() {
 }
 export function weather(r) { if (beds) beds.rain = r; }
 // indoors the rain is a murmur; in a car it drums on the roof
-export function surround(inside, car, fireAt) { if (!beds) return; const t = ac.currentTime, r = beds.rain; beds.bus.gain.setTargetAtTime(r ** 1.3 * 0.55 * (inside ? 0.4 : car ? 0.8 : 1), t, 0.25); beds.roof.frequency.setTargetAtTime(inside ? 650 : car ? 2200 : 18000, t, 0.12); beds.patter.gain.setTargetAtTime(0.15 + 0.3 * r + (car ? 0.35 : 0), t, 0.4); beds.fire.gain.setTargetAtTime(Math.max(0, 1 - fireAt / 13) ** 2 * 0.6, t, 0.2); }
+export function surround(inside, car, fireAt) { if (!beds) return; const t = ac.currentTime, r = beds.rain; beds.bus.gain.setTargetAtTime(r ** 1.3 * 0.2 * (inside ? 0.4 : car ? 0.8 : 1), t, 0.25); beds.roof.frequency.setTargetAtTime(inside ? 650 : car ? 2200 : 18000, t, 0.12); beds.patter.gain.setTargetAtTime(0.15 + 0.3 * r + (car ? 0.2 : 0), t, 0.4); beds.fire.gain.setTargetAtTime(Math.max(0, 1 - fireAt / 13) ** 2 * 0.6, t, 0.2); }
 // ---- thunder ---------------------------------------------------------------
 // A bolt is kilometres long, so its sound arrives in pieces: first the nearest part, as a crack if it is close,
 // then the rest rolling in from further and further up, each piece duller than the last.
