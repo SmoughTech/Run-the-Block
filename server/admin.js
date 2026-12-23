@@ -32,6 +32,7 @@ export class Admin {
       this.bans.push({ id: Math.max(0, ...this.bans.map((b) => b.id)) + 1, key: q.key, addr: shared ? '' : sha(at).toString('hex'), name: q.name, at: this.now() }); const ok = this.save(); this.put(q, 'You are banned from this server.'); console.log(`Admin: ${h.name} banned ${q.name}`); return this.list(h, c, ok ? `${q.name} is banned.` : `${q.name} is banned, but it could not be saved and will be forgotten after a restart.`);
     }
     if (m.a === 'unban') { const b = this.bans.find((x) => x.id === m.i); if (b) { this.bans.splice(this.bans.indexOf(b), 1); this.save(); console.log(`Admin: ${h.name} lifted the ban on ${b.name}`); } return this.list(h, c, b ? `${b.name} can join again.` : ''); }
+    if (m.a === 'war') { this.game.all(['fd', 'An admin started a new war', 'gone']); this.game.newWar(); this.game.worldDirty = true; console.log(`Admin: ${h.name} started war ${this.game.war.no}`); return this.list(h, c, `War ${this.game.war.no} has started. Businesses and money are back to the start.`); }
     if (m.a === 'restart') { if (this.going) return; if (!this.restart()) return this.list(h, c, 'The war could not be saved, so the server was not restarted.'); this.going = true; console.log(`Admin: ${h.name} restarted the server`); this.game.all(['fd', 'The server restarts in 5 seconds', 'gone']); this.list(h, c, 'Restarting in 5 seconds.'); }
   }
 }

@@ -19,7 +19,7 @@ function setup(pw = PW) {
 }
 test('nothing works without the password, and guessing is locked out', () => {
   const T = setup(), a = T.join('Mallory', '1.1.1.1'), b = T.join('Bob', '2.2.2.2');
-  for (const m of [{ a: 'ls' }, { a: 'kick', i: 1 }, { a: 'ban', i: 1 }, { a: 'restart' }, { a: 'unban', i: 1 }]) { const r = a.ask(m); assert.equal(r.in, 0); assert.ok(!r.p); } assert.equal(T.log.restarts, 0); assert.equal(b.c.closed, 0);
+  for (const m of [{ a: 'ls' }, { a: 'kick', i: 1 }, { a: 'ban', i: 1 }, { a: 'restart' }, { a: 'war' }, { a: 'unban', i: 1 }]) { const r = a.ask(m); assert.equal(r.in, 0); assert.ok(!r.p); } assert.equal(T.log.restarts, 0); assert.equal(b.c.closed, 0);
   for (const p of ['x', null, {}, '', 7]) assert.equal(a.ask({ a: 'in', p }).in, 0); assert.match(a.ask({ a: 'in', p: PW }).why, /Too many/); assert.equal(T.join('Again', '1.1.1.1').ask({ a: 'in', p: PW }).in, 0, 'a new connection does not help'); assert.equal(b.ask({ a: 'in', p: PW }).in, 1, 'others are not locked out');
   T.ad.now = () => Date.now() + 3601e3; assert.equal(a.ask({ a: 'in', p: PW }).in, 1); T.end(); const N = setup(''); assert.equal(N.join('A', '1.1.1.1').ask({ a: 'in', p: '' }).in, 0, 'no password set: closed'); N.end();
 });
@@ -37,5 +37,11 @@ test('the real server refuses a banned player, and a restart saves, tells everyo
     const a = await open('Boss'), b = await open('Bob'); await b.wait((m) => m.t === 'hi'); a.send({ t: 'ad', a: 'in', p: PW }); const L = await a.wait((m) => m.t === 'ad' && m.in); a.send({ t: 'ad', a: 'ban', i: L.p.find((q) => q.n === 'Bob').i }); await b.wait((m) => m.t === 'no' && /banned/.test(m.why)); const c = await open('Bob'); await c.wait((m) => m.t === 'no' && /banned/.test(m.why));
     a.send({ t: 'ad', a: 'restart' }); await a.wait((m) => m.t === 'no' && /restarting/.test(m.why)); assert.equal(await gone, 0); assert.ok(existsSync(join(dir, 'war.json')) && Object.keys(JSON.parse(readFileSync(join(dir, 'profiles.json')))).length === 2);
   } finally { p.kill(); rmSync(dir, { recursive: true, force: true }); }
+});
+test('a war keeps its place over a restart, a won one is not replayed, and an admin can start a new one', () => {
+  const T = setup(), a = T.join('Boss', '1.1.1.1'), g = T.g, fresh = g.tiles.map((t) => t.owner), again = () => { T.store.touch(); T.store.flush(g); return new Game(new Store(T.dir)); };
+  for (const t of g.biz) t.owner = 'A'; g.gang.A.money = 90000; g.war.leader = 'A'; g.war.hold = 600; let r = again(); assert.equal(r.war.hold, 600); assert.equal(r.war.leader, 'A'); assert.equal(r.gang.A.money, 90000); assert.ok(r.biz.every((t) => t.owner === 'A'));
+  g.war.over = 30; g.war.winner = 'A'; r = again(); assert.equal(r.war.no, 2); assert.equal(r.war.last, 'A'); assert.equal(r.war.hold, 0); assert.ok(r.gang.A.money < 1000); assert.deepEqual(r.tiles.map((t) => t.owner), fresh); g.war.over = 0; g.war.winner = null;
+  a.h.cash = 9999; a.h.profile.xp = 500; assert.equal(a.ask({ a: 'war' }).in, 0); assert.equal(g.war.no, 1); a.ask({ a: 'in', p: PW }); a.ask({ a: 'war' }); assert.equal(g.war.no, 2); assert.deepEqual(g.tiles.map((t) => t.owner), fresh); assert.ok(g.gang.A.money < 1000); assert.equal(a.h.cash, 200); assert.equal(a.h.profile.xp, 500); r = again(); assert.equal(r.war.no, 2); assert.ok(r.gang.A.money < 1000); T.end();
 });
 test('the pavement is as high as it is drawn, and the road is flat', () => { assert.equal(paved(blockX0(3) + 1.5, blockZ0(4) + 20), KERB); assert.equal(paved(aveX(3), stZ(4) + 20), 0); assert.equal(paved(aveX(2), stZ(2)), 0); assert.equal(paved(503, 503), KERB); });

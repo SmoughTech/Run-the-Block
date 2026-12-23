@@ -25,7 +25,7 @@ Open http://localhost:8080. The console also prints the address for other people
 
 ## Admin tool
 
-Press `~` in the game and enter the password. It lists everyone who is connected and where they are, can kick them, ban them or lift a ban, and has the only button that restarts the server. The war and ranks are saved first.
+Press `~` in the game and enter the password. It lists everyone who is connected and where they are, can kick them, ban them or lift a ban, and has the only button that restarts the server. The war and ranks are saved first, so **a restart or an update does not reset the war**. To do that, press **Start a new war**: businesses, money, guns and items go back to the start for everyone, and levels stay.
 
 - **Set the password:** put it in `admin.txt` in the data folder (`/var/lib/rtb` on a VPS). It takes effect at once. Never put it in this repository, which is public. Without one, nobody can get in.
 - Five wrong guesses lock that address out for an hour.
@@ -57,7 +57,7 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 ## How a war works
 
 - There are 36 businesses, and you can walk into all of them. To take one, stand in the ring **inside**, with nobody from another side in there. It must **border turf your gang already holds**, so there is always a front line.
-- Hold **24 of the 36 for 15 minutes** without a break and your gang wins the city. After a minute, the map resets and the next war starts.
+- Hold **24 of the 36 for 15 minutes** without a break and your gang wins the city. Having $250,000 in the gang's bank first wins too. After a minute, the map resets and the next war starts. Until then the war carries on where it was, through restarts and updates, and it stands still while nobody is online.
 - **Your character is permanent.** Level, skill points, unlocked outfits and looks carry over between wars, and winning a war pays a bonus. Money, guns, items and facilities do not. See [Levels and outfits](#levels-and-outfits).
 - You can have **one AI recruit** at a time. Gang members pay $100 for theirs each time; police get theirs free.
 - **Cash runs.** Each business also puts a bag of money by the safe in its back room from time to time. Carry it to your headquarters: you keep 30% to spend on weapons and upgrades, and the gang banks 70%. If you die, you drop the bag and anyone can take it.
