@@ -4,6 +4,8 @@ water.ogg (the body of the rain) and fire.ogg (barrel fires): "Nature Ambient Pa
 
 engine, skid, wreck, dent, tumble, ignite, blowout and cardoor: CC0 (https://creativecommons.org/publicdomain/zero/1.0/), craigsmith on freesound.org, packs 37695, 37696 and 37728, vintage film studio recordings. Cut by tools/cut-sounds.py.
 
+crash1.ogg (car crashes): "Sound effect car crash", number 394903, by u_mgq59j5ayf on Pixabay, Pixabay Content License (https://pixabay.com/service/license-summary/). Cut to its first 0.6 seconds, faded and levelled. It is NOT CC0: use it as part of this game, and do not pass it on as a sound file by itself.
+
 Everything else in this folder is CC0: Kenney (kenney.nl: Impact Sounds, RPG Audio), artisticdude (RPG Sound Pack).
 They came to this game by way of Sunder.
 
