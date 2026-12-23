@@ -40,10 +40,11 @@ function well(s, z) { // the black liner you see behind the tire, and the wall a
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); return paint(g, 0x0a0a0b);
 }
 // not part of the painted body, which shines
-const wellGeo = merge([...WHEELS.map(([x, z]) => well(Math.sign(x), z)), box(1.0, 0.44, 0.9, 0, 0.57, 1.3, 0x0a0a0b), box(1.0, 0.42, 0.8, 0, 0.56, -1.34, 0x0a0a0b)]);
+// the wheel wells and the dark between them; a car you can use has a trunk there, so the back one stops at the seat
+const wells = (len) => merge([...WHEELS.map(([x, z]) => well(Math.sign(x), z)), box(1.0, 0.44, 0.9, 0, 0.57, 1.3, 0x0a0a0b), box(1.0, 0.42, len, 0, 0.56, -0.94 - len / 2, 0x0a0a0b)]), wellGeo = wells(0.8), openWells = wells(0.44);
 // ---- on a car --------------------------------------------------------------
 export function mountWheels(L, police) {
-  L.wheels = []; L.rubber = []; L.ty = null; { const m = new THREE.Mesh(wellGeo, vcMat); m.receiveShadow = true; L.tilt.add(m); } WHEELS.forEach(([x, z], i) => {
+  L.wheels = []; L.rubber = []; L.ty = null; { const m = new THREE.Mesh(openWells, vcMat); m.receiveShadow = true; L.tilt.add(m); } WHEELS.forEach(([x, z], i) => {
     const s = new THREE.Group(), side = new THREE.Group(), w = new THREE.Group(), hub = new THREE.Mesh(hubGeo, vcMat), rim = new THREE.Mesh(FINE[police ? 'pol' : 'reg'], vcMat), tire = new THREE.Mesh(FINE.tire, vcMat); s.position.set(x, R, z);
     if (i % 2) side.rotation.y = Math.PI; for (const m of [hub, rim, tire]) m.castShadow = m.receiveShadow = true; w.add(rim, tire); side.add(hub); s.add(side, w); if (i % 2) rim.rotation.y = tire.rotation.y = Math.PI; L.in.add(s); L.wheels.push([s, w, 0]); L.rubber.push({ rim, tire, x, z, side: i % 2 ? -1 : 1, turn: rand(0, 6), t: 0 });
   });

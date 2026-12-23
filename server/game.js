@@ -4,8 +4,8 @@ import { rec, clockIn } from './progress.js';
 import { hangStart, hangTick } from './hang.js';
 import { dragTick } from './drag.js';
 import { DT, WEAPONS, FAC, CREW_MIN, rivalOf, WIN_HOLD, rankOf, rankName, BASE_R, BAG_CUT, JOB_CUT, TEAM_GOAL } from '../shared/config.js';
-import { levelOf } from '../shared/classes.js';
-import { TILES, tileAt, streetPoint, roomOf, groundAt } from '../shared/city.js';
+import { levelOf, XP_RATE, XP_SPEEDS } from '../shared/classes.js';
+import { TILES, tileAt, streetPoint, homeOf, groundAt } from '../shared/city.js';
 import { rand, d2, r2 } from './util.js';
 import { makeActor, flingTick, hurtTimers, refreshCap, fighting, fit } from './actor.js';
 import { snapshotPose } from './combat.js';
@@ -15,6 +15,7 @@ import { tileTick, gangCommander, policeCommander, jit, own, needToWin, setOwner
 
 import { ITEMS, LABS, BOLT, CASH } from '../shared/items.js';
 import { itemsTick, dropAll } from './items.js';
+import { tossTick, removeFrom } from './trunk.js';
 import { labsTick, clearLabs } from './labs.js';
 import { partyTick, endTrade, leave, mates } from './party.js';
 import { Cars } from './cars.js';
@@ -22,7 +23,7 @@ import { Casino } from './casino.js';
 
 export class Game {
   constructor(store) {
-    this.store = store; this.recs = new Map(); this.things = []; this.zones = []; this.time = 0; this.tickN = 0; this.id = 0; this.actors = []; this.byId = new Map(); this.humans = new Map(); this.pickups = []; this.pid = 0; this.events = []; this.shotT = -99; this.shotX = this.shotZ = 0; this.focus = { A: -1, B: -1, P: -1 }; this.worldDirty = true;
+    this.store = store; this.xpSpeed = XP_SPEEDS.includes(store?.settings?.xp) ? store.settings.xp : 1; this.recs = new Map(); this.things = []; this.zones = []; this.time = 0; this.tickN = 0; this.id = 0; this.actors = []; this.byId = new Map(); this.humans = new Map(); this.pickups = []; this.pid = 0; this.events = []; this.shotT = -99; this.shotX = this.shotZ = 0; this.focus = { A: -1, B: -1, P: -1 }; this.worldDirty = true;
     this.tiles = TILES.map((t) => ({ ...t })); this.hq = {}; for (const t of this.tiles) if (t.kind === 'hq') this.hq[t.fac] = t; this.biz = this.tiles.filter((t) => t.kind !== 'hq');
     this.cars = new Cars(this); this.war = { no: 1, leader: null, hold: 0, over: 0, winner: null, started: Date.now(), last: null }; this.reset(); this.casino = new Casino(this, store?.war?.pot); if (store && store.war) this.restore(store.war);
   }
@@ -34,9 +35,11 @@ export class Game {
   team(f, e) { for (const h of this.humans.values()) if (h.fac === f) h.events.push(e); }
   feed(h, text, cls) { h.events.push(['fd', text, cls]); }
   // `team` marks pay that is split with the gang. An officer keeps all of theirs
-  award(h, xp, cash, why, team) {
+  // 'as is' is for XP that has already been through the rate. What is left of a point is kept for the next award
+  award(h, xp, cash, why, team, asIs) {
+    const big = xp > 20; if (!asIs) { const v = xp * XP_RATE * this.xpSpeed + (h.xpRest || 0); xp = Math.trunc(v + 1e-9); h.xpRest = v - xp; }
     const r = h.rank, G = this.gang[h.fac]; let theirs = 0; if (team && cash > 0 && G) { theirs = cash - Math.round(cash * JOB_CUT); cash -= theirs; this.bank(h.fac, theirs); }
-    if (xp > 0 && h.fac && !(this.war?.over > 0)) rec(this, h).x += xp; h.profile.xp = Math.max(0, h.profile.xp + xp); h.cash = Math.max(0, h.cash + cash); h.dirty = true; h.events.push(['aw', why, xp, cash, theirs]); this.store?.touch(); if (h.rank > r) this.all(['fd', `${h.name} is now ${rankName(h.fac, h.rank)}`, 'good']);
+    if (xp > 0 && h.fac && !(this.war?.over > 0)) rec(this, h).x += xp; h.profile.xp = Math.max(0, h.profile.xp + xp); h.cash = Math.max(0, h.cash + cash); h.dirty = true; h.events.push(['aw', why, xp, cash, theirs, big ? 1 : 0]); this.store?.touch(); if (h.rank > r) this.all(['fd', `${h.name} is now ${rankName(h.fac, h.rank)}`, 'good']);
   }
   bank(f, v) { const G = this.gang[f]; G.money += v; this.worldDirty = true; for (const s of [0.5, 0.75, 0.9]) if (G.money >= TEAM_GOAL * s && (G.told || 0) < s) { G.told = s; this.all(['fd', `${FAC[f].name} have ${s * 100}% of the $${TEAM_GOAL.toLocaleString('en-US')} that wins the war`, f]); } }
   tileOf(a) { return this.tiles[tileAt(a.x, a.z)]; }
@@ -44,7 +47,8 @@ export class Game {
   addActor(fac, pos, weapon, human) { const a = makeActor(this, fac, pos, weapon, human); a.order = { type: 'hold', tile: this.hq[fac] || this.tiles[0], t: 0 }; this.actors.push(a); this.byId.set(a.id, a); return a; }
   spawnAI(fac, pos, weapon) { return this.addActor(fac, pos, weapon, null); }
   addPickup(type, x, z, v = 0, tile = -1, y = 0) { const p = { id: ++this.pid, type, y: y > 0.3 ? r2(groundAt(x, z, y + 0.1)) : 0, x: r2(x), z: r2(z), t: this.time, v, tile }; this.pickups.push(p); this.all(this.pickupEvent(p)); const guns = this.pickups.filter((k) => k.type !== 'cash'); if (guns.length > 90) this.takePickup(guns[0]); }
-  pickupEvent(p) { return ['pk', p.id, p.type === 'cash' ? CASH : p.type === 'i:bolt' ? BOLT : p.type[1] === ':' ? ITEMS[p.type.slice(2)].n : WEAPONS[p.type].id, p.x, p.z, p.v, p.tile, p.y]; }
+  codeOf(type) { return type === 'cash' ? CASH : type === 'i:bolt' ? BOLT : type[1] === ':' ? ITEMS[type.slice(2)].n : WEAPONS[type].id; }
+  pickupEvent(p) { const e = ['pk', p.id, this.codeOf(p.type), r2(p.x), r2(p.z), p.v, p.tile, r2(p.y)]; if (p.air) e.push(r2(p.vx), r2(p.vy), r2(p.vz)); return e; }
   // ---- cash: a bag brought home is split between whoever carried it and the gang; the AI carries for the gang alone
   takeBag(a, p) {
     const h = a.human, t = this.tiles[p.tile]; if (h && a.fac !== 'P' && a.bag && (a.bags || 1) >= h.bagLimit()) { h.say('You can only carry one bag. Take it to your headquarters first', 'warn'); return; } this.takePickup(p);
@@ -54,10 +58,10 @@ export class Game {
   }
   dropBag(a) { if (a.crate) { a.crate = 0; this.addPickup('i:supplies', a.x, a.z, 1, -1, a.y); if (a.human) a.human.dirty = true; } if (a.bag) { this.addPickup('cash', a.x, a.z, a.bag, -1, a.y); a.bag = a.bags = 0; if (a.human) a.human.dirty = true; } }
   bankBag(a) {
-    const hq = this.hq[a.fac]; if (!a.bag || a.fac === 'P' || (Math.hypot(a.x - hq.capX, a.z - hq.capZ) > BASE_R && roomOf(a.x, a.z)?.i !== hq.i)) return; const v = a.bag, cut = a.human ? Math.round(v * a.human.cutOf()) : 0; a.bag = a.bags = 0; this.bank(a.fac, v - cut);
+    const hq = this.hq[a.fac]; if (!a.bag || a.fac === 'P' || (Math.hypot(a.x - hq.capX, a.z - hq.capZ) > BASE_R && homeOf(a.x, a.z)?.i !== hq.i)) return; const v = a.bag, cut = a.human ? Math.round(v * a.human.cutOf()) : 0; a.bag = a.bags = 0; this.bank(a.fac, v - cut);
     if (a.human) { const h = a.human; h.stats.runs = (h.stats.runs || 0) + 1; rec(this, h).money += v; const P = mates(h).filter((m) => m === h || (m.actor && !m.actor.dead)), each = Math.floor(cut / P.length); this.award(h, 40 + Math.min(60, v >> 4), cut - each * (P.length - 1), `Delivered $${v}`); for (const m of P) if (m !== h) this.award(m, 15, each, `${h.name} delivered $${v}`); h.events.push(['tm', v - cut]); }
   }
-  takePickup(p) { const i = this.pickups.indexOf(p); if (i >= 0) this.pickups.splice(i, 1); this.all(['pg', p.id]); }
+  takePickup(p) { if (p.from) { removeFrom(this, p); return; } const i = this.pickups.indexOf(p); if (i >= 0) this.pickups.splice(i, 1); this.all(['pg', p.id]); }
   pickupNear(x, z, r, type, y = 0) { let b = null; for (const p of this.pickups) { if (Math.abs(p.y - y) > 1.6) continue; if (type === 'cash' ? p.type !== 'cash' : type === 'gun' ? !WEAPONS[p.type]?.burst : type === 'loot' && p.type === 'cash') continue; /* gun: one the AI knows how to use */ const d = Math.hypot(p.x - x, p.z - z); if (d < r) { r = d; b = p; } } return b; }
   noise(x, z) {
     this.shotT = this.time; this.shotX = x; this.shotZ = z; const t = this.tiles[tileAt(x, z)]; if (t.kind !== 'hq') t.heat = Math.min(40, t.heat + 0.7);
@@ -95,7 +99,7 @@ export class Game {
     this.time += DT; this.tickN++; const A = this.actors; for (const h of this.humans.values()) h.tick();
     for (const a of A) { hurtTimers(this, a, DT); if (!a.human) updateAI(this, a, DT); else refreshCap(a); }
     for (let i = 0; i < A.length; i++) { const a = A[i]; if (a.dead || a.car || a.y > 0.5 || a.cap === 'crawl') continue; for (let k = i + 1; k < A.length; k++) { const b = A[k], dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.7 || dx < -0.7 || dz > 0.7 || dz < -0.7 || b.dead || b.car || b.y > 0.5) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 0.001) { const s = (0.7 - d) / d * 0.5; if (!a.human) { a.x -= dx * s; a.z -= dz * s; } if (!b.human) { b.x += dx * s; b.z += dz * s; } } } }
-    this.cars.tick(); gatesTick(this, DT); dragTick(this); flingTick(this); itemsTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
+    this.cars.tick(); gatesTick(this, DT); dragTick(this); flingTick(this); itemsTick(this); tossTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
     for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.gone) { dropClaim(this, a); if (a.car) { const c = a.car; this.cars.leave(a); if (a.fac === 'C') c.idle = 1e3; } if (a.bag || a.crate) this.dropBag(a); if (a.boss) leaveSquad(this, a); A.splice(i, 1); this.byId.delete(a.id); continue; } const s = snapshotPose(a); s.ms = this.ms; a.hist.push(s); if (a.hist.length > 18) a.hist.shift(); }
   }
   director() {

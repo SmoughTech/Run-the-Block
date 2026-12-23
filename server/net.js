@@ -6,6 +6,7 @@ import { M_CMD, M_SNAP, ENT_BYTES, SELF_BYTES, CAR_BYTES, readCmd, writeEnt, wri
 import { describe, flagsOf, xfOf } from './actor.js';
 import { Human } from './player.js';
 import { profileMsg, change } from './progress.js';
+import { trunkEvent, useTrunk, tossKey } from './trunk.js';
 import { stomp } from './drag.js';
 import { use, drop, make, wire, scan, count } from './items.js';
 import { meet, trade } from './party.js';
@@ -38,7 +39,7 @@ export function attach(server, game, store, admin) {
         const { key, profile } = store.profile(m.key); if (admin?.banned(key, ip)) { conn.json({ t: 'no', why: 'You are banned from this server.' }); ws.close(); return; } const old = game.humans.get(key); if (old) { game.removeHuman(old); old.conn.json({ t: 'no', why: 'You joined from another window.' }); old.conn.ws.close(); }
         if (game.humans.size >= MAX_PLAYERS) return conn.json({ t: 'no', why: 'The city is full (64 players). Try again in a minute.' });
         let name = clean(m.name, 16) || 'Nobody'; const names = new Set([...game.humans.values()].map((x) => x.name)); if (names.has(name)) { let i = 2; while (names.has(`${name.slice(0, 13)} ${i}`)) i++; name = `${name.slice(0, 13)} ${i}`; }
-        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => game.pickupEvent(p)), ['cs', [...game.cars.live.values()].map((c) => [c.i, c.dents, c.blown ? 1 : 0])], ['gt', gateBits()], ...game.things.map(wire)); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
+        h = new Human(game, conn, name, profile, key); h.lastSeq = 0; game.humans.set(key, h); store.touch(); conn.json({ t: 'hi', name, xp: profile.xp, ms: game.ms }); conn.json(game.world()); conn.json(game.roster()); h.events.push(...game.pickups.map((p) => game.pickupEvent(p)), ['cs', [...game.cars.live.values()].map((c) => [c.i, c.dents, c.blown ? 1 : 0])], ...[...game.cars.live.values()].filter((c) => c.open || c.hold.length).map((c) => trunkEvent(game, c)), ['gt', gateBits()], ...game.things.map(wire)); if (game.humans.size <= 12) game.all(['fd', `${name} joined`, 'dead']); return;
       }
       if (!h) return;
       switch (m.t) {
@@ -46,7 +47,7 @@ export function attach(server, game, store, admin) {
         case 'buy': if (typeof m.i === 'string') h.buy(m.i); break; case 'gr': h.grab(); break; case 'co': m.o ? game.casino.sit(h) : game.casino.stand(h); break; case 'cb': game.casino.bet(h, m.k, Math.max(-1, Math.min(10000, m.a | 0))); break; case 'cc': game.casino.clearBets(h); break; case 'ca': game.casino.again(h); break; case 'cg': game.casino.roll(h); break; case 'cs': if (h.actor && !h.actor.dead) stomp(game, h.actor); break; case 'rc': h.recruit(m.i | 0); break; case 'pi': conn.json({ t: 'po', c: +m.c || 0 }); conn.ping = Math.min(999, Math.max(0, m.p | 0)); break;
         case 'vote': { const t = game.tiles[m.i | 0]; h.vote = t && t.kind !== 'hq' && h.vote !== t.i ? t.i : -1; h.dirty = true; game.tallyVotes(); break; }
         case 'mark': if (h.fac && Number.isFinite(m.x) && Number.isFinite(m.z) && now - (h.markAt || 0) > 800) { h.markAt = now; game.team(h.fac, ['mark', h.name, Math.max(-500, Math.min(500, m.x)), Math.max(-500, Math.min(500, m.z))]); } break;
-        case 'us': { const i = m.s | 0; if (h.inv[i] && h.inv[i].i === m.i) use(h, i); break; } case 'dp': { const i = m.s | 0; if (h.inv[i] && h.inv[i].i === m.i) drop(h, i); break; } case 'mk': if (typeof m.i === 'string') make(h, m.i); break; case 'pt': meet(h, m); break; case 'tr': trade(h, m); break;
+        case 'us': { const i = m.s | 0; if (h.inv[i] && h.inv[i].i === m.i) use(h, i); break; } case 'dp': { const i = m.s | 0; if (h.inv[i] && h.inv[i].i === m.i) drop(h, i); break; } case 'tn': useTrunk(h, m.n | 0, m.w); break; case 'ts': tossKey(h, m.k, m.s | 0, m.i, drop); break; case 'mk': if (typeof m.i === 'string') make(h, m.i); break; case 'pt': meet(h, m); break; case 'tr': trade(h, m); break;
         case 'ad': admin?.handle(h, conn, m); break;
         case 'chat': { const s = clean(m.s, 140); if (!s || now - chatAt < 700) break; chatAt = now; const e = ['ch', h.name, h.fac, s, m.all ? 1 : 0]; if (m.all || !h.fac) game.all(e); else game.team(h.fac, e); break; }
       }

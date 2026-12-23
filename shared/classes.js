@@ -1,5 +1,6 @@
 // Your character: one level that never resets, a tree of twenty unlocks, and outfits.
 // Everything can be unlocked in time, but only what you are wearing works.
+export const XP_RATE = 0.2, XP_SPEEDS = [0.25, 0.5, 1, 2, 5]; // everything that earns XP is multiplied by the first; an admin picks one of the others on top of it
 export const xpFor = (l) => 100 * (l - 1) + 10 * (l - 1) * (l - 2); // XP it takes to reach level l
 export const levelOf = (xp) => { let l = Math.max(1, Math.floor((-80 + Math.sqrt(6400 + 40 * Math.max(0, xp))) / 20) + 1); while (xpFor(l + 1) <= xp) l++; while (l > 1 && xpFor(l) > xp) l--; return l; };
 

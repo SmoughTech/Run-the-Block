@@ -9,7 +9,7 @@ import { tileTick } from '../server/turf.js';
 import { xpFor, chain } from '../shared/classes.js';
 import { BTN, DT } from '../shared/config.js';
 import { ITEMS, LABS } from '../shared/items.js';
-import { tall, FH, RUN, spot, groundAt, labSpot, castBoxes, los2D, boxes, roomOf, collide, FURN, ROOM } from '../shared/city.js';
+import { tall, high, lookouts, TILES, cast3D, homeOf, BASEFURN, LOOKFURN, OPEN, FH, RUN, spot, groundAt, labSpot, castBoxes, los2D, boxes, roomOf, collide, FURN, ROOM } from '../shared/city.js';
 import { newMove, stepMove, cameraAt } from '../shared/move.js';
 const conn = () => ({ ping: 0, sent: [], json(m) { this.sent.push(m); }, ws: { readyState: 3 } }), store = () => ({ profiles: {}, touch() {} });
 function player(g, fac, o = '') { const key = 'k' + Math.random(), h = new Human(g, conn(), 'T' + key.slice(-4), { xp: xpFor(150), seed: 5, u: o ? chain(o) : [], o }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); h.actor.shield = 0; return h; }
@@ -19,8 +19,14 @@ const up = (g, h, t, y = FH) => { const p = labSpot(t); Object.assign(h.actor, {
 let seq = 0; const press = (h, b, n = 1, yaw = 0, pitch = 0) => { for (let i = 0; i < n; i++) { h.cmds.push({ seq: ++seq, b, yaw, pitch, view: 0 }); h.g.step(); } };
 
 test('eight businesses have upper floors, and they are spread out', () => { assert.equal(tall.length, 8); assert.ok(tall.every((t) => t.kind === 'biz')); });
+test('the bases have upper floors, and each has an open lookout across the street that sees it', () => {
+  assert.equal(high.length, 14); assert.equal(lookouts.length, 3); const eye = (t, d, l, k) => ({ ...spot(t, d, l), y: k * FH + 1.6 }), sees = (o, x, z, y = 1) => { const dx = x - o.x, dy = y - o.y, dz = z - o.z, m = Math.hypot(dx, dy, dz); return cast3D(o, { x: dx / m, y: dy / m, z: dz / m }, m - 0.3).t >= m - 0.31; };
+  for (const L of lookouts) { const H = TILES[L.i]; assert.equal(H.kind, 'hq'); assert.ok(H.tall); assert.equal(homeOf(spot(H, 5, 0).x, H.shopZ), H); assert.equal(homeOf(spot(L, 5, 0).x, L.shopZ), null, 'a lookout is not the base: no shop, no hand-ins');
+    for (const [t, l] of [[L, 4.4], [H, 4.4], [L, -4.4], [H, -4.4]]) for (const k of [1, 2]) { const o = eye(t, 0.6, l, k); let n = 0, m = 0; for (let a = -6; a <= 6; a += 3) for (let z = -20; z <= 20; z += 4, m++) if (sees(o, (H.faceX + L.faceX) / 2 + a, H.shopZ + z)) n++; assert.ok(n > m * 0.6, `${H.name} ${t.name} floor ${k} at ${l}: sees ${n} of ${m}`); const foe = { x: (H.faceX + L.faceX) / 2, y: 1.6, z: H.shopZ + l }, low = { ...o, y: k * FH + 0.6 }; assert.ok(!sees(foe, low.x, low.z, low.y), 'crouched under the window is covered from the street'); }
+    const inn = -Math.sign(H.shopZ), o = eye(L, 0.6, 20.6 * inn, 3); assert.ok(sees(o, (H.faceX + L.faceX) / 2, H.shopZ + 60 * inn), 'the roof looks down the avenue'); const s = newMove(spot(L, 2, 0).x, L.shopZ); s.y = FH * 3; for (const l of [19, -19]) { assert.ok(walk(s, spot(L, 2, l))); assert.ok(Math.abs(s.y - FH * 3) < 0.05); } }
+});
 test('you can walk from the street to the roof of every one of them, and back down', () => {
-  for (const t of tall) for (const sprint of [false, true]) {
+  for (const t of high) for (const sprint of [false, true]) {
     const s = newMove(spot(t, -2, 0).x, t.shopZ), go = (d, l, y) => { assert.ok(walk(s, spot(t, d, l), sprint), `${t.name}: stuck at ${((t.faceX - s.x) * t.side).toFixed(1)}, ${(s.z - t.shopZ).toFixed(1)}, y ${s.y.toFixed(2)} going to ${d}, ${l}`); assert.ok(Math.abs(s.y - y) < 0.12, `${t.name}: y ${s.y} not ${y}`); };
     go(1.6, 0, 0); go(7.8, 0, 0); go(7.8, 4.1, 0); go(10.4, 4.1, 0); go(10.8, 7.4, 0);
     for (let k = 1; k <= 3; k++) { go(12.65, 7.4, (k - 1) * FH); go(12.65, -0.2, k * FH); go(10.9, -0.4, k * FH); if (k < 3) go(10.9, 7.4, k * FH); }

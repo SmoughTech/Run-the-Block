@@ -66,7 +66,7 @@ export function board(g, n, dt) {
   for (const [i, m] of C.claims) if (same(m, n) && d2(m, n) < 30) { n.board = { i, t: 0, lift: true }; return null; }
   const civ = n.fac === 'C'; if (drivers(g, civ) >= (civ ? MAX_TRAFFIC : MAX_DRIVERS)) return null; const reach = Math.min(60, far * 0.35), pol = n.fac === 'P'; let L = [];
   const see = (c) => { if (!!c.police !== pol || Math.abs(c.x - n.x) > reach || Math.abs(c.z - n.z) > reach || C.claims.has(c.i)) return; const d = d2(c, n); if (d < reach) L.push([d, c]); };
-  for (const c of PARKED) if (!c.box.off) see(c); for (const c of C.live.values()) if (!c.boxes && c.hp > CAR.hp * 0.35 && !crippled(c) && !c.trip && !c.seats.some(Boolean) && !(c.last && c.last.human && c.idle < 40) && Math.hypot(c.vx, c.vz) < 0.5) see(c);
+  for (const c of PARKED) if (!c.box.off) see(c); for (const c of C.live.values()) if (!c.hold.length && c.hp > CAR.hp * 0.35 && !crippled(c) && !c.trip && !c.seats.some(Boolean) && !(c.last && c.last.human && c.idle < 40) && Math.hypot(c.vx, c.vz) < 0.5) see(c);
   L.sort((a, b) => a[0] - b[0]); for (const [, c] of L.slice(0, 6)) { if (inYard(c) || !room(c) || !plan(c, goal.x, goal.z)) continue; C.claims.set(c.i, n); n.board = { i: c.i, t: 0, lift: false }; return null; }
   n.carT = rand(4, 8); return null;
 }

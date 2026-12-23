@@ -1,7 +1,8 @@
 // Using what you carry: throwing, laying, healing, dosing, breaking in. And everything that then sits or burns in the street.
 import { ITEMS, SLOTS, PACK, NEAR, fly, throwFrom, SPEEDS } from '../shared/items.js';
+import { hurl } from './trunk.js';
 import { WEAPONS, FAC, DT, VEST_HP, PART_NAMES, BAG_CUT, clamp } from '../shared/config.js';
-import { ROOM, FH, tall, storey, spot, roomOf, los2D, cast3D, streetPoint, cars as PARKED } from '../shared/city.js';
+import { ROOM, FH, high, storey, spot, roomOf, los2D, cast3D, streetPoint, cars as PARKED } from '../shared/city.js';
 import { MANTLE_T } from '../shared/move.js';
 import { labHit } from './labs.js';
 import { CAR, FLAT } from '../shared/car.js';
@@ -19,7 +20,7 @@ export function put(inv, id, n) { // fills what is started, then empty pockets. 
 export function takeOut(h, id, n = 1) { if (count(h, id) < n) return false; for (let i = h.inv.length - 1; i >= 0 && n > 0; i--) { const s = h.inv[i]; if (s.i !== id) continue; const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) h.inv.splice(i, 1); } if (id === 'shield' && h.actor) h.actor.riot = false; h.dirty = true; return true; }
 export const shown = (h) => h.inv.map((s) => [s.i, s.n]); // its owner knows a bad batch when they carry one; nobody they show it to does
 export function dropAll(g, h, at) { for (const s of h.inv) g.addPickup('i:' + s.i, at.x + rand(-1, 1), at.z + rand(-1, 1), s.n, -1, at.y); h.inv = []; h.dirty = true; }
-export function drop(h, i) { const g = h.g, a = h.actor, s = h.inv[i]; if (!a || a.dead || a.car || !s) return; if (s.i === 'pack' && h.inv.length > SLOTS + 1) { h.say('Empty some pockets first', 'warn'); return; } const id = s.i, n = s.n; h.inv.splice(i, 1); if (id === 'shield') a.riot = false; g.addPickup('i:' + id, a.x + Math.sin(a.yaw) * 0.8, a.z + Math.cos(a.yaw) * 0.8, n, -1, a.y); h.dirty = true; }
+export function drop(h, i) { const g = h.g, a = h.actor, s = h.inv[i]; if (!a || a.dead || a.car || !s) return; if (s.i === 'pack' && h.inv.length > SLOTS + 1) { h.say('Empty some pockets first', 'warn'); return; } const id = s.i, n = s.n; h.inv.splice(i, 1); if (id === 'shield') a.riot = false; hurl(a, 'i:' + id, n, 7); h.dirty = true; }
 // ---- explosions ----
 export const softer = (a) => (a.human ? (a.human.fx.has('demo') ? 0.5 : 1) * a.human.takes() : 1);
 export function boom(g, p, by, R, power, name) {
@@ -117,7 +118,7 @@ export function make(h, id) {
 export function disarm(h) { const g = h.g, a = h.actor; if (!h.fx.has('bombs')) return false; const t = g.things.find((q) => q.laid && ITEMS[q.k] && q.k !== 'drill' && Math.hypot(q.x - a.x, q.z - a.z) < 2.2 && Math.abs(q.y - a.y) < 1.5); if (!t) return false; const own = t.f === a.fac; end(g, t); if (put(h.inv, t.k, 1)) g.addPickup('i:' + t.k, a.x, a.z, 1, -1, a.y); if (!own) g.award(h, 40, 30, 'Disarmed', true); h.dirty = true; return true; }
 // up the front of a building with an open roof, or up a wall to any floor of it
 function hook(h, spend, no) {
-  const g = h.g, a = h.actor, o = { x: a.x, y: a.y + 1.6, z: a.z }, c = Math.cos(a.pitch), d = { x: Math.sin(a.yaw) * c, y: Math.sin(a.pitch), z: Math.cos(a.yaw) * c }, q = cast3D(o, d, 34), x = o.x + d.x * q.t, z = o.z + d.z * q.t, t = tall.find((b) => Math.abs(x - b.faceX) < 1.3 && Math.abs(z - b.shopZ) < 8.2); if (!t || roomOf(a.x, a.z) || q.t > 33 || (a.x - t.faceX) * t.side > 22) return no('Aim at the front of a building with an open roof, from the street');
+  const g = h.g, a = h.actor, o = { x: a.x, y: a.y + 1.6, z: a.z }, c = Math.cos(a.pitch), d = { x: Math.sin(a.yaw) * c, y: Math.sin(a.pitch), z: Math.cos(a.yaw) * c }, q = cast3D(o, d, 34), x = o.x + d.x * q.t, z = o.z + d.z * q.t, t = high.find((b) => Math.abs(x - b.faceX) < 1.3 && Math.abs(z - b.shopZ) < 8.2); if (!t || roomOf(a.x, a.z) || q.t > 33 || (a.x - t.faceX) * t.side > 22) return no('Aim at the front of a building with an open roof, from the street');
   const p = spot(t, 1.1, clamp(z - t.shopZ, -7.4, 7.4)); spend(); Object.assign(a, { ox: a.x, oy: a.y, oz: a.z, tx: p.x, ty: FH * 3, tz: p.z, mh: FH * 3 + 0.95, mk: 2, mt: MANTLE_T[2], cov: 0, pk: 0, vy: 0 }); g.near(a, ['gh', a.id, r2(p.x), r2(FH * 3 + 1), r2(p.z)], 120);
 }
 // ---- hand to hand ----

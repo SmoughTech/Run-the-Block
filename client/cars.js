@@ -21,7 +21,11 @@ const rimGeo = (() => { const l = [paint(new THREE.TorusGeometry(WHEEL.r, 0.016,
 const HINGE = { hood: [0, 0.99, 0.96], trunk: [0, 1.0, -1.42], bumperF: [0, 0.42, 2.1], bumperB: [0, 0.42, -2.1], doorLF: [0.86, 0.6, 0.9], doorRF: [-0.86, 0.6, 0.9], doorLB: [0.86, 0.6, MID], doorRB: [-0.86, 0.6, MID] };
 function bodyParts(police, wheels) {
   const P = { base: [] }, l = P.base, bar = (a, b, w, c) => { const A = V(...a), D = V(...b).sub(A), g = new THREE.BoxGeometry(w, D.length() + 0.04, w); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), D.clone().normalize())).translate(...A.addScaledVector(D, 0.5).toArray()); l.push(paint(g, c)); };
-  l.push(paint(shell(cut.front, 1.6), W), paint(shell(cut.back, 1.6), W));
+  l.push(paint(shell(cut.front, 1.6), W));
+  if (wheels) l.push(paint(shell(cut.back, 1.6), W)); else { // the back of a car you can use is hollow: two sides, a tail and a lined trunk
+    for (const s of [-1, 1]) l.push(paint(shell(cut.back, 0.1).translate(s * 0.75, 0, 0), W), box(0.012, 0.44, 0.62, s * 0.625, 0.69, -1.73, 0x1b1c1f), box(0.2, 0.36, 0.34, s * 0.54, 0.62, -1.58, 0x222429));
+    l.push(box(1.3, 0.55, 0.05, 0, 0.62, -2.065, W), box(1.26, 0.44, 0.012, 0, 0.69, -2.035, 0x1b1c1f), box(1.26, 0.5, 0.03, 0, 0.7, -1.415, 0x1b1c1f), box(1.28, 0.05, 0.66, 0, 0.45, -1.73, 0x26282c), box(1.28, 0.05, 0.66, 0, 0.38, -1.73, 0x121214), box(1.3, 0.03, 0.07, 0, 0.905, -2.05, W));
+  }
   for (const s of [-1, 1]) {
     bar([s * XB, BELT, F0], [s * XR, ROOF, F1], 0.055, W); bar([s * XB, BELT, B0], [s * XR, ROOF, B1], 0.08, W); bar([s * XB, BELT, MID], [s * XR, ROOF, MID], 0.06, W); bar([s * XR, ROOF, F1], [s * XR, ROOF, B1], 0.05, W);
     const S = s > 0 ? 'L' : 'R', door = (z0, z1) => { const n = z1 - z0; return [paint(shell(z0 < -1 ? [...arc(-1.28, 1.7235, 0.0435), [z1 - 0.05, 0.36], [z1 - 0.05, 0.94], [-1.35, 0.945]] : [[z0 + 0.05, 0.36], [0.83, 0.36], [0.87, 0.6], [0.87, 0.94], [z0 + 0.05, 0.945]], 0.02).translate(s * 0.79, 0, 0), W), ...(z0 < -1 ? [box(0.015, 0.5, MID + 0.8, s * 0.705, 0.68, (MID - 0.82) / 2, 0x1c1a1a), box(0.015, 0.12, 0.56, s * 0.705, 0.87, -1.1, 0x1c1a1a), lip(s, -1.28, 0.05, 1.8)] : [box(0.015, 0.5, n - 0.04, s * 0.705, 0.68, (z0 + z1) / 2, 0x1c1a1a)]), box(0.02, 0.03, n - 0.03, s * 0.9, 0.9, (z0 + z1) / 2, 0xb9bdc2)]; };
@@ -34,8 +38,8 @@ function bodyParts(police, wheels) {
   l.push(box(1.56, 0.62, 0.03, 0, 0.64, 0.85, 0x121214), box(1.4, 0.24, 0.3, 0, 0.88, 0.76, 0x1b1d21), box(0.34, 0.07, 0.16, WHEEL.x, 1.02, 0.68, 0x141518), cyl(0.025, 0.03, 0.3, WHEEL.x, WHEEL.y - 0.055, WHEEL.z + 0.13, 0x141518, Math.PI / 2 + WHEEL.tilt)); if (wheels) l.push(rimGeo.clone().rotateX(WHEEL.tilt).translate(WHEEL.x, WHEEL.y, WHEEL.z));
   for (const x of [-0.6, 0.6]) l.push(box(0.36, 0.13, 0.05, x, 0.7, 2.09, 0xfff3cf), box(0.4, 0.12, 0.05, x, 0.74, -2.09, 0x8c1410)); l.push(box(1.0, 0.14, 0.05, 0, 0.56, 2.1, 0x24262a), box(0.5, 0.12, 0.03, 0, 0.56, -2.1, 0xd9d9d0));
   const HT = Math.atan2(0.08, 0.94), TT = -Math.atan2(0.07, 0.62); // the engine, and the boot, under their lids
-  l.push(box(1.36, 0.012, 0.82, 0, 0.956, 1.4, 0x0c0c0e, HT), box(0.6, 0.02, 0.5, 0, 0.958, 1.4, 0x3c4046, HT), box(0.24, 0.024, 0.24, 0.48, 0.96, 1.36, 0x202226, HT), box(0.1, 0.028, 0.4, 0, 0.96, 1.4, 0x7a2018, HT), box(1.36, 0.012, 0.5, 0, 0.973, -1.72, 0x0e0e10, TT));
-  P.hood = [box(1.5, 0.028, 0.92, 0, 0.968, 1.41, W, HT)]; P.trunk = [box(1.5, 0.028, 0.6, 0, 0.984, -1.72, W, TT)]; P.bumperF = [box(1.76, 0.14, 0.12, 0, 0.41, 2.1, 0x5b6066), box(1.7, 0.03, 0.13, 0, 0.45, 2.105, 0x8d9299)]; P.bumperB = [box(1.76, 0.14, 0.12, 0, 0.41, -2.1, 0x5b6066), box(1.7, 0.03, 0.13, 0, 0.45, -2.105, 0x8d9299)];
+  l.push(box(1.36, 0.012, 0.82, 0, 0.956, 1.4, 0x0c0c0e, HT), box(0.6, 0.02, 0.5, 0, 0.958, 1.4, 0x3c4046, HT), box(0.24, 0.024, 0.24, 0.48, 0.96, 1.36, 0x202226, HT), box(0.1, 0.028, 0.4, 0, 0.96, 1.4, 0x7a2018, HT)); if (wheels) l.push(box(1.36, 0.012, 0.5, 0, 0.973, -1.72, 0x0e0e10, TT));
+  P.hood = [box(1.5, 0.028, 0.92, 0, 0.968, 1.41, W, HT)]; P.trunk = [box(1.5, 0.028, 0.6, 0, 0.984, -1.72, W, TT), ...(wheels ? [] : [box(1.3, 0.014, 0.5, 0, 0.965, -1.71, 0x1b1c1f, TT)])]; P.bumperF = [box(1.76, 0.14, 0.12, 0, 0.41, 2.1, 0x5b6066), box(1.7, 0.03, 0.13, 0, 0.45, 2.105, 0x8d9299)]; P.bumperB = [box(1.76, 0.14, 0.12, 0, 0.41, -2.1, 0x5b6066), box(1.7, 0.03, 0.13, 0, 0.45, -2.105, 0x8d9299)];
   if (police) l.push(box(1.0, 0.1, 0.26, 0, 1.55, -0.25, 0x15171b)); return P;
 }
 const bodyGeo = (police) => merge(Object.values(bodyParts(police, true)).flat());
@@ -68,7 +72,7 @@ export function take(i) {
   mountWheels(L, p.police); scene.add(L.g); live.set(i, L); hang(i); return L;
 }
 // a car is one piece until the first hit, and then it is made of parts
-function split(L) {
+export function split(L) {
   if (L.body) return; L.whole.removeFromParent();
   for (const [k, g] of Object.entries(LIVE[C.cars[L.i].police ? 'pol' : 'reg'])) { const q = new THREE.Mesh(g, L.mat); q.castShadow = q.receiveShadow = true; L.tilt.add(q); if (k === 'base') { L.body = q; continue; } const h = HINGE[k]; q.position.set(...h); q.userData.at = { x: h[0], y: h[1], z: h[2] }; q.userData.throw = k === 'hood' || k === 'trunk' ? [0, 1, 0] : k[0] === 'b' ? [0, 0.2, k === 'bumperF' ? 1 : -1] : [k[4] === 'L' ? 1 : -1, 0.4, 0]; q.userData.lie = k[0] === 'd' ? [0, Math.PI / 2] : null; L.parts[k] = q; }
 }
@@ -79,7 +83,7 @@ export function sampleCar(ms, e) { const L = take(e.i); if (!L) return; const b 
 const spring = (L, k, v, to, stiff, damp, dt) => { L[v] += ((to - L[k]) * stiff - L[v] * damp) * dt; L[k] += L[v] * dt; };
 export function updateCars(dt, ms, cam, S0 = -1) { // S0: the car you are in
   const engines = []; let near = 99; updateJunk(dt); updateWheels(dt); for (const L of live.values()) {
-    const b = L.buf; if (b.length) { let i = b.length - 1; while (i > 0 && b[i - 1].ms > ms) i--; const B = b[i], A = b[Math.max(0, i - 1)], k = B.ms > A.ms ? clamp((ms - A.ms) / (B.ms - A.ms), 0, 1.25) : 1; L.hp = B.hp; L.fl = B.fl; L.boxes = B.boxes; L.newTy = B.ty; if (!L.mine) { L.x = A.x + (B.x - A.x) * k; L.z = A.z + (B.z - A.z) * k; L.yaw = A.yaw + angDiff(B.yaw, A.yaw) * k; L.v = A.v + (B.v - A.v) * k; L.st = A.st + (B.st - A.st) * k; L.on = B.on; L.brake = B.brake; L.hand = B.hand; L.ro = A.ro + angDiff(B.ro, A.ro) * k; } L.fire = B.fire; }
+    const b = L.buf; if (b.length) { let i = b.length - 1; while (i > 0 && b[i - 1].ms > ms) i--; const B = b[i], A = b[Math.max(0, i - 1)], k = B.ms > A.ms ? clamp((ms - A.ms) / (B.ms - A.ms), 0, 1.25) : 1; L.hp = B.hp; L.fl = B.fl; L.newTy = B.ty; if (!L.mine) { L.x = A.x + (B.x - A.x) * k; L.z = A.z + (B.z - A.z) * k; L.yaw = A.yaw + angDiff(B.yaw, A.yaw) * k; L.v = A.v + (B.v - A.v) * k; L.st = A.st + (B.st - A.st) * k; L.on = B.on; L.brake = B.brake; L.hand = B.hand; L.ro = A.ro + angDiff(B.ro, A.ro) * k; } L.fire = B.fire; }
     const d = Math.hypot(L.x - cam.x, L.z - cam.z); L.g.visible = d < 260; const turn = angDiff(L.yaw, L.pyaw) / Math.max(dt, 0.001), acc = clamp((L.v - L.pv) / Math.max(dt, 0.001), -22, 22); L.pyaw = L.yaw; L.pv = L.v; const h = Math.min(dt, 0.033);
     spring(L, 'roll', 'rollV', clamp(turn * L.v * 0.0085, -0.11, 0.11) + (L.sagRoll || 0), 90, 9, h); spring(L, 'dip', 'dipV', clamp(-acc * 0.0052, -0.05, 0.075) + (L.sagDip || 0), 80, 8, h); // the body leans out of corners, squats under power and dives under the brakes
     { const s = Math.sin(L.yaw), c = Math.cos(L.yaw); let u = 0; for (const [a, b] of [[0.8, 1.4], [-0.8, 1.4], [0.8, -1.4], [-0.8, -1.4]]) u += paved(L.x + a * c + b * s, L.z - a * s + b * c) / 4; L.up = u; } L.g.position.set(L.x, L.up, L.z); L.g.rotation.y = L.yaw; L.tilt.rotation.set(L.dip, 0, -L.roll); L.tilt.position.y = -(L.sag || 0); if (L.mine) L.ro = L.m.ro; if (L.hop || L.hopV) { L.hopV -= 12 * h; L.hop = Math.max(0, L.hop + L.hopV * h); if (!L.hop) L.hopV = L.hopV < -2 ? -L.hopV * 0.25 : 0; }

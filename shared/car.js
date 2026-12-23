@@ -14,9 +14,16 @@ export const CAR = { hw: 0.92, hl: 2.15, h: 1.49, hp: 420, top: 25, back: 7.5 };
 // where people sit, from the middle of the car: u to its left, v forward
 export { SEATS };
 export const seatPos = (c, i, out = {}) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), [u, v] = SEATS[i]; out.x = c.x + u * k + v * s; out.z = c.z - u * s + v * k; return out; };
-// how many boxes a trunk holds, and whether somebody is standing at the back of the car
-export const TRUNK = 3, atTrunk = (c, p) => { const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), v = -(dx * s + dz * k) - CAR.hl; return v > -0.2 && v < 1.3 && Math.abs(dx * k - dz * s) < 1.15; };
-export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, idle: 0, boxes: 0, fl: 0, ro: 0, rv: 0, pull: 0, tune: 1, nos: 0, plated: 0, bomb: null, burn: 0, dents: [], ty: [0, 0, 0, 0], air: [0, 0, 0, 0], tw: [0, 0, 0, 0], hub: [0, 0, 0, 0] }) /* fl: a police car's lights (1) and siren (2) */;
+// a trunk holds this many bags or boxes, and this many guns and smaller things on top of them
+export const TRUNK = 5, SMALLS = 6, isBig = (w) => w === 'cash' || w === 'i:supplies';
+// where each of them lies, in the car's own space: the big ones two by two with the fifth on top
+const BIGS = [[-0.33, 0.6, -1.86], [0.33, 0.6, -1.86], [-0.33, 0.6, -1.56], [0.33, 0.6, -1.56], [0, 0.82, -1.7]], TOPS_ = [[-0.4, 0.78, -1.86], [0.4, 0.78, -1.86], [-0.4, 0.78, -1.62], [0.4, 0.78, -1.62], [0, 0.93, -1.86], [0, 0.93, -1.58]];
+export const layout = (types) => { let b = 0, s = 0; const big = types.filter(isBig).length; return types.map((t) => { if (isBig(t)) return BIGS[b++ % 5]; const q = TOPS_[s++ % 6]; return big ? q : [q[0], q[1] - 0.26, q[2]]; }); };
+export const trunkSpot = (c) => ({ x: c.x - Math.sin(c.yaw) * 1.72, y: 0.85, z: c.z - Math.cos(c.yaw) * 1.72 });
+export const overTrunk = (c, p) => { if (p.y < 0.4 || p.y > 1.5 || p.vy > 1 || Math.abs(c.ro || 0) > 0.5) return false; const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), v = dx * s + dz * k; return v > -2.35 && v < -1.25 && Math.abs(dx * k - dz * s) < 0.95; };
+// whether somebody is standing at the back of the car
+export const atTrunk = (c, p) => { const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), v = -(dx * s + dz * k) - CAR.hl; return v > -0.2 && v < 1.3 && Math.abs(dx * k - dz * s) < 1.15; };
+export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, idle: 0, open: false, hold: [], fl: 0, ro: 0, rv: 0, pull: 0, tune: 1, nos: 0, plated: 0, bomb: null, burn: 0, dents: [], ty: [0, 0, 0, 0], air: [0, 0, 0, 0], tw: [0, 0, 0, 0], hub: [0, 0, 0, 0] }) /* fl: a police car's lights (1) and siren (2) */;
 export const carSpeed = (c) => c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
 // Tires, in the order of WHEELS: 0 sound, 1 flat, 2 down to the bare rim, 3 torn off.
 export const FLAT = 1, RIM = 2, OFF = 3, crippled = (c) => c.ty.includes(OFF) || c.ty.filter(Boolean).length > 2;

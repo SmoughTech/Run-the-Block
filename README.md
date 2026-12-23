@@ -28,6 +28,8 @@ Open http://localhost:8080. The console also prints the address for other people
 Press `~` in the game and enter the password. It lists everyone who is connected and where they are, can kick them, ban them or lift a ban, and has the only button that restarts the server. The war and ranks are saved first, so **a restart or an update does not reset the war**. To do that, press **Start a new war**: businesses, money, guns and items go back to the start for everyone, and levels stay.
 
 - **Set the password:** put it in `admin.txt` in the data folder (`/var/lib/rtb` on a VPS). It takes effect at once. Never put it in this repository, which is public. Without one, nobody can get in.
+- **Experience speed:** 1× is the normal pace. The other settings make levels come slower or faster for everyone, and stay set after a restart. The normal pace itself is `XP_RATE` in `shared/classes.js`.
+- **Wipe all progress** puts every character back to level 1, also those who are not connected: levels, unlocks, outfits, wins and titles. Names and looks stay. The old progress is first saved beside the other files as `profiles-before-wipe-….json`. To bring it back, stop the server and rename that file to `profiles.json`.
 - Five wrong guesses lock that address out for an hour.
 - A ban covers the player's saved identity and their internet address, so others in the same home are kept out too. If an admin is playing from the same address, only the identity is banned.
 
@@ -80,7 +82,13 @@ Everything you do earns XP. Every level gives a skill point, and weapons and ite
 
 There are 12 weapons beyond the first four and more than 40 items: medicine, explosives, tools, gear and drugs (`shared/items.js`). Pockets hold 8 kinds, or 14 with a backpack, and you drop everything when you die. Hold **F** near somebody on your side to invite them to a party or open a trade. A party splits the personal share of whatever its members bring home or sell.
 
+### Trunks and throwing
+
+E at the back of a car lifts the trunk lid. A trunk holds five money bags or boxes, and six guns or smaller items on top. Look at something in it and press E to take it, or look away and press E to shut it. X throws your gun (or the ready item) and 3 throws your money bag; near an open trunk they fly into it. The lid slams shut when the car drives off, whoever has the car has what is in it, and a car that blows up spills it all.
+
 ### Upper floors and drug facilities
+
+The precinct and both gang bases have two windowed floors and a roof, with cover under the windows and behind them. Across the street from each stands an open lookout: no glass, no inner walls, and a roof the width of the block that looks over the base and both ways along the avenue. Nobody owns a lookout, so an attacker can take it too.
 
 Eight businesses have a second and third floor and an open roof, reached by the stairs in the back room or, from the street, with a grappling hook. You can jump out of the windows; the higher you are, the more it hurts. Only people on the ground floor count when a business is being taken. The AI does not use the upper floors.
 
@@ -92,7 +100,7 @@ If your gang owns one of them, you can set up a facility at the bench on the sec
 | Pill press | $1,800 | Any Chemist outfit, level 8 | 3 downers, worth $240 |
 | Amphetamine lab | $4,000 | Cook or Mastermind outfit, level 12 | 3 amphetamines, worth $420 |
 
-Supplies come one box at a time and take both hands. Buy one at your base, carry it to the back of a car, load it (a trunk holds three), drive over, carry it upstairs and put it in. You cannot shoot with a box in your arms: drawing a gun puts it down. Anyone can take boxes out of a trunk. Then wait, and carry the product back to sell. The gang takes 40%. Rivals can rob a facility or shoot it to pieces, an amphetamine lab explodes when they do, and the smell or noise brings the police sooner or later. Police can close one by hand.
+Supplies come one box at a time and take both hands. Buy one at your base, carry it to the back of a car, load it, drive over, carry it upstairs and put it in. You cannot shoot with a box in your arms: drawing a gun puts it down. Anyone can take boxes out of a trunk. Then wait, and carry the product back to sell. The gang takes 40%. Rivals can rob a facility or shoot it to pieces, an amphetamine lab explodes when they do, and the smell or noise brings the police sooner or later. Police can close one by hand.
 
 ### Injuries
 
@@ -134,7 +142,9 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | Ctrl or V twice | Roll |
 | Right / left mouse | Aim (slows you down) / fire (doesn't) |
 | 1 / 2 or wheel, R | Two-handed weapon / sidearm, reload |
-| E | Get in or out of a car, take a weapon or money, use a facility, load or empty a trunk; hold to patch up a teammate |
+| E | Get in or out of a car, take a weapon or money, use a facility; at the back of a car, open or shut the trunk and take what you look at; hold to patch up a teammate |
+| X | Throw the gun in your hands. With no gun out, throw the ready item |
+| 3 | Throw the money bag |
 | H (hold) | Bandage yourself |
 | F | Recruit or dismiss your AI recruit; hold near a player to trade or invite them to a party |
 | I | Inventory |

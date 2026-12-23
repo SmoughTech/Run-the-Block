@@ -43,7 +43,7 @@ const near = (p, c) => { const dx = p.x - c.position.x, dz = p.z - c.position.z,
 export function intro(dt, camera, done) {
   if (!runner) { const who = (f, o, l) => new Person({ ...desc(f), i: 0, n: '', o, l }, false, null); runner = who('A', 'runner', [1, 0, 0, 0, 0, 2, 0]); killer = who('B', '', [3, 2, 0, 1, 0, 0, 0]); killer.wid = WEAPONS.shotgun.id; runner.wid = WEAPONS.pistol.id; runner.flags = F.CARRY; unlock(); }
   t += dt; $('intro').firstElementChild.style.opacity = ease((t - 0.6) / 0.6) * (1 - ease((t - 3.9) / 0.6)); const slow = t > BLAST && t < BLAST + 0.35 ? 0.55 : 1, d = dt * slow, R = runner, K = killer;
-  if (t < BLAST) { R.x = X; R.y = 0; R.z = HIT - (BLAST - t) * RUN; R.yaw = R.md = 0; R.speed = RUN; R.ph += phaseStep(RUN, dt); R.cap = 'stand'; if (t > BLAST - 0.75 && !R.told) { R.told = true; play('pump', K, 1.4); } const b = Math.floor(t / 0.62); if (b !== R.puff) { R.puff = b; play('breath', near(R, camera), 1.2); } const f = Math.floor(R.ph / Math.PI); if (f !== R.foot) { R.foot = f; play('step', near(R, camera), 1.3); } }
+  if (t < BLAST) { R.x = X; R.y = 0; R.z = HIT - (BLAST - t) * RUN; R.yaw = R.md = 0; R.speed = RUN; R.ph += phaseStep(RUN, dt); R.cap = 'stand'; if (t > BLAST - 0.75 && !R.told) { R.told = true; play('pump', K, 1.4); } const f = Math.floor(R.ph / Math.PI); if (f !== R.foot) { R.foot = f; play('run', near(R, camera), 1); } }
   else {
     if (!fell) { // both barrels from two steps away
       fell = { vz: -4.6 }; K.muzzle(at); flash(at, true, true); play('shotgun', at, 1.2); K.shot('shotgun'); to.set(X, 1.25, HIT); for (let i = 0; i < 4; i++) tracer(at, to.clone().add(V(rand(-0.3, 0.3), rand(-0.2, 0.3), -7)), 200);

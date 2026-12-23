@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { useTrunk } from '../server/trunk.js';
 import { Game } from '../server/game.js';
 import { Human } from '../server/player.js';
 import { kill, describe, knockdown } from '../server/actor.js';
@@ -38,8 +39,8 @@ test('ammo comes in packs that fill pockets, and reloading uses it up', () => {
   while (h.inv.length < SLOTS) h.inv.push({ i: 'binos', n: 1 }); h.inv[1].n = 60; const c = h.cash; h.buy('i:a9'); assert.equal(h.cash, c, 'no room, no charge'); h.inv = []; h.owned.pistol.mag = 0; h.reload(); assert.ok(!(h.actor.reloadT > 0));
 });
 test('supplies are a box in both arms: base, trunk, and out again', () => {
-  const g = new Game(store()), h = player(g, 'A'); alone(g); h.cash = 500; h.buy('i:supplies'); assert.ok(h.actor.crate && !h.actor.weapon); assert.equal(h.cash, 460); h.buy('i:supplies'); assert.equal(h.cash, 460, 'one at a time'); const c = g.cars.wake(0); Object.assign(c, { x: 0, z: 60, yaw: 0 }); at(h, 0, 60 - 2.15 - 0.6); h.car(); assert.ok(!h.actor.car); h.take(); assert.equal(c.boxes, 1); assert.equal(h.actor.weapon, 'pistol');
-  for (let i = 0; i < 3; i++) { h.lift(); h.take(); } assert.equal(c.boxes, 3); assert.ok(h.actor.crate, 'the fourth does not fit'); h.equip('pistol'); assert.ok(!h.actor.crate); const p = g.pickups.filter((q) => q.type === 'i:supplies'); assert.equal(p.length, 1); g.takePickup(p[0]); h.take(); assert.equal(c.boxes, 2); assert.ok(h.actor.crate); knockdown(h.actor, 1, null); run(g, 0.2); assert.ok(!h.actor.crate); assert.equal(g.pickups.filter((q) => q.type === 'i:supplies').length, 1);
+  const g = new Game(store()), h = player(g, 'A'); alone(g); h.cash = 500; h.buy('i:supplies'); assert.ok(h.actor.crate && !h.actor.weapon); assert.equal(h.cash, 460); h.buy('i:supplies'); assert.equal(h.cash, 460, 'one at a time'); const c = g.cars.wake(0); Object.assign(c, { x: 0, z: 60, yaw: 0 }); at(h, 0, 60 - 2.15 - 0.6); h.car(); assert.ok(!h.actor.car); h.take(); assert.equal(c.hold.length, 1); assert.ok(c.open); assert.equal(h.actor.weapon, 'pistol');
+  for (let i = 0; i < 5; i++) { h.lift(); h.take(); } assert.equal(c.hold.length, 5); assert.ok(h.actor.crate, 'the sixth does not fit'); h.equip('pistol'); assert.ok(!h.actor.crate); const p = g.pickups.filter((q) => q.type === 'i:supplies'); assert.equal(p.length, 1); g.takePickup(p[0]); useTrunk(h, 0, ITEMS.supplies.n); assert.equal(c.hold.length, 4); assert.ok(h.actor.crate); knockdown(h.actor, 1, null); run(g, 0.2); assert.ok(!h.actor.crate); assert.equal(g.pickups.filter((q) => q.type === 'i:supplies').length, 1);
 });
 test('a grenade flies, waits its fuse, and hurts enemies but not your own', () => {
   const g = new Game(store()), h = player(g, 'A'), e = player(g, 'B'), f = player(g, 'A'); alone(g); at(h, ...street); at(e, 0, 72); at(f, 1, 72); give(h, 'frag', 2); h.actor.pitch = 0; go(h, 'frag'); assert.equal(count(h, 'frag'), 1); assert.equal(g.things.length, 1); run(g, 1); assert.ok(g.things[0].z > 66); Object.assign(g.things[0], { x: 0, z: 71, vx: 0, vz: 0 }); run(g, 2.3); assert.equal(g.things.length, 0); assert.ok(e.actor.dead || e.actor.blood < 70); assert.equal(f.actor.blood, 100);

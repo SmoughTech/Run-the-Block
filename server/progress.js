@@ -10,6 +10,11 @@ export function change(p, m) {
   if (m.t === 'lk' && goodLook(m.l)) { p.l = m.l; return true; } return false;
 }
 export { fxOf };
+// everyone back to level 1, whether they are on now or not. Names, looks and bans stay
+export function wipe(g) {
+  const all = new Set([...Object.values(g.store?.profiles || {}), ...[...g.humans.values()].map((h) => h.profile)]); for (const p of all) { p.xp = 0; p.u = []; p.o = ''; p.wins = 0; delete p.mark; delete p.title; } g.recs.clear();
+  for (const h of g.humans.values()) { h.xpRest = 0; h.dress(); h.known.clear(); h.conn.json(profileMsg(h.profile, g)); } g.store?.touch(); return all.size;
+}
 // ---- one record for each player and war: how long they have been on this side, and what they did for it
 const fresh = (f, name) => ({ f, name, t: 0, x: 0, kills: 0, money: 0, aids: 0, road: 0 });
 export function rec(g, h) { let r = g.recs.get(h.key); if (!r || r.f !== h.fac) g.recs.set(h.key, (r = fresh(h.fac, h.name))); r.name = h.name; return r; } // changing sides starts it again
@@ -18,7 +23,7 @@ export function payWar(g, f) {
   const next = g.war.no + 1;
   for (const [key, r] of g.recs) {
     const h = g.humans.get(key), p = h ? h.profile : g.store?.profiles[key]; if (!p) continue; const won = r.f === f && r.t >= WIN_MIN, xp = Math.round(r.x * (won ? WIN_BONUS : h && h.fac ? STAY_BONUS : 0));
-    if (won) { p.wins = (p.wins || 0) + 1; p.mark = next; } if (h && xp > 0) g.award(h, xp, 0, won ? 'War won: half as much XP again' : 'Stayed to the end'); else p.xp += xp;
+    if (won) { p.wins = (p.wins || 0) + 1; p.mark = next; } if (h && xp > 0) g.award(h, xp, 0, won ? 'War won: half as much XP again' : 'Stayed to the end', false, true); else p.xp += xp;
     if (h && r.f === f && !won) g.feed(h, `Your side won, but the win bonus needs ${WIN_MIN / 60} minutes on it`, 'dead'); if (h) h.dirty = true;
   }
   for (const s of ['A', 'B', 'P']) for (const k in TITLES) { let b = null; for (const [key, r] of g.recs) if (r.f === s && r[k] > 0 && (!b || r[k] > b[1][k])) b = [key, r]; if (!b) continue; const h = g.humans.get(b[0]), p = h ? h.profile : g.store?.profiles[b[0]]; if (p) p.title = { no: next, t: TITLES[k] }; if (h) g.feed(h, `${TITLES[k]}: yours for the next war`, 'good'); }

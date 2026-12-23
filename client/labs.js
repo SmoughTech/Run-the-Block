@@ -20,7 +20,7 @@ const glowMat = {}; const GLOW = { grow: 0xb060ff, press: 0x60ff9a, amph: 0x60d8
 export function show(i, q) {
   const k = q ? q[0] : null, was = shown.get(i); if ((was ? was.k : null) !== k) { if (was) scene.remove(was.o); shown.delete(i); if (k) { const o = new THREE.Group(), p = labSpot(TILES[i]), m = new THREE.Mesh(geo[k] ||= merge(SHAPES[k]()), vcMat); glowMat[k] ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(GLOW[k]).multiplyScalar(1.5) }); const l = new THREE.Mesh(k === 'grow' ? new THREE.BoxGeometry(1.6, 0.03, 0.26) : new THREE.BoxGeometry(0.1, 0.05, 0.03), glowMat[k]); l.position.set(k === 'grow' ? 0 : -0.35, k === 'grow' ? H + 1.17 : H + 0.45, k === 'grow' ? 0 : 0.32); o.add(m, l); o.position.set(p.x, p.y, p.z); m.castShadow = true; scene.add(o); shown.set(i, { k, o }); } }
 }
-export function nearLab(pos) { const t = S.alive && roomOf(pos.x, pos.z); if (!t || !t.tall) return null; const p = labSpot(t); return Math.abs((pos.y || 0) - p.y) < 1 && Math.hypot(pos.x - p.x, pos.z - p.z) < 2.6 ? t : null; }
+export function nearLab(pos) { const t = S.alive && roomOf(pos.x, pos.z); if (!t || !t.tall || t.kind !== 'biz') return null; const p = labSpot(t); return Math.abs((pos.y || 0) - p.y) < 1 && Math.hypot(pos.x - p.x, pos.z - p.z) < 2.6 ? t : null; }
 const tile = (t) => S.world?.tiles[t.i];
 export const at = (t) => tile(t)?.[6] || null, can = (t) => !!at(t) || (S.fac !== 'P' && tile(t)?.[0] === S.fac);
 export const owned = (t) => tile(t)?.[0] === S.fac;

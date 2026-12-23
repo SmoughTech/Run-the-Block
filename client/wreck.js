@@ -59,9 +59,9 @@ export function crash(L, d, quiet = false) {
 // loose things flap about. acc: speeding up; turn: which way it is swinging
 export function flap(L, dt, acc, turn) {
   const h = Math.min(dt, 0.033), sp = Math.abs(L.v); for (const [name, m] of Object.entries(L.parts)) {
-    const u = m.userData; if (!u.loose || u.gone) continue; u.a ??= 0; u.av ??= 0; const jolt = Math.sin(L.spin * 1.7 + m.id) * Math.min(1, sp / 8); let to, max = 1.1;
-    if (name === 'hood') { to = 0.16 + clamp(L.v, 0, 25) * 0.012 + jolt * 0.05; max = 1; } else if (name === 'trunk') { to = 0.45 + jolt * 0.12 + acc * 0.012; } else if (name[0] === 'd') { const s = name[4] === 'L' ? 1 : -1; to = 0.42 - clamp(L.v, -5, 20) * 0.014 + turn * s * -0.16 - acc * 0.02 + jolt * 0.05; } else { to = 0.16 + jolt * 0.03; max = 0.3; }
-    u.av += ((clamp(to, 0.03, max) - u.a) * 60 - u.av * 5) * h; u.a = clamp(u.a + u.av * h, 0, max + 0.1); if (name === 'hood') m.rotation.x = -u.a; else if (name === 'trunk') m.rotation.x = u.a; else if (name[0] === 'd') m.rotation.y = name[4] === 'L' ? -u.a : u.a; else { m.rotation.z = u.a * (m.id % 2 ? 1 : -1); m.position.y = u.at.y - u.a * 0.5; }
+    const u = m.userData; const lid = name === 'trunk' && !L.dead; if (u.gone || (!u.loose && !(lid && (L.open || u.a > 0.004)))) continue; u.a ??= 0; u.av ??= 0; const jolt = Math.sin(L.spin * 1.7 + m.id) * Math.min(1, sp / 8); let to, max = 1.1;
+    if (name === 'hood') { to = 0.16 + clamp(L.v, 0, 25) * 0.012 + jolt * 0.05; max = 1; } else if (lid && (L.open || !u.loose)) { to = L.open ? 1.25 : -0.3; max = 1.3; } else if (name === 'trunk') { to = 0.45 + jolt * 0.12 + acc * 0.012; } else if (name[0] === 'd') { const s = name[4] === 'L' ? 1 : -1; to = 0.42 - clamp(L.v, -5, 20) * 0.014 + turn * s * -0.16 - acc * 0.02 + jolt * 0.05; } else { to = 0.16 + jolt * 0.03; max = 0.3; }
+    u.av += ((clamp(to, u.loose ? 0.03 : -0.3, max) - u.a) * 60 - u.av * 5) * h; u.a = clamp(u.a + u.av * h, 0, max + 0.1); if (name === 'hood') m.rotation.x = -u.a; else if (name === 'trunk') m.rotation.x = u.a; else if (name[0] === 'd') m.rotation.y = name[4] === 'L' ? -u.a : u.a; else { m.rotation.z = u.a * (m.id % 2 ? 1 : -1); m.position.y = u.at.y - u.a * 0.5; }
     if (name[0] === 'b' && sp > 6 && Math.random() < dt * 14) { const s = Math.sin(L.yaw), k = Math.cos(L.yaw), z = u.at.z; particle(_p.set(L.x + s * z, 0.12, L.z + k * z), -s * 2 + rand(-1, 1), rand(1, 3), -k * 2 + rand(-1, 1), 0.02, 0xffc860, 0.4); }
   }
 }

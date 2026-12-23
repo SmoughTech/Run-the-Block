@@ -64,14 +64,22 @@ export const ROOM = { D: 13.4, W: 8, DOOR: 1.3, H: 3.6, SILL: 0.9, WIN: [1.9, 6.
 export const spot = (t, d, l) => ({ x: t.faceX - t.side * d, z: t.shopZ + l });
 const rooms = new Map();
 // Eight businesses have two more floors and an open roof above them, with stairs along the back wall. FH: a storey; STAIR: how deep they stand; RUN: from the top step to the bottom one, along the front.
-export const FH = 3.6, STAIR = [11.9, 13.4], RUN = [0.5, 6.9], tall = [], LAB = [4.4, 4.4];
+export const FH = 3.6, STAIR = [11.9, 13.4], RUN = [0.5, 6.9], tall = [], high = [], lookouts = [], LAB = [4.4, 4.4];
 export const FURN = [[1, 'crate', 1, 2.2, -7.7, -6.5, 1.1], [1, 'shelf', 4.6, 8, -7.8, -7.2, 2], [1, 'desk', 3.4, 5, -3.4, -2.4, 0.8], [1, 'bench', 3.5, 5.3, 3.9, 4.9, 0.85], [2, 'bed', 6.3, 8.5, -7.7, -6.2, 0.6], [2, 'desk', 1, 1.8, -1.8, -0.4, 0.8], [2, 'sofa', 3, 5.2, 6.9, 7.8, 0.8], [2, 'table', 3.5, 4.7, 4.4, 5.4, 0.5], [3, 'vent', 4, 5.8, -5.4, -3.6, 1.25], [3, 'vent', 6.4, 7.6, 2, 3.4, 1.1]];
+// The bases have the same floors, fitted out for defence: something to get behind a few steps back from every window.
+const NEST = (k) => [[k, 'sand', 3.4, 4.1, -6.2, -3.4, 1.05], [k, 'sand', 3.4, 4.1, 3.2, 6, 1.05]];
+export const BASEFURN = [...NEST(1), ...NEST(2), [1, 'crate', 1, 2.2, -7.9, -6.95, 1.1], [1, 'shelf', 5, 8.2, -7.8, -7.2, 2], [1, 'desk', 6.4, 8, 2.4, 3.4, 0.8], [2, 'bed', 6.3, 8.5, -7.7, -6.2, 0.6], [2, 'sofa', 5.4, 7.6, 6.9, 7.8, 0.8], [3, 'vent', 4, 5.8, -5.4, -3.6, 1.25], [3, 'vent', 6.4, 7.6, 2, 3.4, 1.1]];
+// Across the street from each base stands a lookout: open floors without glass or inner walls, and a roof as wide as the block.
+export const OPEN = [0.35, 7.6], LOOKFURN = [...NEST(1), ...NEST(2), [0, 'crate', 6, 7.2, -7.7, -6.5, 1.1], [0, 'crate', 5.2, 6.4, 6.2, 7.4, 1.1], [1, 'crate', 8, 9.2, -7.7, -6.5, 1.1], [2, 'crate', 7.4, 8.6, 6.2, 7.4, 1.1], [3, 'sand', 3.2, 3.9, -17, -13.5, 1.05], [3, 'sand', 3.2, 3.9, 13.5, 17, 1.05], [3, 'sand', 3.2, 3.9, -6, -3, 1.05], [3, 'sand', 3.2, 3.9, 3, 6, 1.05], [3, 'vent', 7, 8.8, -12, -10.2, 1.25], [3, 'vent', 7, 8.2, 10.4, 11.8, 1.1]];
+export const furn = (t) => (t.look ? LOOKFURN : t.kind === 'hq' ? BASEFURN : FURN);
 export const labSpot = (t) => Object.assign(spot(t, ...LAB), { y: FH }), storey = (y) => (y > 3 ? Math.floor(y / FH + 0.12) : 0);
 const rampH = (k, l) => (k + clamp((RUN[1] - l) / (RUN[1] - RUN[0]), 0, 1)) * FH;
 export function roomOf(x, z) {
   const c = Math.floor((x + MAP - AVE_W) / PX), r = Math.floor((z + MAP - ST_W) / PZ), t = rooms.get(c * 100 + r); if (!t) return null;
   const d = (t.faceX - x) * t.side; return d > 0 && d < ROOM.D && Math.abs(z - t.shopZ) < ROOM.W ? t : null;
 }
+// the same, but a lookout does not count: it is near the base, not part of it
+export const homeOf = (x, z) => { const r = roomOf(x, z); return r && !r.look ? r : null; };
 // the craps machine stands where other places have a table
 export const machine = (t) => spot(t, (ROOM.TABLE[0] + ROOM.TABLE[1]) / 2, (ROOM.TABLE[2] + ROOM.TABLE[3]) / 2), SEAT_R = 2.6;
 export const depthIn = (t, x) => (t.faceX - x) * t.side;
@@ -79,29 +87,33 @@ function carve(t) {
   const R = ROOM, box = (d0, d1, l0, l1, h, surf, low, y0) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1; collider(Math.min(a, b), Math.max(a, b), t.shopZ + l0, t.shopZ + l1, h, surf, low, y0); };
   rooms.set(t.c * 100 + t.r, t); const top = t.tall ? R.H : 200;
   const S = solid.find((q) => !q.cut && q.c === t.c && q.r === t.r && Math.abs((t.side > 0 ? q.x1 : q.x0) - t.faceX) < 0.01), deep = S.x1 - S.x0, hz = (S.z1 - S.z0) / 2; S.cut = true;
-  box(R.D, deep, -hz, hz, 200, 'brick'); box(0, R.D, -hz, -R.W, 200, 'brick'); box(0, R.D, R.W, hz, 200, 'brick'); if (t.tall) upper(t); else box(0, R.D, -R.W, R.W, 200, 'brick', false, R.H);
+  t.hz = hz; const flank = t.look ? FH * 3 : 200; box(R.D, deep, -hz, hz, 200, 'brick'); box(0, R.D, -hz, -R.W, flank, 'brick'); box(0, R.D, R.W, hz, flank, 'brick'); if (t.tall) upper(t); else box(0, R.D, -R.W, R.W, 200, 'brick', false, R.H);
   box(0, 0.3, -R.W, R.W, R.H, 'brick', false, R.HEAD);
   for (const s of [-1, 1]) { const f = (a, b, ...k) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...k); f(R.DOOR, R.WIN[0], top, 'brick'); f(R.WIN[1], R.W, top, 'brick'); f(R.WIN[0], R.WIN[1], R.SILL, 'brick', true); }
+  if (!t.look) {
   box(R.PART, R.PART + 0.2, -R.W, R.GAP[0], top, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[1], R.W, top, 'concrete'); box(R.PART, R.PART + 0.2, R.GAP[0], R.GAP[1], R.H, 'concrete', false, 2.4);
   box(R.SAFE[0] - 0.5, R.SAFE[0] + 0.5, R.SAFE[1] - 0.6, R.SAFE[1] + 0.6, 1.4, 'metal'); box(R.COUNTER[0], R.COUNTER[1], R.COUNTER[2], R.COUNTER[3], 1.08, 'concrete', true); box(R.TABLE[0], R.TABLE[1], R.TABLE[2], R.TABLE[3], 0.8, 'concrete', true); box(R.SHELF[0], R.SHELF[1], R.SHELF[2], R.SHELF[3], 2.1, 'concrete');
+  }
   // the two buildings above keep their upper floors; what is left of them at street level is drawn in pieces
   const x0 = Math.min(t.faceX, t.faceX - t.side * R.D), x1 = Math.max(t.faceX, t.faceX - t.side * R.D);
   for (const b of buildings) {
     if (b.c !== t.c || b.r !== t.r) continue; const bx0 = b.x - b.w / 2, bx1 = b.x + b.w / 2; if (bx1 < x0 + 0.1 || bx0 > x1 - 0.1) continue;
-    b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1) => { if (a1 - a0 > 0.05 && c1 - c0 > 0.05) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, h: t.tall ? b.h : R.H, color: b.color, roof: !!t.tall }); }; if (t.tall) b.gone = true;
-    put(bx0, Math.max(bx0, x0), z0, z1); put(Math.min(bx1, x1), bx1, z0, z1); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W)); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1); t.color = b.color;
+    const was = b.h; if (t.kind !== 'biz') b.top = null; if (t.look) { b.h = FH * 3 - 0.04; b.escape = false; b.sign = -1; b.tank = null; }
+    b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1, back) => { if (a1 - a0 > 0.05 && c1 - c0 > 0.05) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, h: back && t.look ? clamp(was, 15, 30) : t.tall ? b.h : R.H, color: b.color, roof: !!t.tall && !(t.look && !back) }); }; if (t.tall) b.gone = true;
+    put(bx0, Math.max(bx0, x0), z0, z1, true); put(Math.min(bx1, x1), bx1, z0, z1, true); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W)); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1); t.color = b.color;
   }
 }
 // the floors above: slabs, walls with windows, two rooms to a floor, rails round the stairs. up marks what only matters to somebody at that height
 function upper(t) {
   const R = ROOM, W = R.W, box = (d0, d1, l0, l1, y0, y1, surf = 'concrete', low = false) => { const a = t.faceX - t.side * d0, b = t.faceX - t.side * d1, c = collider(Math.min(a, b), Math.max(a, b), t.shopZ + l0, t.shopZ + l1, y1, surf, low, y0); c.up = true; return c; };
-  tall.push(t); for (let k = 1; k <= 3; k++) {
+  high.push(t); if (t.kind === 'biz') tall.push(t); const [w0, w1] = t.look ? OPEN : R.WIN; for (let k = 1; k <= 3; k++) {
     const y = k * FH; box(0, STAIR[0], -W, W, y - 0.2, y); box(STAIR[0], R.D, -W, RUN[0], y - 0.2, y); box(STAIR[0], R.D, RUN[1], W, y - 0.2, y); box(STAIR[0] - 0.1, STAIR[0], RUN[0], RUN[1], y, y + 0.95, 'metal', true);
+    if (k === 3 && t.look) { box(STAIR[0], R.D, RUN[1], RUN[1] + 0.1, y, y + 0.95, 'metal', true); box(0, 0.3, -t.hz, t.hz, y, y + 0.95, 'brick', true); for (const s of [-1, 1]) box(0, R.D, s > 0 ? t.hz - 0.3 : -t.hz, s > 0 ? t.hz : 0.3 - t.hz, y, y + 0.95, 'brick', true); continue; }
     if (k === 3) { box(STAIR[0], R.D, RUN[1], RUN[1] + 0.1, y, y + 0.95, 'metal', true); box(0, 0.3, -4.9, 4.9, y, y + 2, 'metal'); for (const s of [-1, 1]) box(0, 0.3, s > 0 ? 4.9 : -W, s > 0 ? W : -4.9, y, y + 0.95, 'brick', true); continue; }
-    box(0, 0.3, -R.WIN[0], R.WIN[0], y, y + 3.4, 'brick'); for (const s of [-1, 1]) { const f = (a, b, ...q) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...q); f(R.WIN[1], W, y, y + 3.4, 'brick'); f(R.WIN[0], R.WIN[1], y, y + R.SILL, 'brick', true); f(R.WIN[0], R.WIN[1], y + 3, y + 3.4, 'brick'); }
+    box(0, 0.3, -w0, w0, y, y + 3.4, 'brick'); for (const s of [-1, 1]) { const f = (a, b, ...q) => box(0, 0.3, s > 0 ? a : -b, s > 0 ? b : -a, ...q); f(w1, W, y, y + 3.4, 'brick'); f(w0, w1, y, y + R.SILL, 'brick', true); f(w0, w1, y + 3, y + 3.4, 'brick'); } if (t.look) continue;
     for (const [a, b] of [[-W, -4.5], [-3.3, 3.3], [4.5, W]]) box(R.PART, R.PART + 0.2, a, b, y, y + 3.4); for (const a of [-4.5, 3.3]) box(R.PART, R.PART + 0.2, a, a + 1.2, y + 2.4, y + 3.4); box(0.3, R.PART, -0.1, 0.1, y, y + 3.4);
   }
-  for (const [k, , d0, d1, l0, l1, h] of FURN) box(d0, d1, l0, l1, k * FH, k * FH + h, k === 3 ? 'metal' : 'brick', h < 1.3);
+  for (const [k, , d0, d1, l0, l1, h] of furn(t)) box(d0, d1, l0, l1, k * FH, k * FH + h, k === 3 ? 'metal' : 'brick', h < 1.3);
   for (let k = 0; k < 3; k++) for (let i = 0; i < 8; i++) { const w = (RUN[1] - RUN[0]) / 8, c = box(STAIR[0], R.D, RUN[1] - (i + 1) * w, RUN[1] - i * w, Math.max(0.001, k * FH - 0.3), k * FH + (i + 0.5) * FH / 8); c.up = false; } // the steps, for bullets only
 }
 // somewhere sensible to stand: mostly the shop floor, sometimes the back room
@@ -129,7 +141,7 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon
     if (!t.name) { const nm = NAMES[order[ni++ % NAMES.length]]; t.name = nm[0]; t.income = nm[1]; t.neon = sp(NEON); }
     let bb = null, bd = 1e9; for (const b of blocks) { const d = Math.hypot(b[2] - t.x, b[3] - t.z); if (d < bd && !used.has(b[0] + ',' + b[1])) { bd = d; bb = b; } }
     used.add(bb[0] + ',' + bb[1]);
-    { const over = buildings.filter((b) => b.c === bb[0] && b.r === bb[1] && Math.abs(b.x + (t.x >= bb[2] ? 1 : -1) * b.w / 2 - (bb[2] + (t.x >= bb[2] ? 1 : -1) * (BW / 2 - SW))) < 0.1); t.tall = t.kind === 'biz' && tall.length < 8 && t.i % 3 !== 1 && over.length === 2 && over.every((b) => b.h > 15 && !b.top && b.w > ROOM.D); }
+    { const over = buildings.filter((b) => b.c === bb[0] && b.r === bb[1] && Math.abs(b.x + (t.x >= bb[2] ? 1 : -1) * b.w / 2 - (bb[2] + (t.x >= bb[2] ? 1 : -1) * (BW / 2 - SW))) < 0.1); t.tall = t.kind === 'hq' || t.kind === 'biz' && tall.length < 8 && t.i % 3 !== 1 && over.length === 2 && over.every((b) => b.h > 15 && !b.top && b.w > ROOM.D); }
     const side = t.x >= bb[2] ? 1 : -1, fx = bb[2] + side * (BW / 2 - SW), zc = bb[3];
     t.c = bb[0]; t.r = bb[1]; t.side = side; t.faceX = fx; t.shopZ = zc; t.shopX = fx + side * (SW + 1.2); t.outX = fx + side * 6.5; t.outZ = zc; carve(t);
     if (t.kind === 'hq') { t.capX = t.outX; t.capZ = zc; } else { const p = spot(t, 5.2, 0); t.capX = p.x; t.capZ = p.z; }
@@ -137,6 +149,7 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'GUN STORE', income: 4, neon
     else for (const dz of [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
 }
+for (const h of TILES) if (h.kind === 'hq') { const c = h.c + h.side, t = { look: true, kind: 'look', tall: true, i: h.i, fac: h.fac, name: 'LOOKOUT', neon: h.neon, c, r: h.r, side: -h.side, shopZ: h.shopZ, faceX: blockX0(c) + (h.side > 0 ? SW : BW - SW) }; carve(t); lookouts.push(t); }
 for (const t of TILES) t.near = TILES.filter((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < HEX_R * 1.9).map((o) => o.i);
 for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const side of [-1, 1]) {
   const x = side < 0 ? blockX0(c) - 1.2 : blockX0(c) + BW + 1.2, z0 = blockZ0(r);

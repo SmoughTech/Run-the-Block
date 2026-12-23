@@ -23,7 +23,7 @@ function fit(t) { // measured the way shared/city.js measures: d inward from the
   // floor in big tiles, walls with a darker lower half, ceiling with beams
   for (let i = 0; i < 9; i++) for (let k = 0; k < 10; k++) b(i * R.D / 9, (i + 1) * R.D / 9, -8 + k * 1.6, -6.4 + k * 1.6, 0, 0.075, (i + k) % 2 ? f1 : f2);
   for (const s of [-1, 1]) { b(0.3, R.D, s * 7.98, s * 8.05, 0, 1.1, low); b(0.3, R.D, s * 7.99, s * 8.05, 1.1, 3.6, wall); b(0.3, R.D, s * 7.95, s * 8, 1.06, 1.14, dim(wall, 0.35)); }
-  b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 1.1, low); b(R.D - 0.01, R.D + 0.05, -8, 8, 1.1, 3.6, dim(wall, 0.9)); if (t.tall) upstairs(t, b, wall, f1, brick, dim, r); else b(0, R.D, -8, 8, 3.56, 3.62, 0x4b4a47); if (!t.tall) for (const d of [2.6, 5.6, 11]) b(d - 0.1, d + 0.1, -8, 8, 3.4, 3.58, 0x35332f);
+  b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 1.1, low); b(R.D - 0.01, R.D + 0.05, -8, 8, 1.1, 3.6, dim(wall, 0.9)); b.add = (m) => g.push(m); if (t.tall) upstairs(t, b, wall, f1, brick, dim, r); else b(0, R.D, -8, 8, 3.56, 3.62, 0x4b4a47); if (!t.tall) for (const d of [2.6, 5.6, 11]) b(d - 0.1, d + 0.1, -8, 8, 3.4, 3.58, 0x35332f);
   // the front: brick piers, sills and window frames; the glass itself is in client/glass.js
   for (const s of [-1, 1]) {
     b(0, 0.3, s * R.DOOR, s * R.WIN[0], 0, 3, brick); b(0, 0.3, s * R.WIN[1], s * 8, 0, 3, brick); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], 0, R.SILL, dim(brick, 0.85)); b(-0.06, 0.36, s * R.WIN[0], s * R.WIN[1], R.SILL - 0.05, R.SILL + 0.03, DARK);
@@ -59,24 +59,38 @@ function upstairs(t, b, wall, f1, brick, dim, r) {
   for (let k = 1; k <= 3; k++) {
     const y = k * F, top = k === 3 ? 0x55565a : dim(0x7a5a3c, 0.9); for (const q of [[0, s0, -8, 8], [s0, R.D, -8, r0], [s0, R.D, r1, 8]]) { b(...q, y - 0.2, y - 0.03, 0x4b4a47); b(...q, y - 0.03, y, top); }
     for (let i = 0; i <= 5; i++) { const l = r0 + i * (r1 - r0) / 5; b(s0 - 0.08, s0 - 0.03, l - 0.025, l + 0.025, y, y + 0.93, DARK); } b(s0 - 0.09, s0 - 0.02, r0, r1, y + 0.9, y + 0.96, STEEL); b(s0 - 0.08, s0 - 0.03, r0, r1, y + 0.45, y + 0.49, STEEL);
+    if (k === 3 && t.look) { // a roof the width of the block, with a wall to crouch behind all round it
+      b(s0, R.D, r1 + 0.02, r1 + 0.08, y + 0.9, y + 0.96, STEEL); const H = t.hz; for (const s of [-1, 1]) { b(0, R.D, s * 8, s * (H - 0.3), y - 0.03, y, top); b(0, R.D, s * (H - 0.3), s * H, y - 0.03, y + 0.95, brick); b(-0.06, R.D, s * (H - 0.34), s * (H + 0.05), y + 0.93, y + 1, DARK); }
+      b(0, 0.3, -H, H, y - 0.03, y + 0.95, brick); b(-0.06, 0.36, -H, H, y + 0.93, y + 1, DARK); b(-0.05, 0, -H, H, y + 0.3, y + 0.62, dim(FAC[t.fac].color, 0.7)); continue;
+    }
     if (k === 3) { b(s0, R.D, r1 + 0.02, r1 + 0.08, y + 0.9, y + 0.96, STEEL); for (const s of [-1, 1]) { b(0, 0.3, s * 4.9, s * 8, y, y + 0.95, brick); b(-0.06, 0.36, s * 4.9, s * 8, y + 0.93, y + 1, DARK); } b(0.1, 0.3, -4.9, 4.9, y, y + 2, DARK); continue; }
-    const c = skin[k - 1]; for (const s of [-1, 1]) b(0.3, R.D, s * 7.97, s * 8.06, y, y + 3.4, c); b(R.D - 0.02, R.D + 0.05, -8, 8, y, y + 3.4, dim(c, 0.9)); b(0, 0.3, -R.WIN[0], R.WIN[0], y, y + 3.4, brick);
-    for (const s of [-1, 1]) { b(0, 0.3, s * R.WIN[1], s * 8, y, y + 3.4, brick); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], y, y + R.SILL, dim(brick, 0.85)); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], y + 3, y + 3.4, dim(brick, 0.9)); b(-0.06, 0.36, s * R.WIN[0], s * R.WIN[1], y + R.SILL - 0.05, y + R.SILL + 0.03, DARK); for (const l of [R.WIN[0], 4.4, R.WIN[1]]) b(0.1, 0.2, s * (l - 0.04), s * (l + 0.04), y + R.SILL, y + 3, DARK); }
-    b(0, 0.32, -8, 8, y - 0.2, y, dim(brick, 0.7)); const p = R.PART; for (const [a, e] of [[-8, -4.5], [-3.3, 3.3], [4.5, 8]]) b(p, p + 0.2, a, e, y, y + 3.4, dim(c, 0.82)); for (const a of [-4.5, 3.3]) { b(p, p + 0.2, a, a + 1.2, y + 2.4, y + 3.4, dim(c, 0.82)); for (const l of [a, a + 1.2]) b(p - 0.04, p + 0.24, l - 0.06, l + 0.06, y, y + 2.44, DARK); } b(0.3, p, -0.1, 0.1, y, y + 3.4, dim(c, 0.88));
+    const c = skin[k - 1]; for (const s of [-1, 1]) b(0.3, R.D, s * 7.97, s * 8.06, y, y + 3.4, c); b(R.D - 0.02, R.D + 0.05, -8, 8, y, y + 3.4, dim(c, 0.9)); const [w0, w1] = t.look ? C.OPEN : R.WIN, posts = t.look ? [3.9] : [w0, 4.4, w1]; b(0, 0.3, -w0, w0, y, y + 3.4, brick);
+    for (const s of [-1, 1]) { b(0, 0.3, s * w1, s * 8, y, y + 3.4, brick); b(0, 0.3, s * w0, s * w1, y, y + R.SILL, dim(brick, 0.85)); b(0, 0.3, s * w0, s * w1, y + 3, y + 3.4, dim(brick, 0.9)); b(-0.06, 0.36, s * w0, s * w1, y + R.SILL - 0.05, y + R.SILL + 0.03, DARK); for (const l of posts) b(0.1, 0.2, s * (l - 0.04), s * (l + 0.04), y + R.SILL, y + 3, DARK); }
+    b(0, 0.32, -8, 8, y - 0.2, y, dim(brick, 0.7)); const p = R.PART; if (!t.look) { for (const [a, e] of [[-8, -4.5], [-3.3, 3.3], [4.5, 8]]) b(p, p + 0.2, a, e, y, y + 3.4, dim(c, 0.82)); for (const a of [-4.5, 3.3]) { b(p, p + 0.2, a, a + 1.2, y + 2.4, y + 3.4, dim(c, 0.82)); for (const l of [a, a + 1.2]) b(p - 0.04, p + 0.24, l - 0.06, l + 0.06, y, y + 2.44, DARK); } b(0.3, p, -0.1, 0.1, y, y + 3.4, dim(c, 0.88)); }
     for (const [d, l] of [[4.4, -4], [4.4, 4], [10.4, 0]]) { const q = C.spot(t, d, l); lamps.push([q.x, y + 3.36, q.z, 0.16, 0.06, 1.5, 0, 0xffe2b0]); }
   }
   for (let k = 0; k < 3; k++) for (let i = 0; i < 16; i++) { const w = (r1 - r0) / 16, h = k * F + (i + 1) * F / 16; b(s0 + 0.02, R.D, r1 - (i + 1) * w, r1 - i * w, h - 0.26 < k * F ? k * F : h - 0.26, h, i % 2 ? 0x6b5038 : 0x5f4631); }
-  const cloth = [0x5a6a80, 0x80505a, 0x5f7a5a]; for (const [k, kind, d0, d1, l0, l1, h] of C.FURN) {
+  const cloth = [0x5a6a80, 0x80505a, 0x5f7a5a]; for (const [k, kind, d0, d1, l0, l1, h] of C.furn(t)) {
     const y = k * F, box = (a, e, c, f, u, v, col) => b(d0 + a, d0 + e, l0 + c, l0 + f, y + u, y + v, col), D = d1 - d0, W = l1 - l0;
     if (kind === 'bed') { box(0, D, 0, W, 0, 0.3, WOOD); box(0.05, D - 0.05, 0.05, W - 0.05, 0.3, 0.55, 0xd8d2c4); box(0.6, D - 0.02, 0.02, W - 0.02, 0.5, 0.6, r.pick(cloth)); box(0.08, 0.5, 0.2, W - 0.2, 0.55, 0.66, 0xf0ece2); }
     else if (kind === 'sofa') { const c = r.pick(cloth); box(0, D, 0, W, 0.08, 0.42, c); box(0, D, W - 0.22, W, 0.42, 0.8, c); for (const a of [0, D - 0.2]) box(a, a + 0.2, 0, W, 0.42, 0.6, dim(c, 0.8)); }
     else if (kind === 'shelf') { for (const v of [0, 0.62, 1.24, 1.9]) box(0, D, 0, W, v, v + 0.06, WOOD); for (const v of [0.06, 0.68, 1.3]) for (let a = 0.1; a < D - 0.3; a += 0.45) if (r.r() < 0.7) box(a, a + 0.34, 0.08, W - 0.1, v, v + r.range(0.2, 0.42), r.pick(GOODS.boxes)); box(0, D, 0, 0.03, 0, 1.95, DARK); }
     else if (kind === 'vent') { box(0, D, 0, W, 0, h - 0.1, 0x8d9296); box(0.1, D - 0.1, 0.1, W - 0.1, h - 0.1, h, DARK); for (let a = 0.15; a < D - 0.1; a += 0.2) box(a, a + 0.06, -0.02, 0, 0.2, h - 0.3, DARK); }
+    else if (kind === 'sand' && t.fac === 'P') { box(0.2, D - 0.2, 0, W, 0, h - 0.05, 0x1d3f8f); box(0.17, D - 0.17, 0, W, h - 0.1, h, 0xc8ccd2); box(0.17, D - 0.17, 0, W, 0.42, 0.52, 0xc8ccd2); for (const c of [0.1, W - 0.2]) box(0, D, c, c + 0.1, 0, 0.12, 0x8b9096); }
+    else if (kind === 'sand') { const n = Math.round(W / 0.6), rows = 5, w = W / n; for (let v = 0; v < rows; v++) for (let i = 0; i < n - (v % 2); i++) for (const q of v < 3 ? [0.18, 0.52] : [0.35]) b.add(paint(new THREE.SphereGeometry(0.5, 8, 5).scale(v < 3 ? 0.4 : 0.56, 0.27, w * 1.06).translate(-t.side * (d0 + q), y + 0.11 + v * 0.21, l0 + (i + 0.5 + (v % 2) / 2) * w), r.pick([0xa8997a, 0x968a6a, 0xb5a784]))); }
     else if (kind === 'crate') { box(0, D, 0, W, 0, h, 0x8f6e42); for (const v of [0.02, h - 0.1]) box(-0.02, D + 0.02, -0.02, W + 0.02, v, v + 0.08, 0x5c4327); }
     else { box(-0.03, D + 0.03, -0.03, W + 0.03, h - 0.07, h, kind === 'bench' ? 0x8b9098 : WOOD); for (const a of [0.05, D - 0.12]) for (const c of [0.05, W - 0.12]) box(a, a + 0.07, c, c + 0.07, 0, h - 0.07, DARK); if (kind === 'desk') { box(0.2, 0.7, 0.25, 0.6, h, h + 0.04, 0xe6e0d0); box(D - 0.4, D - 0.25, 0.2, 0.35, h, h + 0.3, 0x3f5a4a); } }
   }
 }
-for (const t of C.TILES) fit(t);
+// a lookout: bare brick and boards, open at the front, with nothing in it but things to get behind
+function fitLook(t) {
+  const r = rng(t.i * 31 + 7), g = [], S = -t.side, dim = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), brick = dim(t.color || 0x8f4a36, 0.8), wall = 0x8a7f72, col = FAC[t.fac].color, b = (d0, d1, l0, l1, y0, y1, c) => g.push(box(Math.abs(d1 - d0), y1 - y0, Math.abs(l1 - l0), S * (d0 + d1) / 2, (y0 + y1) / 2, (l0 + l1) / 2, c));
+  for (let k = 0; k < 10; k++) b(0, R.D, -8 + k * 1.6, -6.4 + k * 1.6, 0, 0.075, k % 2 ? 0x5e5a54 : 0x67635c); for (const s of [-1, 1]) b(0.3, R.D, s * 7.98, s * 8.05, 0, 3.6, wall); b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 3.6, dim(wall, 0.9));
+  for (const s of [-1, 1]) { b(0, 0.3, s * R.DOOR, s * R.WIN[0], 0, 3, brick); b(0, 0.3, s * R.WIN[1], s * 8, 0, 3, brick); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], 0, R.SILL, dim(brick, 0.85)); b(-0.06, 0.36, s * R.WIN[0], s * R.WIN[1], R.SILL - 0.05, R.SILL + 0.03, DARK); b(0.1, 0.2, s * 4.36, s * 4.44, R.SILL, 3, DARK); }
+  b(0, 0.3, -8, 8, 3, 3.6, dim(brick, 0.9)); b(-0.06, 0, -7.9, 7.9, 3.12, 3.42, dim(col, 0.7)); b.add = (m) => g.push(m); upstairs(t, b, wall, 0x5e5a54, brick, dim, r);
+  const m = new THREE.Mesh(merge(g), vcMat); m.position.set(t.faceX, 0, t.shopZ); m.castShadow = m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix(); for (const [d, l] of [[4, -4], [4, 4], [10.4, 0]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.36, p.z, 0.16, 0.06, 1.5, 0, 0xffe2b0]); }
+}
+for (const t of C.TILES) fit(t); for (const t of C.lookouts) fitLook(t);
 { const m = new THREE.MeshBasicMaterial(); m.color.setScalar(2.2); instances(new THREE.BoxGeometry(1, 1, 1), m, lamps, false); }
 
 // ---- barricades: whatever was lying about ----------------------------------

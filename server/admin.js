@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { VERSION } from '../shared/config.js';
+import { XP_SPEEDS } from '../shared/classes.js';
+import { wipe } from './progress.js';
 const sha = (s) => createHash('sha256').update(s).digest(), TRIES = 5, LOCK = 3600e3;
 const home = (ip) => (ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') : ip) || 'local'; // an IPv6 household holds a whole range
 export class Admin {
@@ -19,7 +21,7 @@ export class Admin {
   }
   list(h, c, note) {
     const g = this.game, P = [...g.humans.values()].map((q) => { q.no ||= ++this.n; const a = q.actor, on = a && !a.dead; return { i: q.no, n: q.name, f: q.fac, r: q.rank, k: q.conn.ping | 0, me: q === h ? 1 : 0, ad: q.conn.admin ? 1 : 0, at: on ? g.tileOf(a).name : '', x: on ? Math.round(a.x) : null, z: on ? Math.round(a.z) : null, c: on && a.car ? 1 : 0 }; });
-    c.json({ t: 'ad', in: 1, p: P, b: this.bans.map((b) => ({ i: b.id, n: b.name, d: b.at })), s: { v: VERSION, up: Math.round(process.uptime()), people: g.actors.length, going: this.going ? 1 : 0, ...this.perf() }, note });
+    c.json({ t: 'ad', in: 1, p: P, b: this.bans.map((b) => ({ i: b.id, n: b.name, d: b.at })), s: { v: VERSION, up: Math.round(process.uptime()), people: g.actors.length, going: this.going ? 1 : 0, xp: g.xpSpeed, ...this.perf() }, note });
   }
   save() { try { this.store.write('bans.json', this.bans); return true; } catch (e) { console.error('Could not save bans:', e.message); return false; } }
   put(q, why) { q.conn.json({ t: 'no', why }); q.conn.ws.close(); }
@@ -33,6 +35,8 @@ export class Admin {
     }
     if (m.a === 'unban') { const b = this.bans.find((x) => x.id === m.i); if (b) { this.bans.splice(this.bans.indexOf(b), 1); this.save(); console.log(`Admin: ${h.name} lifted the ban on ${b.name}`); } return this.list(h, c, b ? `${b.name} can join again.` : ''); }
     if (m.a === 'war') { this.game.all(['fd', 'An admin started a new war', 'gone']); this.game.newWar(); this.game.worldDirty = true; console.log(`Admin: ${h.name} started war ${this.game.war.no}`); return this.list(h, c, `War ${this.game.war.no} has started. Businesses and money are back to the start.`); }
+    if (m.a === 'xp') { const v = XP_SPEEDS[m.i]; if (!v) return this.list(h, c); this.game.xpSpeed = this.store.settings.xp = v; let ok = true; try { this.store.write('settings.json', this.store.settings); } catch (e) { ok = false; console.error('Could not save settings:', e.message); } console.log(`Admin: ${h.name} set the experience speed to ${v}`); return this.list(h, c, `Experience speed is now ${v}×.${ok ? '' : ' It could not be saved and goes back after a restart.'}`); }
+    if (m.a === 'wipe') { let f; try { f = this.store.backup(); } catch (e) { console.error('Could not back up:', e.message); return this.list(h, c, 'A backup could not be saved first, so nothing was wiped.'); } const n = wipe(this.game); this.store.flush(this.game); this.game.all(['fd', 'An admin reset everyone to level 1', 'gone']); console.log(`Admin: ${h.name} wiped the progress of ${n} characters. Backup: ${f}`); return this.list(h, c, `${n} character${n === 1 ? ' is' : 's are'} back at level 1. The old progress is kept in ${f}.`); }
     if (m.a === 'restart') { if (this.going) return; if (!this.restart()) return this.list(h, c, 'The war could not be saved, so the server was not restarted.'); this.going = true; console.log(`Admin: ${h.name} restarted the server`); this.game.all(['fd', 'The server restarts in 5 seconds', 'gone']); this.list(h, c, 'Restarting in 5 seconds.'); }
   }
 }

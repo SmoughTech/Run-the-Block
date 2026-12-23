@@ -67,4 +67,10 @@ export function fly(p, dt, skip) {
   if (hit && !hit.ground && hit.ny > 0.7 && Math.abs(p.vy) < 1.3) { p.vy = 0; if (Math.hypot(p.vx, p.vz) < 0.4) p.still = true; } // upstairs, or on top of something
   if (p.y < 0.07) { p.y = 0.07; hit ||= { ground: 1 }; if (p.vy < 0) p.vy *= -0.35; p.vx *= 0.7; p.vz *= 0.7; if (Math.abs(p.vy) < 0.8) { p.vy = 0; if (Math.hypot(p.vx, p.vz) < 0.4) p.still = true; } } return hit;
 }
+// a gun, an item or a bag in the air. It slides off a car instead of coming to rest on one
+export function toss(p, dt, parked) {
+  const hit = fly(p, dt); p.on = (hit && (hit.car || (hit.shell && parked[hit.ci]))) || (hit ? null : p.on); const c = p.on;
+  if (c && p.y > 0.3 && (p.still || Math.hypot(p.vx, p.vy, p.vz) < 1)) { const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), q = dx * k - dz * s < 0 ? -1 : 1; p.still = false; p.vx = q * k * 2.6; p.vz = -q * s * 2.6; p.vy = 1.6; }
+  return hit;
+}
 export const throwFrom = (x, y, z, yaw, pitch) => { const e = Math.min(1.2, pitch + 0.28), c = Math.cos(e), v = 15.5; return { x, y, z, vx: Math.sin(yaw) * c * v, vy: Math.sin(e) * v, vz: Math.cos(yaw) * c * v }; };

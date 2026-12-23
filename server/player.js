@@ -5,10 +5,11 @@ import { levelOf } from '../shared/classes.js';
 import { los2D } from '../shared/city.js';
 import { RESPAWN_COST, DT, BTN, SPEED, WEAPONS, FAC, RESPAWN, SPAWN_SHIELD, AID_TIME, BANDAGE_TIME, MAX_BANDAGES, VEST_HP, PRICE, BAG_CUT, PARTS, PART_NAMES, MAX_POLICE, TEAM_GAP, rankOf, SQUAD_MAX, RECRUIT_COST, rivalOf, clamp, BASE_R, UPGRADES, magOf } from '../shared/config.js';
 import { CAR_EYE, CAR_FAR, stepMove, cameraAt, eyeHeight, gunHeight, shotSpread, isSprint, canUseGun, blindMode, blindTop, blindGun, BLIND_SPREAD, bloomAfter, bloomRest } from '../shared/move.js';
-import { collide, roomOf, roomSpot } from '../shared/city.js';
+import { collide, homeOf, roomOf, roomSpot } from '../shared/city.js';
 import { phaseStep } from '../shared/rig.js';
 import { Vector3 } from 'three';
 import { TRUNK } from '../shared/car.js';
+import { load, lid, bigs } from './trunk.js';
 import { d2, r2 } from './util.js';
 import { refreshCap, bandage, fieldAid, patchUp, kill, fit, bodyState, dropGun, knockdown, damagePart } from './actor.js';
 import { fire, sight, seatMuzzle } from './combat.js';
@@ -67,9 +68,8 @@ export class Human {
   setDown(ground = true) { const a = this.actor; if (!a?.crate) return; a.crate = 0; this.dirty = true; if (ground) this.g.addPickup('i:supplies', a.x + Math.sin(a.yaw) * 0.5, a.z + Math.cos(a.yaw) * 0.5, 1, -1, a.y); const w = this.drawn; this.drawn = null; if (!a.weapon && w && this.owned[w]) this.equip(w); }
   stow() { // into the facility, into the trunk, or down on the ground
     const g = this.g, a = this.actor, t = nearLab(g, a); if (t?.lab && t.owner === this.fac) { useLab(this); return; }
-    const c = g.cars.trunk(a); if (c) { if (c.boxes >= TRUNK) { this.say('That trunk is full', 'warn'); return; } c.boxes++; c.idle = 0; this.setDown(false); g.near(a, ['dr', c.i]); this.say(`Box in the trunk: ${c.boxes} of ${TRUNK}`, 'good'); return; } this.setDown();
+    const c = g.cars.trunk(a); if (c) { lid(g, c, true); if (!load(g, c, 'i:supplies', 1)) { this.say('That trunk is full', 'warn'); return; } this.setDown(false); this.say(`In the trunk: ${bigs(c)} of ${TRUNK}`, 'good'); return; } this.setDown();
   }
-  unload() { const g = this.g, a = this.actor, c = g.cars.trunk(a, true); if (!c) return false; if (this.lift()) { c.boxes--; c.idle = 0; g.near(a, ['dr', c.i]); } return true; }
   lostGun(type) { delete this.owned[type]; this.dirty = true; }
   equip(type) {
     const a = this.actor; if (!a || a.dead || !this.owned[type] || a.weapon === type) return; if (a.crate) { this.drawn = null; this.setDown(); } if (!a.rightOK && !WEAPONS[type].side) { this.say('You need your right arm for that', 'warn'); return; }
@@ -80,13 +80,17 @@ export class Human {
   grab() { const a = this.actor; if (a?.crate) { this.setDown(); return; } if (!a || a.dead || a.car || this.g.time - (this.grabAt || -9) < 0.3) return; this.grabAt = this.g.time; const why = grab(this.g, a); if (why) this.say(why, 'warn'); }
   car() { const a = this.actor; if (!a || a.dead || a.crate || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
   take() {
-    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!this.unload()) useLab(this); return; } if (p.type === 'i:supplies') { if (this.lift()) g.takePickup(p); return; } if (p.type === 'i:bolt') { const o = this.owned.crossbow; if (!o) { this.say('You need a crossbow for that', 'dead'); return; } if (put(this.inv, 'abolt', 1)) { this.say('Your pockets are full', 'warn'); return; } g.takePickup(p); this.dirty = true; return; } if (p.type[1] === ':') { const id = p.type.slice(2), left = put(this.inv, id, p.v); if (left === p.v) { this.say('Your pockets are full', 'warn'); return; } g.takePickup(p); if (left) g.addPickup(p.type, p.x, p.z, left, -1, p.y); this.say(`${ITEMS[ITEMS[id].looks || id].name}${p.v - left > 1 ? ` x${p.v - left}` : ''}`, 'good'); this.dirty = true; return; } if (p.type === 'cash') { g.takeBag(a, p); return; } if (this.locked(p.type)) return; const W = WEAPONS[p.type], had = this.owned[p.type];
+    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { useLab(this); return; } this.collect(p);
+  }
+  // take one thing, off the ground or out of a trunk
+  collect(p) {
+    const g = this.g, a = this.actor; if (p.type === 'i:supplies') { if (this.lift()) g.takePickup(p); return; } if (p.type === 'i:bolt') { const o = this.owned.crossbow; if (!o) { this.say('You need a crossbow for that', 'dead'); return; } if (put(this.inv, 'abolt', 1)) { this.say('Your pockets are full', 'warn'); return; } g.takePickup(p); this.dirty = true; return; } if (p.type[1] === ':') { const id = p.type.slice(2), left = put(this.inv, id, p.v); if (left === p.v) { this.say('Your pockets are full', 'warn'); return; } g.takePickup(p); if (left && p.from) load(g, p.from, p.type, left); else if (left) g.addPickup(p.type, p.x, p.z, left, -1, p.y); this.say(`${ITEMS[ITEMS[id].looks || id].name}${p.v - left > 1 ? ` x${p.v - left}` : ''}`, 'good'); this.dirty = true; return; } if (p.type === 'cash') { g.takeBag(a, p); return; } if (this.locked(p.type)) return; const W = WEAPONS[p.type], had = this.owned[p.type];
     if (!a.rightOK && !W.side) { this.say('You need your right arm for that', 'warn'); return; }
     const n = p.v ? p.v - 1 : W.mag; if (had) { // the same gun again: only the rounds in it are any use
       if (W.melee || W.rocket) { this.say('You already have one', 'warn'); return; } if (n && put(this.inv, W.ammo, n) === n) { this.say('Your pockets are full', 'warn'); return; } g.takePickup(p); this.dirty = true; return; }
     g.takePickup(p); this.arm(p.type, { mag: n, res: 0 }); if (!p.v && W.ammo) put(this.inv, W.ammo, Math.min(W.mag, 30)); this.dirty = true;
   }
-  shopTile() { const a = this.actor; if (!a || a.dead) return null; const t = this.g.tileOf(a); if (t.kind === 'hq' ? Math.hypot(a.x - t.capX, a.z - t.capZ) > BASE_R && !roomOf(a.x, a.z) : !roomOf(a.x, a.z)) return null; if (t.kind === 'hq' && t.fac === this.fac) return t; if (t.kind === 'gun' && (!t.owner || t.owner === this.fac)) return t; return null; }
+  shopTile() { const a = this.actor; if (!a || a.dead) return null; const t = this.g.tileOf(a); if (t.kind === 'hq' ? Math.hypot(a.x - t.capX, a.z - t.capZ) > BASE_R && !homeOf(a.x, a.z) : !roomOf(a.x, a.z)) return null; if (t.kind === 'hq' && t.fac === this.fac) return t; if (t.kind === 'gun' && (!t.owner || t.owner === this.fac)) return t; return null; }
   buy(item) {
     if (item === 'sell') { deal(this); return; } if (item.startsWith('lab:')) { setUp(this, item.slice(4)); return; }
     const a = this.actor, t = this.shopTile(); if (!t) return; if (Object.hasOwn(UPGRADES, item)) { const U = UPGRADES[item]; if (this.up[item]) return; if (this.cash < U.price) { this.say(`Not enough money: that is $${U.price}`, 'warn'); return; } this.cash -= U.price; this.up[item] = 1; this.dirty = true; this.say(`${U.name}: yours until the war ends`, 'good'); return; }
