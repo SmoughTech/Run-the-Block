@@ -116,7 +116,7 @@ function carve(t) {
     if (b.c !== t.c || b.r !== t.r) continue; const bx0 = b.x - b.w / 2, bx1 = b.x + b.w / 2; if (bx1 < x0 + 0.1 || bx0 > x1 - 0.1) continue;
     const was = b.h; if (t.kind !== 'biz') b.top = null; if (t.look) { b.h = FH * 3 - 0.04; b.tank = null; } if (t.wide) { b.escape = false; b.sign = -1; b.wide = true; }
     b.y0 = R.H; const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, put = (a0, a1, c0, c1, back, split) => { if (a1 - a0 < 0.05 || c1 - c0 < 0.05) return; pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, y0: split ? FH + 3.4 : 0, h: back && t.look ? clamp(was, 15, 30) : t.tall ? b.h : R.H, color: b.color, roof: !!t.tall && !(t.look && !back) }); if (split && !(split === 2)) pieces.push({ x: (a0 + a1) / 2, z: (c0 + c1) / 2, w: a1 - a0, d: c1 - c0, y0: 0, h: FH - 0.03, color: b.color, roof: false }); }; if (t.tall) b.gone = true;
-    put(bx0, Math.max(bx0, x0), z0, z1, true); put(Math.min(bx1, x1), bx1, z0, z1, true); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W), false, t.wide); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1, false, t.wide && !t.look ? 2 : t.wide); t.color = b.color;
+    put(bx0, Math.max(bx0, x0), z0, z1, true); put(Math.min(bx1, x1), bx1, z0, z1, true); const rx0 = Math.max(bx0, x0), rx1 = Math.min(bx1, x1); put(rx0, rx1, z0, Math.max(z0, t.shopZ - R.W), false, t.wide); put(rx0, rx1, Math.min(z1, t.shopZ + R.W), z1, false, t.wide && !t.look ? 2 : t.wide); t.color = b.color; t.of = b; for (const p of pieces) p.of ??= b;
   }
 }
 // the corners: solid at street level, a room with windows on two sides above that, and solid again on top. wall: nobody climbs in from the street

@@ -119,26 +119,29 @@ vec3 mirror(vec3 p, vec3 R) {
   instances(new THREE.BoxGeometry(1, 1, 1), wetMat(new THREE.MeshLambertMaterial(), { key: 'pave', color: PAVE }, '0.4 + 0.05 * step(0.47, max(pv.x, pv.y))'), pave, false);
   instances(new THREE.BoxGeometry(1, 1, 1), lit(new THREE.MeshLambertMaterial(), { key: 'grass', color: 'diffuseColor.rgb *= 0.7 + 0.6 * vnoise(vWP.xz * 2.2) * vnoise(vWP.xz * 0.3 + 4.0);' }), grass, false);
 }
+export const seedOf = (b) => { const v = b.x * 3.7 + b.z * 1.3; return Math.floor(v - 97 * Math.floor(v / 97)); };
 const signX = (b) => b.x - (b.seed > 0.5 ? 1 : -1) * (b.w / 2 - 0.9), stairX = (b) => b.x + (b.seed - 0.5) * b.w * 0.4; // see the signs below
 // ---- buildings -------------------------------------------------------------
-const wallMat = lit(new THREE.MeshLambertMaterial(), {
-  key: 'wall', vpars: 'varying vec3 vBP; flat varying vec3 vBN; flat varying float vSeed; flat varying float vTall; flat varying vec3 vBS;',
-  vert: 'vec3 bs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBP = position * bs; vBP.y += bs.y * 0.5; vBN = normal; vSeed = floor(mod(instanceMatrix[3].x * 3.7 + instanceMatrix[3].z * 1.3, 97.0)); vTall = bs.y; vBS = bs;',
+export const wallMat = lit(new THREE.MeshLambertMaterial(), {
+  key: 'wall', vpars: 'attribute float aSeed; varying vec3 vBP; flat varying vec3 vBN; flat varying float vSeed; flat varying float vTall; flat varying vec3 vBS;',
+  vert: 'vec3 bs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBP = position * bs; vBP.y += bs.y * 0.5; vBN = normal; vSeed = aSeed; vTall = bs.y; vBS = bs;',
   fpars: WALL.pars, color: WALL.color, emis: WALL.emis, out: 'outgoingLight *= 1.0 - uWet * (0.16 + 0.24 * vnoise(vec2(vWP.x + vWP.z, vWP.y * 0.12) * 1.4));',
 });
+// pieces of outside wall: like instances(), with the number of the building each belongs to, so that all of one building is the same brick or stone
+export function walls(list, shadow = true) { const g = new THREE.BoxGeometry(1, 1, 1); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(list.map((v) => v[8])), 1)); return instances(g, wallMat, list, shadow); }
 {
   const cube = new THREE.BoxGeometry(1, 1, 1), B = [], T = [], trim = [], tanks = [], esc = [], ac = [];
   for (const b of C.buildings) {
-    if (!b.gone) B.push([b.x, (b.h + b.y0) / 2, b.z, b.w, b.h - b.y0, b.d, 0, b.color]); if (b.top) B.push([b.x, b.h + b.top.h / 2, b.z, b.top.w, b.top.h, b.top.d, 0, b.color]);
-    _c.set(b.color).multiplyScalar(0.75); const tc = _c.getHex(), fz = b.z + b.face * b.d / 2; if (!b.gone) trim.push([b.x, b.h + 0.15, b.z, b.w + 0.5, 0.75, b.d + 0.5, 0, tc]); trim.push([b.x, 4.42, fz, b.w, 0.32, 0.5, 0, tc]); if (b.seed < 0.3 && b.h > 15) trim.push([b.x, 4.6 + 3.3 * 3 - 0.2, fz, b.w, 0.25, 0.36, 0, tc]);
+    if (!b.gone) B.push([b.x, (b.h + b.y0) / 2, b.z, b.w, b.h - b.y0, b.d, 0, b.color, seedOf(b)]); if (b.top) B.push([b.x, b.h + b.top.h / 2, b.z, b.top.w, b.top.h, b.top.d, 0, b.color, seedOf(b)]);
+    _c.set(b.color).multiplyScalar(0.75); const tc = _c.getHex(), fz = b.z + b.face * b.d / 2; if (!b.gone) trim.push([b.x, b.h + 0.15, b.z, b.w + 0.5, 0.75, b.d + 0.5, 0, tc]); trim.push([b.x, 4.42, fz, b.w - 0.02, 0.32, 0.5, 0, tc]); if (b.seed < 0.3 && b.h > 15) trim.push([b.x, 4.6 + 3.3 * 3 - 0.2, fz, b.w - 0.02, 0.25, 0.36, 0, tc]);
     if (b.sign >= 0) for (const q of [-0.95, 0.95]) trim.push([signX(b), 5.2 + b.seed * 2 + q * 0.62, fz + b.face * 0.4, 0.05, 0.06, 0.8, 0, 0x15171b]);
     if (b.tank && !b.gone) tanks.push([b.tank.x, b.h, b.tank.z, 1, 1, 1, b.seed * 6, 0xffffff]);
     if (b.escape) { const n = Math.min(6, Math.floor((b.h - 5) / 3.3)); for (let i = 0; i < n; i++) esc.push([stairX(b), 4.6 + i * 3.3 + 0.5, fz + b.face * 0.62, i % 2 ? 1 : -1, 1, 1, b.face > 0 ? 0 : Math.PI, 0xffffff]); }
     const r = rng(b.seed * 1e5 | 0); for (let i = 0; i < 3; i++) if (r.r() < 0.5) { const x = b.x - b.w / 2 + (Math.floor(r.r() * b.w / 2.7) + 0.5) * 2.7; if ((b.escape && Math.abs(x - stairX(b)) < 2.4) || (b.sign >= 0 && Math.abs(x - signX(b)) < 0.9)) continue; ac.push([x, 5.5 + 3.3 * Math.max(b.wide ? 1 : 0, Math.floor(r.r() * Math.min(5, (b.h - 6) / 3.3))), fz + b.face * 0.2, 0.8, 0.5, 0.55, 0, 0x8b8e92]); }
   }
-  for (const q of C.pieces) { B.push([q.x, (q.h + q.y0) / 2, q.z, q.w, q.h - q.y0, q.d, 0, q.color]); if (q.roof) trim.push([q.x, q.h + 0.15, q.z, q.w + 0.3, 0.75, q.d + 0.3, 0, _c.set(q.color).multiplyScalar(0.75).getHex()]); }
-  for (const b of C.edge) { B.push([b.x, b.h / 2, b.z, b.w, b.h, b.d, 0, b.color]); _c.set(b.color).multiplyScalar(0.75); const tc = _c.getHex(), fx = b.x - b.nx * b.w / 2, fz = b.z - b.nz * b.d / 2, L = (y, h, out) => trim.push([fx, y, fz, b.nx ? out : b.along, h, b.nx ? b.along : out, 0, tc]); L(4.42, 0.32, 0.5); L(b.h + 0.1, 0.8, 0.7); if (b.seed < 0.4) L(14.3, 0.25, 0.36); if (b.seed > 0.75) tanks.push([b.x, b.h, b.z, 1, 1, 1, b.seed * 6, 0xffffff]); }
-  instances(cube, wallMat, B); const plain = lit(new THREE.MeshLambertMaterial()); instances(cube, lit(new THREE.MeshLambertMaterial(), { key: 'trim', ...TRIM }), trim); instances(cube, plain, ac, false);
+  for (const q of C.pieces) { B.push([q.x, (q.h + q.y0) / 2, q.z, q.w, q.h - q.y0, q.d, 0, q.color, seedOf(q.of || q)]); if (q.roof) trim.push([q.x, q.h + 0.15, q.z, q.w + 0.3, 0.75, q.d + 0.3, 0, _c.set(q.color).multiplyScalar(0.75).getHex()]); }
+  for (const b of C.edge) { B.push([b.x, b.h / 2, b.z, b.w, b.h, b.d, 0, b.color, seedOf(b)]); _c.set(b.color).multiplyScalar(0.75); const tc = _c.getHex(), fx = b.x - b.nx * b.w / 2, fz = b.z - b.nz * b.d / 2, L = (y, h, out) => trim.push([fx, y, fz, b.nx ? out : b.along - 0.02, h, b.nx ? b.along - 0.02 : out, 0, tc]); L(4.42, 0.32, 0.5); L(b.h + 0.1, 0.8, 0.7); if (b.seed < 0.4) L(14.3, 0.25, 0.36); if (b.seed > 0.75) tanks.push([b.x, b.h, b.z, 1, 1, 1, b.seed * 6, 0xffffff]); }
+  walls(B); const plain = lit(new THREE.MeshLambertMaterial()); instances(cube, lit(new THREE.MeshLambertMaterial(), { key: 'trim', ...TRIM }), trim); instances(cube, plain, ac, false);
   scatter(merge([cyl(1.4, 1.4, 2.6, 0, 3.7, 0, 0x5c4231, 0, 0, 0, 10), cyl(0.05, 1.6, 0.9, 0, 5.4, 0, 0x3b3f45, 0, 0, 0, 10), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => box(0.14, 2.6, 0.14, x * 0.9, 1.3, z * 0.9, 0x24262a)), cyl(1.43, 1.43, 0.08, 0, 3.1, 0, 0x24262a, 0, 0, 0, 10), cyl(1.43, 1.43, 0.08, 0, 4.4, 0, 0x24262a, 0, 0, 0, 10)]), vcMat, tanks, true, 900);
   const iron = 0x1d2024, e = [box(3.6, 0.06, 1.1, 0, 0, 0, iron), box(3.6, 0.05, 0.05, 0, 0.95, 0.52, iron), box(0.05, 0.05, 1.1, 1.78, 0.95, 0, iron), box(0.05, 0.05, 1.1, -1.78, 0.95, 0, iron)]; for (let i = 0; i <= 8; i++) e.push(box(0.03, 0.95, 0.03, -1.78 + i * 0.445, 0.47, 0.52, iron)); for (const z of [-0.25, 0.2]) e.push(box(0.05, 4.1, 0.05, 0.1, 1.65, z, iron, 0, 0, 0.62)); for (let i = 0; i < 9; i++) e.push(box(0.2, 0.03, 0.45, 1.15 - i * 0.26, 0.2 + i * 0.36, -0.02, iron));
   scatter(merge(e), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), esc);

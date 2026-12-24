@@ -16,3 +16,12 @@ export function loft(rings, c, seg = 10, sq = 2.6) {
 }
 export function rng(seed) { let s = (seed * 7919 + 13) % 2147483647 || 1; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; r(); r(); return { r, pick: (a) => a[(r() * a.length) | 0], range: (a, b) => a + r() * (b - a) }; }
 export function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+// Two boxes with faces in one plane fight over which is seen, and flicker. This finds every such pair of different colours in a list of
+// { a: [x, y, z], b: [x, y, z], c } (its low and high corners) and stands the smaller face out from the larger one by the thickness of paint
+export function settle(list, gap = 0.005) {
+  const F = new Map(); for (const q of list) for (let x = 0; x < 3; x++) for (const e of ['a', 'b']) { const u = (x + 1) % 3, v = (x + 2) % 3, k = x + e, f = { q, x, e, o: q[e][x], u0: q.a[u], u1: q.b[u], v0: q.a[v], v1: q.b[v] }; f.s = (f.u1 - f.u0) * (f.v1 - f.v0); F.has(k) ? F.get(k).push(f) : F.set(k, [f]); }
+  for (const [k, L] of F) { const S = k[1] === 'b' ? 1 : -1, near = new Map(), cell = (o) => Math.round(o / 0.02); L.sort((m, n) => n.s - m.s);
+    for (const f of L) { let o = f.o; const by = []; for (const c of [-1, 0, 1]) for (const p of near.get(cell(f.o) + c) || []) if (p.q.c !== f.q.c && Math.min(p.u1, f.u1) - Math.max(p.u0, f.u0) > 0.002 && Math.min(p.v1, f.v1) - Math.max(p.v0, f.v0) > 0.002) by.push(p.now); by.sort((m, n) => (m - n) * S);
+      for (const p of by) if (Math.abs(p - o) < gap * 0.95) o = p + S * gap; f.now = o; const c = cell(o); near.has(c) ? near.get(c).push(f) : near.set(c, [f]); } }
+  for (const L of F.values()) for (const f of L) f.q[f.e][f.x] = f.now; return list;
+}

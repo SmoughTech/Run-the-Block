@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import * as C from '../shared/city.js';
 import { FAC } from '../shared/config.js';
-import { scene, vcMat, roomMat, U, instances } from './world.js';
-import { box, cyl, merge, rng, paint } from './geo.js';
+import { scene, vcMat, roomMat, U, instances, walls, seedOf } from './world.js';
+import { box, cyl, merge, rng, paint, settle } from './geo.js';
 import { dress, outpost } from './bases.js';
 import { bay, strew } from './garage.js';
 import { place, finish, wreckAt, letterBox, fires } from './props.js';
@@ -19,6 +19,16 @@ const LOOK = {
 }, PLAIN = [0xa89f8a, 0x6a655a, 0x787266, 'boxes'];
 const GOODS = { food: [0xc8442e, 0xe0b23a, 0x3f8a4a, 0xe6dfc9, 0x9a5a2a], fish: [0x9fb4bd, 0xd7dfe0, 0x7f9aa6], bottles: [0x2f6b3c, 0x7a4a1c, 0xb8862e, 0x9fb8b0, 0x5a1f1c], books: [0x7c2f2a, 0x2f4a6b, 0x5b6b3a, 0xc4b48a], machines: [0xdadfe2, 0xc4cbd0], tools: [0xb03a2a, 0x3b5f8a, 0xd0a030, 0x6c7076], boxes: [0xa98554, 0x8f6e42, 0xb99a68], guns: [0x24272c, 0x4b3421, 0x31353b], glass: [0xe8d27a, 0xd9e4ea, 0xf0f0f0], plants: [0x3f7a3c, 0xd0466a, 0xe0b040, 0x5a9a4a] };
 export const lamps = [];
+// boxes in the brick of the building itself are part of its outside wall, and are drawn as that is. The rest is indoors
+const outer = [[], []];
+function skin(t, g, S, dim, brick, look) {
+  const mine = new Map([1, 0.85, 0.9, 0.7].map((k) => [k === 1 ? brick : dim(brick, k), k]));
+  const all = [], b = (d0, d1, l0, l1, y0, y1, c) => { all.push({ a: [Math.min(S * d0, S * d1), y0, Math.min(l0, l1)], b: [Math.max(S * d0, S * d1), y1, Math.max(l0, l1)], c }); };
+  b.done = () => { for (const { a: [x0, y0, z0], b: [x1, y1, z1], c } of settle(all)) {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, k = mine.get(c); if (k === undefined) { g.push(box(w, y1 - y0, d, x, (y0 + y1) / 2, z, c)); continue; }
+    const X = t.faceX + x, Z = t.shopZ + z, of = Math.abs(z) > 8 && C.buildings.find((b) => b.c === t.c && b.r === t.r && Math.abs(b.x - X) < b.w / 2 && Math.abs(b.z - Z) < b.d / 2) || t.of; outer[look ? 1 : 0].push([X, (y0 + y1) / 2, Z, w, y1 - y0, d, 0, k === 1 ? of.color : dim(of.color, k), seedOf(of)]);
+  } }; return b;
+}
 // a dojo: a big mat, wooden men and heavy bags to hit, staffs on the wall
 function dojo(b, g, at, dim) {
   b(1.7, 8.2, -4.2, 4.2, 0.075, 0.1, 0x20262a); for (let i = 0; i < 6; i++) for (let k = 0; k < 8; k++) b(1.75 + i * 1.067 + 0.01, 1.75 + (i + 1) * 1.067 - 0.01, -4.15 + k * 1.0375 + 0.01, -4.15 + (k + 1) * 1.0375 - 0.01, 0.1, 0.125, i === 0 || i === 5 || k === 0 || k === 7 ? 0x2b3136 : (i + k) % 2 ? 0x3f5560 : 0x465d69);
@@ -31,12 +41,11 @@ function dojo(b, g, at, dim) {
 }
 function fit(t) { // measured the way shared/city.js measures: d inward from the street, l along the front
   const L = LOOK[t.name] || PLAIN, r = rng(t.i * 17 + 3), post = t.kind === 'gun', [wall, f1, f2, kind, tab] = L, g = [], S = -t.side, pal = GOODS[kind];
-  const b = (d0, d1, l0, l1, y0, y1, c) => g.push(box(Math.abs(d1 - d0), y1 - y0, Math.abs(l1 - l0), S * (d0 + d1) / 2, (y0 + y1) / 2, (l0 + l1) / 2, c)), at = (d, l) => [S * d, l];
-  const dim = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), low = dim(wall, 0.55), brick = dim(t.color || 0x8f4a36, 0.8);
+  const at = (d, l) => [S * d, l], dim = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), low = dim(wall, 0.55), brick = dim(t.color || 0x8f4a36, 0.8), b = skin(t, g, S, dim, brick);
   // floor in big tiles, walls with a darker lower half, ceiling with beams
   for (let i = 0; i < 9; i++) for (let k = 0; k < 10; k++) b(i * R.D / 9, (i + 1) * R.D / 9, -8 + k * 1.6, -6.4 + k * 1.6, 0, 0.075, (i + k) % 2 ? f1 : f2);
   for (const s of [-1, 1]) { b(0.3, R.D, s * 7.98, s * 8.05, 0, 1.1, low); b(0.3, R.D, s * 7.99, s * 8.05, 1.1, 3.6, wall); b(0.3, R.D, s * 7.95, s * 8, 1.06, 1.14, dim(wall, 0.35)); }
-  b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 1.1, low); b(R.D - 0.01, R.D + 0.05, -8, 8, 1.1, 3.6, dim(wall, 0.9)); b.add = (m) => g.push(m); if (t.tall) upstairs(t, b, wall, f1, brick, dim, r); else b(0, R.D, -8, 8, 3.56, 3.62, 0x4b4a47); if (!t.tall) for (const d of [2.6, 5.6, 11]) b(d - 0.1, d + 0.1, -8, 8, 3.4, 3.58, 0x35332f);
+  b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 1.1, low); b(R.D - 0.01, R.D + 0.05, -8, 8, 1.1, 3.6, dim(wall, 0.9)); b.add = (m) => g.push(m); if (t.tall) upstairs(t, b, wall, f1, brick, dim, r); else b(0.05, R.D, -8, 8, 3.56, 3.62, 0x4b4a47); if (!t.tall) for (const d of [2.6, 5.6, 11]) b(d - 0.1, d + 0.1, -8, 8, 3.4, 3.58, 0x35332f);
   // the front: brick piers, sills and window frames; the glass itself is in client/glass.js
   for (const s of [-1, 1]) {
     b(0, 0.3, s * R.DOOR, s * R.WIN[0], 0, 3, brick); b(0, 0.3, s * R.WIN[1], s * 8, 0, 3, brick); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], 0, R.SILL, dim(brick, 0.85)); b(-0.06, 0.36, s * R.WIN[0], s * R.WIN[1], R.SILL - 0.05, R.SILL + 0.03, DARK);
@@ -58,17 +67,17 @@ function fit(t) { // measured the way shared/city.js measures: d inward from the
   if (t.fac !== 'P') for (let i = 0; i < 9; i++) { const l = (i < 5 ? -1.6 + i * 1.1 : r.range(-1.4, 2.4)) * (t.tall ? 0.35 : 1) - (t.tall ? 1 : 0), s = r.range(0.4, 0.75), y = i < 5 ? 0.07 : 0.62; { const q = C.spot(t, R.D - 0.08 - s / 2, l), z = Math.round(s * 10) / 10; place('carton', q.x, y, q.z, z, z, i < 5 ? 0.56 : 0.4, { ry: (i % 4) * Math.PI / 2, color: r.pick(GOODS.boxes) }); } }
   b(9.3, 9.7, -7.9, -7.4, 0.07, 2, 0x5a6268); b(9.75, 10.15, -7.9, -7.4, 0.07, 2, 0x5a6268);
   if (post) outpost(t, b, g, at, r); if (t.kind === 'hq') { dress(t, b, g, at, r); bay(t, b, g, at, brick, lamps); }
-  const m = new THREE.Mesh(merge(g), roomMat); m.position.set(t.faceX, 0, t.shopZ); m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix();
+  b.done(); const m = new THREE.Mesh(merge(g), roomMat); m.position.set(t.faceX, 0, t.shopZ); m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix();
   for (const [d, l] of [[3.8, -3.4], [3.8, 3.4], [7.3, 0], [11.2, 0.5]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.42, p.z, 0.16, 0.06, 1.7, 0, t.name === 'NIGHT CLUB' ? 0xb060ff : 0xffe2b0]); }
 }
 // the second floor of a base goes on into the buildings at both corners; anybody else has a plain wall there
 function corners(t, b, c, brick, top, dim) {
   const G = C.WING, y = C.FH, W = R.W, H = t.hz, D = R.D; if (!t.wide) { for (const s of [-1, 1]) b(0.3, D, s * 7.97, s * 8.06, y, y + 3.4, c); return; }
   for (const s of [-1, 1]) {
-    b(0, D, s * W, s * H, y - 0.03, y, top); b(0.3, D, s * W, s * (H - 0.3), y + 3.34, y + 3.4, 0x4b4a47); for (const l of [11, 14.3, 18]) b(0.3, D, s * (l - 0.1), s * (l + 0.1), y + 3.18, y + 3.34, 0x35332f); b(D - 0.02, D + 0.05, s * W, s * H, y, y + 3.4, dim(c, 0.9)); b(-0.02, 0.32, s * W, s * H, y - 0.2, y, dim(brick, 0.7));
+    b(0, D, s * W, s * (H - 0.28), y - 0.03, y, top); b(0, D, s * (H - 0.28), s * H, y - 0.04, y, brick); b(0.3, D, s * W, s * (H - 0.3), y + 3.34, y + 3.4, 0x4b4a47); for (const l of [11, 14.3, 18]) b(0.3, D, s * (l - 0.1), s * (l + 0.1), y + 3.18, y + 3.34, 0x35332f); b(D - 0.02, D + 0.05, s * W, s * (H - 0.28), y, y + 3.4, dim(c, 0.9)); b(-0.02, 0.32, s * W, s * H, y - 0.2, y, dim(brick, 0.7));
     // end: along the side street instead of along the front. o0, o1: how far in from the outer face
     const run = (L, from, to, end) => { const p = (o0, o1, a, e, u, v, col) => (end ? b(a, e, s * (H - o0), s * (H - o1), y + u, y + v, col) : b(o0, o1, s * a, s * e, y + u, y + v, col)); let at = from; for (const [a, e] of [...L, [to, to]]) {
-      p(0, 0.28, at, a, 0, 3.4, brick); p(0.28, 0.33, at, a, 0, 3.4, c); at = e; if (e === a) continue; p(0, 0.28, a, e, 0, R.SILL, dim(brick, 0.85)); p(0.28, 0.33, a, e, 0, R.SILL, c); p(0, 0.3, a, e, 3, 3.4, dim(brick, 0.9)); p(-0.06, 0.38, a, e, R.SILL - 0.05, R.SILL + 0.03, DARK); for (const q of [a + 0.04, (a + e) / 2, e - 0.04]) p(0.1, 0.2, q - 0.04, q + 0.04, R.SILL, 3, DARK);
+      p(0, 0.28, at, a, 0, 3.4, brick); p(0.28, 0.33, end ? Math.max(at, 0.29) : at, end ? a : Math.min(a, H - 0.29), 0, 3.4, c); at = e; /* the paint inside stops short of the outer face at the corner */ if (e === a) continue; p(0, 0.28, a, e, 0, R.SILL, dim(brick, 0.85)); p(0.28, 0.33, a, e, 0, R.SILL, c); p(0, 0.3, a, e, 3, 3.4, dim(brick, 0.9)); p(-0.06, 0.38, a, e, R.SILL - 0.05, R.SILL + 0.03, DARK); for (const q of [a + 0.04, (a + e) / 2, e - 0.04]) p(0.1, 0.2, q - 0.04, q + 0.04, R.SILL, 3, DARK);
     } }; run(G.FRONT, W, H, false); run(G.END, 0, D, true);
     if (!t.look) { let at = 0.3; for (const [a, e] of [...G.WAY, [D, D]]) { b(at, a, s * (W - 0.03), s * (W + 0.2), y, y + 3.4, dim(c, 0.88)); at = e; if (e === a) continue; b(a, e, s * (W - 0.03), s * (W + 0.2), y + 2.4, y + 3.4, dim(c, 0.88)); for (const q of [a, e]) b(q - 0.06, q + 0.06, s * (W - 0.07), s * (W + 0.24), y, y + 2.44, DARK); } }
     for (const [d, l] of [[4, 11.2], [4, 17.6], [10, 14.6]]) { const q = C.spot(t, d, s * l); lamps.push([q.x, y + 3.3, q.z, 0.16, 0.06, 1.5, 0, 0xffe2b0]); }
@@ -98,13 +107,13 @@ function upstairs(t, b, wall, f1, brick, dim, r) {
 }
 // a lookout: bare brick and boards, open at the front, with nothing in it but things to get behind
 function fitLook(t) {
-  const r = rng(t.i * 31 + 7), g = [], S = -t.side, dim = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), brick = dim(t.color || 0x8f4a36, 0.8), wall = 0x8a7f72, col = FAC[t.fac].color, b = (d0, d1, l0, l1, y0, y1, c) => g.push(box(Math.abs(d1 - d0), y1 - y0, Math.abs(l1 - l0), S * (d0 + d1) / 2, (y0 + y1) / 2, (l0 + l1) / 2, c));
+  const r = rng(t.i * 31 + 7), g = [], S = -t.side, dim = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), brick = dim(t.color || 0x8f4a36, 0.8), wall = 0x8a7f72, col = FAC[t.fac].color, b = skin(t, g, S, dim, brick, true);
   for (let k = 0; k < 10; k++) b(0, R.D, -8 + k * 1.6, -6.4 + k * 1.6, 0, 0.075, k % 2 ? 0x5e5a54 : 0x67635c); for (const s of [-1, 1]) b(0.3, R.D, s * 7.98, s * 8.05, 0, 3.6, wall); b(R.D - 0.02, R.D + 0.05, -8, 8, 0, 3.6, dim(wall, 0.9));
   for (const s of [-1, 1]) { b(0, 0.3, s * R.DOOR, s * R.WIN[0], 0, 3, brick); b(0, 0.3, s * R.WIN[1], s * 8, 0, 3, brick); b(0, 0.3, s * R.WIN[0], s * R.WIN[1], 0, R.SILL, dim(brick, 0.85)); b(-0.06, 0.36, s * R.WIN[0], s * R.WIN[1], R.SILL - 0.05, R.SILL + 0.03, DARK); b(0.1, 0.2, s * 4.36, s * 4.44, R.SILL, 3, DARK); }
   b(0, 0.3, -8, 8, 3, 3.6, dim(brick, 0.9)); b(-0.06, 0, -7.9, 7.9, 3.12, 3.42, dim(col, 0.7)); b.add = (m) => g.push(m); upstairs(t, b, wall, 0x5e5a54, brick, dim, r);
-  const m = new THREE.Mesh(merge(g), roomMat); m.position.set(t.faceX, 0, t.shopZ); m.castShadow = m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix(); for (const [d, l] of [[4, -4], [4, 4], [10.4, 0]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.36, p.z, 0.16, 0.06, 1.5, 0, 0xffe2b0]); }
+  b.done(); const m = new THREE.Mesh(merge(g), roomMat); m.position.set(t.faceX, 0, t.shopZ); m.castShadow = m.receiveShadow = true; scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix(); for (const [d, l] of [[4, -4], [4, 4], [10.4, 0]]) { const p = C.spot(t, d, l); lamps.push([p.x, 3.36, p.z, 0.16, 0.06, 1.5, 0, 0xffe2b0]); }
 }
-for (const t of C.TILES) fit(t); for (const t of C.lookouts) fitLook(t);
+for (const t of C.TILES) fit(t); for (const t of C.lookouts) fitLook(t); walls(outer[0], false); walls(outer[1]);
 { const m = new THREE.MeshBasicMaterial(); m.color.setScalar(2.2); instances(new THREE.BoxGeometry(1, 1, 1), m, lamps, false); }
 
 // ---- barricades: whatever was lying about ----------------------------------
