@@ -61,7 +61,7 @@ function decideOnFloor(n) {
 }
 const _w = { x: 0, z: 0 };
 export function updateAI(g, n, dt) {
-  if (n.dead) return; n.order.t += dt;
+  if (n.dead) return; if (n.held > 0) { refreshCap(n); return; } n.order.t += dt;
   if (n.downT <= 0) { if (n.riseT > 0) { n.riseT -= dt; if (n.riseT <= 0) { n.onFloor = false; n.floorMode = null; } } else if (n.onFloor || !bodyState(n).canStand) { n.decT -= dt; if (n.decT <= 0) { n.decT = rand(0.6, 1.1); decideOnFloor(n); } } }
   const cap = refreshCap(n); if (n.weapon && (cap === 'helpless' || cap === 'out' || (cap === 'crawl' && (n.w.lungs > 0 || n.blood < 25 || !n.rightOK)))) dropGun(g, n);
   const upright = cap === 'stand' || cap === 'hop', ground = cap === 'groundfire', riding = !!n.car, canScan = !!n.weapon && cap !== 'out' && cap !== 'helpless' && n.downT <= 0, canShoot = !!n.weapon && (upright || ground), canAct = !riding && (upright || cap === 'crawl');

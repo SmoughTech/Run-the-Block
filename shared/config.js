@@ -1,5 +1,5 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-export const VERSION = '0.5.22'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.5.24'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -20,7 +20,7 @@ export const BASE_R = 13; // how close to your headquarters counts as home
 export const RESPAWN = 6, SPAWN_SHIELD = 3, AID_TIME = 3.5, BANDAGE_TIME = 2.6, MAX_BANDAGES = 5, VEST_HP = 160;
 export const SPEED = { run: 5.0, sprint: 7.7, gun: 6.6, aim: 2.6, crouch: 2.5, hop: 2.3, crawl: 0.9, cover: 2.9 };
 
-export const BTN = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, AIM: 32, FIRE: 64, CROUCH: 128, USE: 256, BANDAGE: 512, GIVEUP: 1024, JUMP: 2048, COVER: 4096 };
+export const BTN = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, AIM: 32, FIRE: 64, CROUCH: 128, USE: 256, BANDAGE: 512, GIVEUP: 1024, JUMP: 2048, COVER: 4096, KICK: 8192 };
 export const CAPS = ['stand', 'hop', 'kneel', 'floored', 'groundfire', 'rising', 'crawl', 'helpless', 'out', 'dead'];
 export const capIdx = Object.fromEntries(CAPS.map((c, i) => [c, i]));
 

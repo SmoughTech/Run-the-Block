@@ -2,6 +2,7 @@
 // shared/rig.js; this file dresses it, damages it and smooths it.
 import * as THREE from 'three';
 import { PARTS, PART_NAMES, FAC, WEAPONS, WEAPON_BY_ID, stowRead, clamp, angDiff, rankName } from '../shared/config.js';
+import { MOVES } from '../shared/fight.js';
 import { buildSkeleton, pose, limbOK, giveFeet, giveHands, GUN } from '../shared/rig.js';
 import { ROLL_T, mantleT, STOMP_T, cameraAt, eyeHeight, CAR_EYE, CAR_FAR } from '../shared/move.js';
 import { cast3D, paved, ledge } from '../shared/city.js';
@@ -88,12 +89,13 @@ export class Person {
       const h = this.yaw + this.md, vx = Math.sin(h) * this.speed, vz = Math.cos(h) * this.speed, k = Math.min(1, dt * 9), s = Math.sin(this.yaw), c = Math.cos(this.yaw), ax = clamp((vx - this.vx) / Math.max(dt, 0.004), -40, 40), az = clamp((vz - this.vz) / Math.max(dt, 0.004), -40, 40), on = this.seat < 0 && this.rollK < 0 && this.mant < 0 && !this.air ? 1 : 0; this.vx = vx; this.vz = vz; this.was.x = this.x; this.was.z = this.z; rig.acc.x += ((ax * c - az * s) * on - rig.acc.x) * k; rig.acc.z += ((ax * s + az * c) * on - rig.acc.z) * k;
     }
     if (this.air) this.flew = Math.max(this.flew || 0, this.y); else if (this.flew) { if (this.cap === 'stand') { rig.height.v -= 1.6 + this.flew; if (dist < 30) play('land', this, 0.8); } this.flew = 0; }
-    if (this.rollK >= 0 && !this.tumbled) { this.tumbled = true; if (dist < 30) play('roll', this); } else if (this.rollK < 0) this.tumbled = false;
+    if (this.rollK >= 0.4 && !this.tumbled) { this.tumbled = true; if (dist < 30) play('roll', this); } else if (this.rollK < 0) this.tumbled = false;
     this.dragging = !!(f & F.DRAG) && !this.x3; this.stompK = this.x3 && this.cap === 'stand' ? Math.min(0.999, Math.max(0, this.stompK) + dt / STOMP_T) : -1; if (this.x3 && this.cap !== 'stand') this.speed = 0;
     if (this.x3 && this.cap !== 'stand' && dist < 25) { const m = Math.hypot(this.x - (this.sx ?? this.x), this.z - (this.sz ?? this.z)); this.sx = this.x; this.sz = this.z; this.scrape = (this.scrape || 0) + (m < 1 ? m : 0); if (this.scrape > 0.7) { this.scrape = 0; play('step', this, 0.3); } }
     this.setGun(WEAPON_BY_ID[this.wid]); this.hang(); const rt = f & F.READY ? 1 : f & F.HALF ? 0.5 : 0.05; if (!this.me) this.ready += (rt - this.ready) * Math.min(1, dt * 12);
     this.crouch = !!(f & F.CROUCH); this.gut = !!(f & F.GUT); this.dazed = !!(f & F.DAZED); this.weak = !!(f & F.WEAK); this.lungs = f & F.LUNGS ? 1 : 0; this.panic = !!(f & F.PANIC); this.legsDead = !!(f & F.LEGSDEAD); this.floorDir = f & F.FACEDOWN ? 1 : -1; this.busy = !!(f & F.BUSY); this.leftOK = limbOK(rig.limbs.armL); this.rightOK = limbOK(rig.limbs.armR); this.vest.visible = !!(f & F.VEST) && !this.look.vested; this.sack.visible = !!(f & F.CARRY);
     if (this.hurtPart && !this.weapon) { this.clutch = this.clutch || V(); this.clutch.copy(this.hurtPart.lp); this.hurtPart.node.localToWorld(this.clutch); rig.j.chest.g.worldToLocal(this.clutch); this.clutch.z += 0.03; } else this.clutch = null;
+    if (this.guardT > 0) this.guardT -= dt; if (this.fk) { const M = MOVES[this.fk], at = Math.max(0.001, M.hit - 0.2), was = this.fT; this.fT += dt; if (!M.grab && was < at && this.fT >= at && dist < 36) play(/K|low|run/.test(M.how) ? 'kick' : 'swing', this); if (this.fT >= MOVES[this.fk].T || this.cap !== 'stand') { this.fk = null; this.fh = null; this.fdone = false; } }
     this.lookAlong(dt); pose(this, rig, Math.min(dt, 1 / 30), false); this.fall(dt); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
     this.ring.visible = this.fac !== 'C' && this.cap !== 'dead' && !this.me && this.seat < 0; this.ring.position.y = 0.1 - this.y - (rig.lift || 0); if (rig.gait.tap) { rig.gait.tap = false; if (dist < 12) play('step', this, 0.16); }
     if (this.plate) { this.plate.visible = this.cap !== 'dead'; this.plate.position.y = rig.height.p + 1.18; }
@@ -144,6 +146,8 @@ export class Person {
     if (this.rig.height.p < 0.3 && this.pool < 40) { this.poolT -= dt; if (this.poolT <= 0) { this.poolT = 0.4; this.pool++; const r = 0.1 + this.pool * 0.012; this.rig.parts.pelvis.node.getWorldPosition(_w); splat(_w.x + rand(-r, r) * 1.5, _w.z + rand(-r, r) * 1.5, 0.08 + this.pool * 0.007); } }
   }
   swing() { this.swingK = 0.001; }
+  // a move: his own, or (done) one that is being done to him. h: which way it goes, when that is fixed
+  strike(k, h = null, done = false) { this.fk = k; this.fT = 0; this.fh = h; this.fdone = done; this.guardT = done ? 0 : 4; this.rig.fw = 0; if (MOVES[k].grab && !done) play('grab', this); }
   shot(type) { if (WEAPONS[type].melee) { this.swing(); return; } this.recoil = Math.min(0.5, this.recoil + WEAPONS[type].recoil * 7); if (type === 'shotgun') this.pumpK = 0.001; }
   dispose() { scene.remove(this.rig.root); this.body.skeleton.dispose(); if (this.body.material !== cleanMat) this.body.material.dispose(); this.gore?.geometry.dispose(); if (this.body.geometry !== this.look.body) this.body.geometry.dispose(); if (this.plate) { this.plate.material.map.dispose(); this.plate.material.dispose(); } }
 }

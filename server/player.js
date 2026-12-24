@@ -1,5 +1,7 @@
 // A connected player: what they own, what they press, what they are allowed to do.
 import { grab } from './drag.js';
+import { fightStep, grapple, learn } from './fight.js';
+import { moveSlow } from '../shared/fight.js';
 import { fxOf, change, profileMsg, rec } from './progress.js';
 import { levelOf } from '../shared/classes.js';
 import { los2D } from '../shared/city.js';
@@ -71,13 +73,15 @@ export class Human {
     const c = g.cars.trunk(a); if (c) { lid(g, c, true); if (!load(g, c, 'i:supplies', 1)) { this.say('That trunk is full', 'warn'); return; } this.setDown(false); this.say(`In the trunk: ${bigs(c)} of ${TRUNK}`, 'good'); return; } this.setDown();
   }
   lostGun(type) { delete this.owned[type]; this.dirty = true; }
-  equip(type) {
-    const a = this.actor; if (!a || a.dead || !this.owned[type] || a.weapon === type) return; if (a.crate) { this.drawn = null; this.setDown(); } if (!a.rightOK && !WEAPONS[type].side) { this.say('You need your right arm for that', 'warn'); return; }
+  // bare hands: whatever he holds goes away
+  holster() { const a = this.actor; if (!a || a.dead || a.car || !a.weapon) return; a.weapon = null; a.reloadT = 0; a.reloadK = -1; this.cool = 0.2; this.dirty = true; }
+  equip(type, now = false) {
+    const a = this.actor; if (a?.held > 0 && !now) return; if (!a || a.dead || !this.owned[type] || a.weapon === type) return; if (a.crate) { this.drawn = null; this.setDown(); } if (!a.rightOK && !WEAPONS[type].side) { this.say('You need your right arm for that', 'warn'); return; }
     a.weapon = type; a.reloadT = 0; this.cool = 0.35; this.dirty = true;
   }
   reload() { const a = this.actor, o = a && this.owned[a.weapon]; if (!o || a.dead || a.reloadT > 0 || this.res(a.weapon) <= 0 || o.mag >= this.mag(a.weapon)) return; a.reloadT = this.reloadTime(a.weapon); this.dirty = true; }
   reloadTime(w) { const a = this.actor; return WEAPONS[w].reload * (a.leftOK && a.rightOK && !a.drag ? 1 : 1.8) * (this.up.hands ? 0.67 : 1); }
-  grab() { const a = this.actor; if (a?.crate) { this.setDown(); return; } if (!a || a.dead || a.car || this.g.time - (this.grabAt || -9) < 0.3) return; this.grabAt = this.g.time; const why = grab(this.g, a); if (why) this.say(why, 'warn'); }
+  grab() { const a = this.actor; if (a?.crate) { this.setDown(); return; } if (!a || a.dead || a.car || this.g.time - (this.grabAt || -9) < 0.3) return; this.grabAt = this.g.time; const had = !!a.drag, why = grab(this.g, a) || (!had && !a.drag ? grapple(this, this.lastB) : null); if (why) this.say(why, 'warn'); }
   car() { const a = this.actor; if (!a || a.dead || a.crate || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
   take() {
     const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { useLab(this); return; } this.collect(p);
@@ -103,6 +107,7 @@ export class Human {
   }
   buy(item) {
     if (item.startsWith('c:')) { this.carBuy(item); return; }
+    if (item.startsWith('mv:')) { learn(this, item.slice(3)); return; }
     if (item === 'sell') { deal(this); return; } if (item.startsWith('lab:')) { setUp(this, item.slice(4)); return; }
     const a = this.actor, wares = item.startsWith('i:') && Object.hasOwn(ITEMS, item.slice(2)) ? ITEMS[item.slice(2)] : null, garage = wares?.group === 'Car', t = garage || (item === 'i:tools' && this.bay()) ? this.bay() : this.shopTile(); if (!t) return; if (Object.hasOwn(UPGRADES, item)) { const U = UPGRADES[item]; if (this.up[item]) return; if (this.cash < U.price) { this.say(`Not enough money: that is $${U.price}`, 'warn'); return; } this.cash -= U.price; this.up[item] = 1; this.dirty = true; this.say(`${U.name}: yours until the war ends`, 'good'); return; }
     if (item.startsWith('i:')) { const id = item.slice(2), I = Object.hasOwn(ITEMS, id) && ITEMS[id]; if (!I || !I.price) return; if (this.level < I.lvl) { this.say(`${I.name}: unlocks at level ${I.lvl}`, 'warn'); return; } if (this.cash < I.price) { this.say(`Not enough money: that is $${I.price}`, 'warn'); return; } if (I.keep && count(this, id)) return; if (id === 'supplies') { if (a.crate) this.say('Your arms are full. Put that one in a car first', 'warn'); else if (this.lift()) this.cash -= I.price; return; } if (!this.fitsIn(id, I.pack || 1)) { this.say('Your pockets are full', 'warn'); return; } put(this.inv, id, I.pack || 1); this.cash -= I.price; this.dirty = true; return; }
@@ -139,7 +144,7 @@ export class Human {
     if (this.fx.has('spot') && a.aim > 0.5) { const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw); for (const m of g.actors) { if (m.fac === a.fac || m.fac === 'C' || m.dead) continue; const dx = m.x - a.x, dz = m.z - a.z, d = Math.hypot(dx, dz); if (d < 90 && dx * fx + dz * fz > d * 0.985 && los2D(a.x, a.z, m.x, m.z)) m.spotT = g.time + 8; } }
   }
   body() { const a = this.actor; return { cap: a.cap, slow: this.slow(), armed: !!a.weapon, busy: a.busy || !!a.drag || !!a.crate || a.stomp > 0 }; }
-  slow() { const a = this.actor; if (a.dragger || a.stomp > 0 || a.stomped > 0) return 0; return Math.round(100 * (this.up.shoes ? 1.08 : 1) * (this.fx.has('fast') ? 1.05 : 1) * (WEAPONS[a.weapon]?.slow || 1) * (this.heavy && a.vest > 0 ? 0.93 : 1) * (a.riot ? 0.85 : 1) * (this.buff.amph ? 1.18 : this.buff.crash ? 0.8 : 1) * (this.buff.mix ? 1.12 : 1) * (this.buff.weed ? 0.96 : 1) * (a.bag && !this.fx.has('haul') ? 0.93 : 1) * (a.crate ? 0.8 : 1) * (a.drag && !this.fx.has('rush') ? 0.48 : 1) * (a.blood < 60 && !this.buff.pain ? 0.8 : 1) * ((a.w.gut || a.w.heart) && !this.buff.pain ? 0.6 : 1) * (a.stun > 0 ? 0.6 : 1) * (a.busy ? 0.35 : 1) * (a.w.lungs ? 0.6 : 1)) / 100; }
+  slow() { const a = this.actor; if (a.dragger || a.stomp > 0 || a.stomped > 0 || a.held > 0) return 0; return Math.round(100 * (a.act === 'fly' && this.fight?.done ? 0.1 : moveSlow(a.act)) * (this.up.shoes ? 1.08 : 1) * (this.fx.has('fast') ? 1.05 : 1) * (WEAPONS[a.weapon]?.slow || 1) * (this.heavy && a.vest > 0 ? 0.93 : 1) * (a.riot ? 0.85 : 1) * (this.buff.amph ? 1.18 : this.buff.crash ? 0.8 : 1) * (this.buff.mix ? 1.12 : 1) * (this.buff.weed ? 0.96 : 1) * (a.bag && !this.fx.has('haul') ? 0.93 : 1) * (a.crate ? 0.8 : 1) * (a.drag && !this.fx.has('rush') ? 0.48 : 1) * (a.blood < 60 && !this.buff.pain ? 0.8 : 1) * ((a.w.gut || a.w.heart) && !this.buff.pain ? 0.6 : 1) * (a.stun > 0 ? 0.6 : 1) * (a.busy ? 0.35 : 1) * (a.w.lungs ? 0.6 : 1)) / 100; }
   command(c) {
     const g = this.g, a = this.actor, b = c.b, pressed = b & ~this.lastB; this.lastB = b; this.ack = c.seq; a.yaw = c.yaw; a.pitch = c.pitch; if (a.car) a.crouch = false;
     const st = bodyState(a), aimDown = !!(b & BTN.AIM); if (!st.canStand) { a.floorMode = aimDown && a.weapon ? 'fire' : 'crawl'; } refreshCap(a);
@@ -148,13 +153,14 @@ export class Human {
     if (a.car) { a.pb = b; if (a.seat === 0) g.cars.drive(a.car, b); if (a.car) g.cars.place(a); a.aim += ((aimDown && this.canDriveBy() ? 1 : 0) - a.aim) * Math.min(1, DT * 11); }
     else { const fell = -a.vy; stepMove(a, c, this.body(), DT); a.crouch = ducked(a, b, a.cap); if (fell > 10 && !a.vy && !a.mt && a.shield <= 0) this.land(fell - 10); if (a.dead) return; a.x += a.kx * DT; a.z += a.kz * DT; if (Math.abs(a.kx) + Math.abs(a.kz) > 1) collide(a, 0.38); a.speed = Math.hypot(a.vx, a.vz); if (a.speed > 0.2) a.md = Math.atan2(a.vx, a.vz) - a.yaw; if (a.roll > 0) a.md = a.ra - a.yaw; if (a.mt > 0) a.md = Math.atan2(a.tx - a.ox, a.tz - a.oz) - a.yaw; }
     a.ph += a.cap === 'hop' ? (a.speed > 0.3 ? 8.5 : 0) * DT : a.cap === 'crawl' ? a.speed * 5.5 * DT : phaseStep(a.speed, DT);
+    fightStep(this, b, pressed); // fists and feet
     // hands
     const sprint = isSprint(b) && a.speed > SPEED.run + 0.4 && !a.cov, W = WEAPONS[a.weapon], o = this.owned[a.weapon]; this.cool -= DT; this.hip = Math.max(0, this.hip - DT); this.bloom = bloomRest(this.bloom, DT);
     const mode = aimDown ? 0 : blindMode(a, a.yaw); if (mode) { this.hip = 0; if ((b & BTN.FIRE) && mode > 0) this.blindT = 0.5; } this.blindT = Math.max(0, (this.blindT || 0) - DT); a.blind = mode > 0 && this.blindT > 0; if (a.blind) a.top = blindTop(a);
     const rdy = a.car ? (this.canDriveBy() && (aimDown || this.hip > 0) ? 1 : 0) : (sprint && this.hip <= 0) || a.roll > 0 || a.mt > 0 ? 0 : tucked(a) && !aimDown && !(this.hip > 0) ? 0.5 : 1; a.ready += (rdy - a.ready) * Math.min(1, DT * 12);
     if (!this.job) this.workHands(b);
     if (a.reloadT > 0) { a.reloadT -= DT; const T = W ? this.reloadTime(a.weapon) : 1; a.reloadK = clamp(1 - a.reloadT / T, 0, 1); if (a.reloadT <= 0 && o) { const n = Math.min(this.mag(a.weapon) - o.mag, this.res(a.weapon)); o.mag += n; if (W.ammo) takeOut(this, W.ammo, n); else o.res -= n; this.dirty = true; } } else a.reloadK = -1;
-    if ((b & BTN.FIRE) && W && o && !a.busy && !this.job && !(a.stomp > 0) && (!sprint || W.melee) && (mode === 0 || (mode > 0 && !W.rocket) || W.melee) && this.canDriveBy() && canUseGun(a.cap, a) && a.reloadT <= 0 && this.cool <= 0 && (W.auto || (pressed & BTN.FIRE))) { if (W.melee) { this.cool = W.rate; a.shield = 0; melee(this, W); } else if (o.mag <= 0) this.reload(); else this.shoot(c, W, o); }
+    if ((b & BTN.FIRE) && W && o && !a.act && !(a.held > 0) && !a.busy && !this.job && !(a.stomp > 0) && (!sprint || W.melee) && (mode === 0 || (mode > 0 && !W.rocket) || W.melee) && this.canDriveBy() && canUseGun(a.cap, a) && a.reloadT <= 0 && this.cool <= 0 && (W.auto || (pressed & BTN.FIRE))) { if (W.melee) { this.cool = W.rate; a.shield = 0; melee(this, W); } else if (o.mag <= 0) this.reload(); else this.shoot(c, W, o); }
     if ((b & BTN.GIVEUP) && !st.canStand) { this.act = this.actKind === 'give' ? this.act + DT / 1.5 : 0; this.actKind = 'give'; if (this.act >= 1) { this.act = 0; kill(g, a, null, 'gave up'); } }
     else if (this.actKind === 'give') { this.actKind = null; this.act = 0; }
   }
@@ -190,7 +196,7 @@ export class Human {
   }
   canDriveBy() { const a = this.actor; const W = WEAPONS[a.weapon]; return !a.car || (!W?.melee && !W?.rocket && (a.seat > 0 || !W?.long || this.fx.has('heavy'))); } // at the wheel you have one hand for a gun
   mine() { // private state, sent when it changes
-    const a = this.actor; return { t: 'me', cash: Math.floor(this.cash), xp: this.profile.xp, o: this.fit, maxb: this.maxBand(), inv: shown(this), job: this.job?.label || '', riot: a?.riot ? 1 : 0, disg: this.disg ? 1 : 0, buff: Object.entries(this.buff).map(([k, t]) => [k, Math.max(0, Math.round((t - this.g.time) * 10) / 10)]), guns: Object.fromEntries(Object.entries(this.owned).map(([k, o]) => [k, { mag: o.mag, res: this.res(k) }])), crate: a?.crate ? 1 : 0, up: Object.keys(this.up), gun: a ? a.weapon : null, band: this.bandages, crew: this.squad.map((n) => [n.id, n.weapon ? WEAPONS[n.weapon].id : 0, Math.round(n.blood)]), vote: this.vote,
+    const a = this.actor; return { t: 'me', cash: Math.floor(this.cash), xp: this.profile.xp, mv: this.profile.mv || [], o: this.fit, maxb: this.maxBand(), inv: shown(this), job: this.job?.label || '', riot: a?.riot ? 1 : 0, disg: this.disg ? 1 : 0, buff: Object.entries(this.buff).map(([k, t]) => [k, Math.max(0, Math.round((t - this.g.time) * 10) / 10)]), guns: Object.fromEntries(Object.entries(this.owned).map(([k, o]) => [k, { mag: o.mag, res: this.res(k) }])), crate: a?.crate ? 1 : 0, up: Object.keys(this.up), gun: a ? a.weapon : null, band: this.bandages, crew: this.squad.map((n) => [n.id, n.weapon ? WEAPONS[n.weapon].id : 0, Math.round(n.blood)]), vote: this.vote,
       parts: a ? PART_NAMES.map((n) => (a.parts[n].state ? -a.parts[n].state : Math.round(100 * Math.max(0, a.parts[n].hp) / PARTS[n].hp))) : null, w: a ? Object.keys(a.w).filter((k) => a.w[k]).concat(a.pelvisBroken ? ['pelvis'] : []) : [], wanted: a ? Math.ceil(a.wantedT) : 0 };
   }
 }

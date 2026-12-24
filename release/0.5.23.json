@@ -1,10 +1,10 @@
 {
-  "version": "0.5.22",
+  "version": "0.5.23",
   "server": "http://64.177.44.187",
   "game": {
-    "url": "https://raw.githubusercontent.com/SmoughTech/Run-the-Block/main/release/game-0.5.22.zip",
-    "sha256": "8b595e0f01b564d8728d58a61b4a526a766fe0ad53e395e2b23e0ff985846c28",
-    "size": 3243113
+    "url": "https://raw.githubusercontent.com/SmoughTech/Run-the-Block/main/release/game-0.5.23.zip",
+    "sha256": "b23a62857d0877c223c478cda2005549c7f7b8379c678d17019e5b3991236b23",
+    "size": 3243503
   },
   "runtime": {
     "version": "45.8.2",

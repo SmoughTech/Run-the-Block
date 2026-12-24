@@ -1,4 +1,5 @@
 // Everything drawn over the game. Reads state, never decides anything.
+import { MOVES, knows, howTo } from '../shared/fight.js';
 import { fitName, levelOf } from '../shared/classes.js';
 import { ITEMS, LABS } from '../shared/items.js';
 import { CAR_PRICE, fixCost } from '../shared/car.js';
@@ -71,7 +72,14 @@ function garage(S, { home, car }) {
   for (const k in ITEMS) { const I = ITEMS[k], lk = levelOf(m.xp) < I.lvl; if ((I.group === 'Car' || k === 'tools') && I.price) L.push(['i:' + k, I.name + (cnt(k) ? ` (${cnt(k)})` : ''), lk ? `Unlocks at level ${I.lvl}` : I.about, I.price, lk || (I.keep && cnt(k))]); } return L;
 }
 const goods = (L, cash) => set($('goods'), L.map(([k, n, d, p, off]) => n === undefined ? `<h3>${k}</h3>` : `<button data-i="${k}" ${off || cash < p ? 'disabled' : ''}><b>${n}</b>${d}<em>${p ? '$' + p : ''}</em></button>`).join(''));
+// the dojo: every move there is, how it is done, and what it costs to learn
+function dojo(S, { t }) {
+  const m = S.me, off = S.world.tiles[t.i][0] === S.fac, L = []; for (const [head, on] of [['Punches and kicks', (M) => !M.grab], ['Grabs: press G close to somebody, with bare hands', (M) => M.grab]]) {
+    L.push([head]); for (const k in MOVES) { const M = MOVES[k]; if (!on(M)) continue; const got = knows(m.mv, k), lk = levelOf(m.xp) < M.lvl, cost = Math.round(M.price * (off ? 0.75 : 1)); L.push(['mv:' + k, M.name, `<i>${howTo(k)}</i><br>${got ? (M.price ? 'Learned. ' : '') + M.about : lk ? `Unlocks at level ${M.lvl}` : M.about}`, got ? 0 : cost, got || lk]); }
+  } return L;
+}
 export function shop(S, t) {
+  if (t.lessons) { $('shopname').textContent = 'Dojo'; $('shopcash').textContent = money(S.me.cash); goods(dojo(S, t), S.me.cash); return; }
   if (t.bay) { $('shopname').textContent = 'Garage'; $('shopcash').textContent = money(S.me.cash); goods(garage(S, t), S.me.cash); return; }
   const m = S.me, alive = S.self; $('shopname').textContent = t.name[0] + t.name.slice(1).toLowerCase(); $('shopcash').textContent = money(m.cash); const holds = S.world.tiles.some((q, i) => TILES[i].kind === 'gun' && q[0] === S.fac), L = [];
   const worth = (m.inv || []).reduce((s, [k, n]) => s + (ITEMS[k].sell || 0) * n, 0); if (t.kind === 'hq') { L.push(['Sell']); L.push(['sell', 'Sell your drugs', worth ? (S.fac === 'P' ? 'Hand them in for half their value' : `Worth $${worth}. Your gang takes 40%, your party splits the rest`) : 'Carry product here from a facility', 0, !worth]); }

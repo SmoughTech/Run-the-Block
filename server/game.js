@@ -3,6 +3,7 @@ import { gatesTick, resetGates } from './gates.js';
 import { rec, clockIn } from './progress.js';
 import { hangStart, hangTick } from './hang.js';
 import { dragTick } from './drag.js';
+import { fightTick } from './fight.js';
 import { DT, WEAPONS, FAC, CREW_MIN, rivalOf, WIN_HOLD, rankOf, rankName, BASE_R, BAG_CUT, JOB_CUT, TEAM_GOAL } from '../shared/config.js';
 import { levelOf, XP_RATE, XP_SPEEDS } from '../shared/classes.js';
 import { TILES, tileAt, streetPoint, homeOf, groundAt } from '../shared/city.js';
@@ -99,7 +100,7 @@ export class Game {
     this.time += DT; this.tickN++; const A = this.actors; for (const h of this.humans.values()) h.tick();
     for (const a of A) { hurtTimers(this, a, DT); if (!a.human) updateAI(this, a, DT); else refreshCap(a); }
     for (let i = 0; i < A.length; i++) { const a = A[i]; if (a.dead || a.car || a.y > 0.5 || a.cap === 'crawl') continue; for (let k = i + 1; k < A.length; k++) { const b = A[k], dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.7 || dx < -0.7 || dz > 0.7 || dz < -0.7 || b.dead || b.car || b.y > 0.5) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 0.001) { const s = (0.7 - d) / d * 0.5; if (!a.human) { a.x -= dx * s; a.z -= dz * s; } if (!b.human) { b.x += dx * s; b.z += dz * s; } } } }
-    this.cars.tick(); gatesTick(this, DT); dragTick(this); flingTick(this); itemsTick(this); tossTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
+    this.cars.tick(); gatesTick(this, DT); dragTick(this); fightTick(this); flingTick(this); itemsTick(this); tossTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
     for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.gone) { dropClaim(this, a); if (a.car) { const c = a.car; this.cars.leave(a); if (a.fac === 'C') c.idle = 1e3; } if (a.bag || a.crate) this.dropBag(a); if (a.boss) leaveSquad(this, a); A.splice(i, 1); this.byId.delete(a.id); continue; } const s = snapshotPose(a); s.ms = this.ms; a.hist.push(s); if (a.hist.length > 18) a.hist.shift(); }
   }
   director() {

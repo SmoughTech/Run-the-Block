@@ -5,12 +5,12 @@ import { BTN, SPEED, WEAPONS, clamp } from './config.js';
 import { collide, castBoxes, castCover, cast3D, groundAt, roomOf, inside, ledge, storey, depthIn, FH, ROOM } from './city.js';
 import { ROOF } from './carshape.js';
 
-export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.62, ROLL_REST = 0.3, DOUBLE_TAP = 0.32, HUG = 0.43, PEEK = 0.8;
+export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.86, ROLL_REST = 0.25, DIR_TAP = 0.26, DOUBLE_TAP = 0.32, HUG = 0.43, PEEK = 0.8;
 const GRAB = 3.4, SLIDE = 9;
 // cov: 0 none, 1 tall cover, 2 low cover. ca: the way the cover faces. cs: -1/1 at its end on that side.
 // et: how long you have been trying to leave. pk: how far you are leaning out. roll > 0 rolling, < 0 getting over it.
-export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, pb: 0, sh: 1, sd: 1, dk: 0, ch: 0, mt: 0, mk: 0, mh: 0, nt: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0 });
-export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, pb: s.pb, sh: s.sh, sd: s.sd, dk: s.dk, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, nt: s.nt, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
+export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim: 0, cov: 0, ca: 0, cs: 0, et: 0, pk: 0, roll: 0, ra: 0, tap: 0, tt: 0, tb: 0, pb: 0, sh: 1, sd: 1, dk: 0, ch: 0, mt: 0, mk: 0, mh: 0, nt: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0 });
+export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, tt: s.tt, tb: s.tb, pb: s.pb, sh: s.sh, sd: s.sd, dk: s.dk, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, nt: s.nt, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
 export const isSprint = (b) => !!(b & BTN.SPRINT) && !!(b & BTN.FWD) && !(b & (BTN.AIM | BTN.CROUCH | BTN.BANDAGE | BTN.USE | BTN.FIRE));
 // dk: ducked while in cover, which Ctrl switches. Out of cover he is down for as long as Ctrl or C is held; a tap of Ctrl is too short to count, so a roll does not start with a dip.
 const DUCK_AFTER = 0.12, held = (s, b) => !!(b & BTN.COVER) && s.roll <= 0 && s.tap < DOUBLE_TAP - DUCK_AFTER;
@@ -61,13 +61,15 @@ export function stepMove(s, c, body, dt) {
   if (b & BTN.RIGHT) { mx -= fz; mz += fx; } if (b & BTN.LEFT) { mx += fz; mz -= fx; }
   const l = Math.hypot(mx, mz); if (l > 0) { mx /= l; mz /= l; }
   const floor = groundAt(s.x, s.z, s.y), ground = s.vy <= 0 && s.y <= floor + 0.02, able = stand && ground && !body.busy;
-  s.tap = Math.max(0, s.tap - dt); if (s.roll < 0) s.roll = Math.min(0, s.roll + dt);
+  s.tap = Math.max(0, s.tap - dt); s.tt = Math.max(0, s.tt - dt); if (s.roll < 0) s.roll = Math.min(0, s.roll + dt);
   if (!stand) { s.cov = 0; s.pk = 0; s.roll = Math.min(0, s.roll); }
   if (s.mt > 0) { if (stand) { overIt(s, dt); s.aim += -s.aim * Math.min(1, dt * 11); return; } s.mt = s.mk = 0; }
-  // ---- one key: a tap takes cover, or ducks and stands up in it; twice rolls; held in the open, it keeps you down. Moving away leaves cover.
+  // ---- one key: a tap takes cover, or ducks and stands up in it; held in the open, it keeps you down. Moving away leaves cover.
+  // the same direction tapped twice: he dives that way, and rolls
+  const way = pressed & (BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT);
+  if (way) { if (s.tt > 0 && s.tb === way && able && s.roll === 0 && l > 0) { s.ra = Math.atan2(mx, mz); s.roll = ROLL_T; s.cov = 0; s.pk = 0; s.tt = 0; } else { s.tt = DIR_TAP; s.tb = way; } }
   if ((pressed & BTN.COVER) && able && s.roll <= 0) {
-    if (s.tap > 0 && s.roll === 0) { s.ra = l > 0 ? Math.atan2(mx, mz) : s.cov ? s.ca : c.yaw; s.roll = ROLL_T; s.cov = 0; s.pk = 0; s.tap = 0; }
-    else {
+    {
       s.tap = DOUBLE_TAP;
       if (s.cov) s.dk = s.dk ? 0 : 1;
       else { const h = castCover(s.x, s.z, fx, fz, GRAB, s.y) || (l > 0 && castCover(s.x, s.z, mx, mz, GRAB, s.y)); if (h) { s.cov = h.low ? 2 : 1; s.dk = h.low ? 1 : 0; s.ch = h.h; s.ca = Math.atan2(h.nx, h.nz); s.cs = 0; s.et = -0.35; s.pk = 0; } }
@@ -89,7 +91,7 @@ export function stepMove(s, c, body, dt) {
   else if (cap === 'hop') top = SPEED.hop; else if (cap === 'crawl') top = SPEED.crawl;
   top *= body.slow;
   if (s.roll > 0) {
-    s.roll = s.roll - dt; const v = 7.6 * Math.min(1, 0.35 + s.roll / ROLL_T * 1.4) * Math.max(0.6, body.slow); s.vx = Math.sin(s.ra) * v; s.vz = Math.cos(s.ra) * v; if (s.roll <= 0) s.roll = -ROLL_REST;
+    s.roll = s.roll - dt; const v = (4.4 + 3.6 * Math.min(1, Math.max(0, s.roll / ROLL_T * 2.2 - 0.5))) * Math.max(0.6, body.slow); s.vx = Math.sin(s.ra) * v; s.vz = Math.cos(s.ra) * v; if (s.roll <= 0) s.roll = -ROLL_REST;
   } else if (s.cov) hug(s, mx, mz, l > 0, aiming, body.slow, dt);
   else { const k = Math.min(1, dt * (ground ? (cap === 'floored' ? 3.2 : l > 0 ? 9.5 : 12) : cap === 'floored' ? 0.6 : 2.2)); s.vx += (mx * top - s.vx) * k; s.vz += (mz * top - s.vz) * k; }
   s.x += s.vx * dt; s.z += s.vz * dt; collide(s, 0.38);

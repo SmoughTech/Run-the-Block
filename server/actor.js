@@ -36,7 +36,7 @@ export function refreshCap(a) {
   if (a.onFloor) return (a.cap = (a.floorMode === 'fire' && a.weapon) ? 'groundfire' : a.riseT > 0 ? 'rising' : 'floored');
   return (a.cap = b.legs === 1 ? 'hop' : (a.fac === 'C' && a.cowerT > 0) ? 'kneel' : 'stand');
 }
-export const fighting = (m) => !m.dead && !!m.weapon && m.cap !== 'out';
+export const fighting = (m) => !m.dead && (!!m.weapon || (!!m.fists && (m.cap === 'stand' || m.cap === 'hop'))) && m.cap !== 'out'; // a player with bare hands is still in it, for as long as he is on his feet
 export const fit = (m) => fighting(m) && (m.cap === 'stand' || m.cap === 'hop');
 
 export function flagsOf(a) {
@@ -59,7 +59,7 @@ export const xfOf = (a) => (a.riot ? 1 : 0) | (a.human && a.human.inv.some((s) =
 export const rollK = (a) => (a.roll > 0 ? 1 - a.roll / ROLL_T : -1);
 // Thrown through the air: a player's own movement carries him, everybody else and every body is carried here
 export function launch(a, vx, vy, vz) {
-  if (a.car || a.dragger || a.stomped > 0) return; a.y = Math.max(a.y || 0, 0.08); a.vy = vy; a.cov = a.pk = a.mt = 0; a.roll = Math.min(0, a.roll || 0); if (a.human && !a.dead) { a.vx = vx; a.vz = vz; } else { a.fl = true; a.fx = vx; a.fz = vz; }
+  if (a.car || a.dragger || a.stomped > 0 || a.held > 0) return; a.y = Math.max(a.y || 0, 0.08); a.vy = vy; a.cov = a.pk = a.mt = 0; a.roll = Math.min(0, a.roll || 0); if (a.human && !a.dead) { a.vx = vx; a.vz = vz; } else { a.fl = true; a.fx = vx; a.fz = vz; }
 }
 export function flingTick(g) {
   for (const a of g.actors) {

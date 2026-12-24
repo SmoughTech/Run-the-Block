@@ -94,6 +94,7 @@ export function inside(x, z, y = 0) {
 // the same, but a lookout does not count: it is near the base, not part of it
 export const homeOf = (x, z, y = 0) => { const r = inside(x, z, y); return r && !r.look ? r : null; };
 // the craps machine stands where other places have a table
+export const DUMMIES = [[3.2, -5.6], [5.4, -5.9], [7.4, -5.6]], BAGS = [[3.4, 5.4], [6.6, 5.4]]; // in a dojo: [inward, along] of what there is to hit
 export const machine = (t) => spot(t, (ROOM.TABLE[0] + ROOM.TABLE[1]) / 2, (ROOM.TABLE[2] + ROOM.TABLE[3]) / 2), SEAT_R = 2.6;
 // An outpost is a gang's forward base: whoever holds it can buy there, indoors or behind the sandbags in front.
 export const atPost = (t, x, z) => t.kind === 'gun' && (roomOf(x, z)?.i === t.i || (Math.abs(z - t.shopZ) < 11 && (x - t.faceX) * t.side > 0 && (x - t.faceX) * t.side < 9));
@@ -177,6 +178,11 @@ Object.assign(nearest(430, 0), { kind: 'gun', name: 'EAST OUTPOST', income: 4, n
     else for (const dz of t.kind === 'hq' ? [-10.5, -5, 5] : [-10.5, -5, 5, 10.5]) { const z = zc + dz; barriers.push({ x: t.shopX, z, sand: t.kind === 'gun' }); collider(t.shopX - 0.3, t.shopX + 0.3, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
 }
+// two dojos, each as far from one gang's hideout as from the other's
+const far = (t, x, z) => Math.hypot(t.x - x, t.z - z) + 3 * Math.abs(Math.hypot(t.x + 430, t.z + 430) - Math.hypot(t.x - 430, t.z - 430));
+for (const [x, z] of [[-215, 215], [215, -215]]) { const t = TILES.filter((q) => q.kind === 'biz' && !q.tall && !q.dojo && !/GARAGE|CHOP|CAR WASH/.test(q.name)).sort((a, b) => far(a, x, z) - far(b, x, z))[0]; Object.assign(t, { name: 'DOJO', income: 6, dojo: true, neon: 0xff5a3c });
+  for (const [d, l] of [[4.6, -4.2], [4.4, 2.7], [4, 7.1], [7.6, 7.1]]) { const p = spot(t, d, l); for (const c of boxes) if (p.x > c.minX && p.x < c.maxX && p.z > c.minZ && p.z < c.maxZ && c.h < 1.3) c.off = true; } // the counter, table and crates of a shop make way
+  for (const [d, l] of [...DUMMIES, ...BAGS]) { const p = spot(t, d, l); collider(p.x - 0.2, p.x + 0.2, p.z - 0.2, p.z + 0.2, 1.75, 'brick'); } }
 for (const h of TILES) if (h.kind === 'hq') { const c = h.c + h.side, t = { look: true, kind: 'look', tall: true, i: h.i, fac: h.fac, name: 'LOOKOUT', neon: h.neon, c, r: h.r, side: -h.side, shopZ: h.shopZ, faceX: blockX0(c) + (h.side > 0 ? SW : BW - SW) }; carve(t); lookouts.push(t); }
 for (const t of TILES) t.near = TILES.filter((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < HEX_R * 1.9).map((o) => o.i);
 let parity = 0, stands = 0; export const clutter = [], lots = [];

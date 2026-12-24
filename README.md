@@ -137,6 +137,10 @@ Bullets meet the car you see. Every gun shoots through the glass. Rifles also go
 
 In cover your whole body stays below the edge. Aim to come up and shoot properly. Fire without aiming to **blind fire**: you hold the gun over the top or round the end and stay hidden, but you'll hit very little.
 
+### Fighting by hand
+
+Everybody knows the jab, cross, hook and front kick. Eleven more moves are taught at the two dojos, one the same distance from each gang's hideout. Each needs a level and some money, and once learned it's yours for good. Combos come from the order you press: punch, punch, kick is the spinning back kick, and three kicks end in an axe kick. Hard hits knock people off their feet. All the moves and rules are in `shared/fight.js`.
+
 ### Day, night and weather
 
 A full day lasts 30 minutes. The weather changes every five and goes in cycles: mostly clear, then cloud builds up, which often brings rain or a storm before it clears. Rain falls about an eighth of the time. The streets get wet, puddles fill, and they dry out afterwards. Both come from the server's clock (`shared/sky.js`), so everyone sees the same sky.
@@ -149,12 +153,15 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | Space | Jump; handbrake in a car |
 | Ctrl or V | Take cover against what you're looking at. In cover, crouch or stand up; walk away to leave it |
 | Ctrl or V, held in the open | Stay crouched until you let go |
-| Ctrl or V twice | Roll |
+| W, A, S or D twice | Dive and roll that way |
 | Right / left mouse | Aim (slows you down) / fire (doesn't) |
 | 1 / 2 or wheel, R | Two-handed weapon / sidearm, reload |
 | E | Get in or out of a car, take a weapon or money, use a facility; at the back of a car, open the trunk and look in, and shut it again; hold to patch up a teammate |
 | X | Throw the gun in your hands. With no gun out, throw the ready item |
 | 3 | Throw the money bag |
+| 4 | Fists up, or your gun back out. With fists up, left mouse punches and right mouse kicks |
+| Middle mouse | Kick, with or without a gun in your hands |
+| G, fists up | Grab somebody close: arm break from the front, hip throw while moving back, disarm while moving sideways, neck break from behind |
 | H (hold) | Bandage yourself |
 | F | Recruit or dismiss your AI recruit; hold near a player to trade or invite them to a party |
 | I | Inventory |
