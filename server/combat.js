@@ -1,17 +1,18 @@
 // Shooting. Bullets are resolved here and nowhere else: against the scenery,
 // then against the exact pose of anyone near the line, as the shooter saw them.
+import '../client/husk.js'; // the shapes of the burnt-out cars
 import { Matrix4, Vector3 } from 'three';
 import { PARTS, PART_NAMES, partIdx, ORGANS, WEAPONS, FAC, REWIND_MAX_MS, clamp } from '../shared/config.js';
 import { buildSkeleton, pose } from '../shared/rig.js';
 import { overNow, STOMP_T } from '../shared/move.js';
-import { cast3D, cars as PARKED, tall, labSpot } from '../shared/city.js';
+import { cast3D, cars as PARKED, tall, labSpot, faceOf } from '../shared/city.js';
 import { labHit } from './labs.js';
 import { seatGun } from '../shared/carshape.js';
 import { rand, pick, r2, r3, d2 } from './util.js';
-import { addBleed, damagePart, organHit, knockdown, dropGun, bodyState, rollK } from './actor.js';
+import { addBleed, damagePart, organHit, knockdown, rock, dropGun, bodyState, rollK } from './actor.js';
 
 const rig = buildSkeleton(), _inv = new Matrix4(), _o = new Vector3(), _d = new Vector3(), STATE = ['ok', 'broken', 'gone'];
-export function snapshotPose(a) { const s = { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: a.cap, speed: a.speed, ph: a.ph, crouch: a.crouch, floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: -1, air: a.vy !== 0, seat: a.seat, carYaw: a.car ? a.car.yaw : 0 }; if (s.mk) { overNow(a, s); s.ch = a.mh; } return s; }
+export function snapshotPose(a) { const going = a.cap === 'floored' && a.t - a.fellT < 0.3 && !a.vy, s = { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: going ? 'stand' : a.cap, speed: a.speed, ph: a.ph, crouch: going || a.crouch, /* on his way down he is still there to be hit */ floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: -1, air: a.vy !== 0, seat: a.seat, carYaw: a.car ? a.car.yaw : 0 }; if (s.mk) { overNow(a, s); s.ch = a.mh; } return s; }
 // where somebody was at a given moment on the server clock
 export function poseAt(a, ms) {
   const H = a.hist; if (!ms || !H.length || ms >= H[H.length - 1].ms) return snapshotPose(a);
@@ -60,7 +61,7 @@ function trace(g, shooter, o, d, W, k, ms) {
     if (h.t > wh.t && !aboard(h.a, wh)) continue; if (!through && h.t > wh.t) { through = true; k *= 0.7; } if (seen.has(h.part + h.a.id)) continue; seen.add(h.part + h.a.id); flesh = true; hitPart(g, h, d, W, k, shooter); if (--pen <= 0) { t = h.t; kind = 4; break; } k *= 0.75;
   }
   if (S && t > wh.t - 0.01) { if (S.wheel >= 0) { const c = wh.car || g.cars.wake(wh.ci); if (c) g.cars.shoot(c, S.wheel, W.dmg * k); } else if (!S.glass && wh.car) g.cars.hurt(wh.car, W.dmg * k * 0.5, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.wheel >= 0 ? 2 : S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
-  const n = kind && kind < 4 ? (wh.nx ? (wh.nx > 0 ? 1 : 2) : wh.nz ? (wh.nz > 0 ? 3 : 4) : 0) : 0;
+  const n = kind && kind < 4 ? faceOf(wh) : 0;
   return { flesh, end: [r2(o.x + d.x * t), r2(o.y + d.y * t), r2(o.z + d.z * t), kind, n] };
 }
 // fires one round (or one shell) from o toward dir
@@ -75,6 +76,7 @@ export function fire(g, shooter, o, dir, spread, k, ms) {
   }
   g.near(shooter, ['sh', shooter.id, W.id, ends], 170); shooter.crimT = 60; if (!W.quiet) { shooter.hotT = 9; g.noise(shooter.x, shooter.z); } if (W.bolt) { const e = ends[0]; g.addPickup('i:bolt', e[0] - dir.x * 0.3, e[2] - dir.z * 0.3, 1); } return flesh;
 }
+const ROCK = { chest: 1, abdomen: 1.1, pelvis: 1.4, head: 2, neck: 1.2, jaw: 1.2 };
 export function hitPart(g, h, dir, W, k, shooter) {
   const { a, part, lp, ld } = h; let dmg = W.dmg * k * (a.human && !a.dead ? a.human.takes() : 1);
   if (a.riot && !a.dead && a.cap === 'stand' && !WEAPONS[a.weapon]?.long && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) < -0.45 && part !== 'legLL' && part !== 'legRL') { g.near(a, ['rs', a.id]); return; } // it lands on the shield
@@ -90,12 +92,10 @@ export function hitPart(g, h, dir, W, k, shooter) {
     for (const o of hit) if (!a.dead && (!a.human || shooter.human || Math.random() < 0.5)) organHit(g, a, o, part, lp, ld, dir); // the AI gets half a player's luck
     if (a.dead) { damagePart(g, a, part, dmg, dir); return; }
     a.bleed += 0.12;
-    if (part === 'abdomen' && !a.w.gut) { a.w.gut = 1; a.bleed += 0.8; } else if (part === 'head') { a.dazed = a.human ? 3 : 7; knockdown(a, rand(1.6, 3), dir); }
-    else if (P.limb && P.limb.startsWith('leg') && Math.random() < 0.4) knockdown(a, rand(0.8, 1.6), dir); else if (part === 'pelvis') knockdown(a, rand(1, 2), dir);
+    if (part === 'abdomen' && !a.w.gut) { a.w.gut = 1; a.bleed += 0.8; } else if (part === 'head') { a.dazed = Math.max(a.dazed, a.human ? 1.6 : 5); }
     else if (!a.human && (part === 'armRL' || (part === 'armRU' && Math.random() < 0.35))) dropGun(g, a);
   }
-  if ((part === 'chest' || part === 'abdomen') && a.shock > 55) knockdown(a, rand(1.4, 2.6), dir);
-  damagePart(g, a, part, dmg, dir);
+  damagePart(g, a, part, dmg, dir); rock(g, a, dmg * (W.melee && !W.stab ? 1.25 * Math.max(0.8, ROCK[part] || 1) : (W.stab ? 0.7 : 1) * (P.limb ? (P.limb.startsWith('leg') ? 1.3 : 0.35) : ROCK[part] || 1)), dir);
 }
 const _g = {}; export function seatMuzzle(a) { seatGun(a.seat, a.yaw - a.car.yaw, WEAPONS[a.weapon].long, _g); const s = Math.sin(a.car.yaw), c = Math.cos(a.car.yaw); return new Vector3(a.x + _g.x * c + _g.z * s, _g.y, a.z - _g.x * s + _g.z * c); }
 const AIM_AT = ['chest', 'chest', 'chest', 'abdomen', 'abdomen', 'head', 'pelvis', 'legLU', 'legRU', 'armLU'], _p = new Vector3();

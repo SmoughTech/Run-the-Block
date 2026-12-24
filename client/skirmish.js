@@ -6,7 +6,7 @@ import { Person } from './people.js';
 import { gunModel } from './guns.js';
 import { take, putBack, live, carHit } from './cars.js';
 import { WEAPONS, SPEED, PART_NAMES, angDiff, clamp } from '../shared/config.js';
-import { TILES, cars, collide, castBoxes, cast3D, paved, CAR_COVER } from '../shared/city.js';
+import { TILES, cars, collide, castBoxes, cast3D, paved, faceOf, CAR_COVER } from '../shared/city.js';
 import { LOOK } from '../shared/classes.js';
 import { CAR } from '../shared/car.js';
 import { phaseStep } from '../shared/rig.js';
@@ -74,7 +74,7 @@ function fire(p, foe) {
   }
   for (let i = 0; i < (many ? 5 : 1); i++) { // into the car he is behind, or past him into whatever is there
     _d.set(foe.x + rand(-0.9, 0.9) - _a.x, foe.y + rand(0.35, 1.9) - _a.y, foe.z + rand(-0.9, 0.9) - _a.z).normalize(); const { t, h } = fly(_a, _d, 70, true); _b.copy(_a).addScaledVector(_d, t); shotAt(_a, _b, many); if (i % 3 === 0) tracer(_a, _b);
-    if (h && !h.shell) { impact(_b, KIND[h.surf] || 1, h.nx ? (h.nx > 0 ? 1 : 2) : h.nz ? (h.nz > 0 ? 3 : 4) : 0); if (!i) play(h.surf === 'metal' ? 'ping' : 'thunk', _b, loud); }
+    if (h && !h.shell) { impact(_b, KIND[h.surf] || 1, faceOf(h)); if (!i) play(h.surf === 'metal' ? 'ping' : 'thunk', _b, loud); }
   }
 }
 const sees = (p, o) => { const dx = o.x - p.x, dz = o.z - p.z, l = Math.hypot(dx, dz) || 1; return castBoxes(p.x, p.z, dx / l, dz / l, l, 1.5) >= l - 0.01; };

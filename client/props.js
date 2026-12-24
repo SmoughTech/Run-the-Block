@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { scene, lit, scatter, U } from './world.js';
 import { canvasTex, rng, merge } from './geo.js';
-import { bodyParts, form } from './carbody.js';
+import { NEAR, huskGeo } from './husk.js';
 import { charred } from './wreck.js';
+import { under } from './cars.js';
 import { FAC } from '../shared/config.js';
 import { years } from './spray.js';
 const PLAIN = 0, WOOD = 1, BURLAP = 2, PAINTED = 3, CONCRETE = 4, CLOTH = 5, STEEL = 6, CARD = 7, HALF = Math.PI / 2, DARK = 0x1d1f23, V2 = (x, y) => new THREE.Vector2(x, y);
@@ -136,18 +137,15 @@ export function place(kind, x, y, z, w, d, h, { ry = 0, color = 0xffffff, flip =
   if (kind === 'sand') { const turn = d > w, L = turn ? d : w, D = turn ? w : d; bags(L, D, h, (bx, by, bz, a, sx, sz, cross, c, v) => sacks[v].push([x + (turn ? bz : bx), y + by, z + (turn ? bx : bz), sx, 1, sz, a + (turn ? HALF : 0), c]), s); return; }
   if (kind === 'barricade' && d > w) { [w, d] = [d, w]; ry += HALF; } const v = kind === 'desk' && d > w; add([kind, w.toFixed(2), d.toFixed(2), h.toFixed(2), flip].join(), () => { const g = MAKE[kind](w, d, h, v); return flip ? mirror(g) : g; }, [x, y, z, 1, 1, 1, ry, color]);
 }
-// a car that burned out where it stood: on its rims, the roof sagging, no glass
-export function wreckAt(x, z, ry) {
-  const q = add('wreck', () => { const g = form(Object.values(bodyParts('b', true, true)).flat(), 0.3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i); let y = Y - 0.13; if (Y > 0.98) y -= (Y - 0.98) * 0.42 * Math.exp(-((X - 0.15) ** 2) * 2 - (Z + 0.1) ** 2 * 1.2); if (Y > 0.75 && Z > 0.9) y += 0.05 * Math.sin(X * 7 + 1) * Math.min(1, (Z - 0.9) * 2) + 0.05; p.setXYZ(i, X + 0.02 * Math.sin(Z * 6 + Y * 5), y, Z); } g.computeVertexNormals(); const parts = [g]; for (const [a, b] of [[0.72, 1.3], [-0.72, 1.3], [0.72, -1.28], [-0.72, -1.28]]) parts.push(rim().translate(a, 0.215, b)); const inside = new THREE.BoxGeometry(1.3, 0.5, 1.9).toNonIndexed().translate(0, 0.62, -0.25); inside.setAttribute('color', new THREE.BufferAttribute(new Float32Array(108).fill(0.3), 3)); parts.push(inside); return merge(parts); }, [x, 0, z, 1, 1, 1, ry]); q.mat = charred;
-}
-const rim = () => { const g = new THREE.CylinderGeometry(0.215, 0.215, 0.19, 16).rotateZ(HALF).toNonIndexed(); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; };
+// a car that burned out where it stood. v: which kind
+const burnt = NEAR.map(() => []); export function wreckAt(x, z, ry, v = 0) { burnt[v].push([x, 0, z, 1, 1, 1, ry]); }
 // what is written on a container: its number, and what the gang sprayed across it
 const said = new Map();
 export function letterBox(x, z, w, d, h, tag, color) {
   const key = tag, mat = said.get(key) || (() => { const m = lit(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, map: canvasTex(1024, 440, (c) => { c.clearRect(0, 0, 1024, 440); c.fillStyle = 'rgba(236,234,224,.86)'; c.font = '700 46px "Arial Narrow", Arial'; c.textAlign = 'right'; c.fillText('KGLU 482913 6', 990, 62); c.font = '700 34px "Arial Narrow", Arial'; c.fillText('22G1', 990, 104); if (!tag) return; const who = tag && color === '#' + FAC.A.color.toString(16).padStart(6, '0') ? 'A' : 'B', k = who === 'A' ? 131 : 149; c.save(); c.scale(0.86, 0.86); years(c, who, k, 'tbh', 1.2); c.restore(); }) }), { key: 'plain' }); said.set(key, m); return m; })();
   for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.5, h - 0.5), mat); m.position.set(x, h / 2, z + s * (d / 2 - 0.018)); if (s < 0) m.rotation.y = Math.PI; m.receiveShadow = true; scene.add(m); }
 }
-export function finish() { sacks.forEach((L, i) => { const near = scatter(sack(i * 7 + 3), propMat, L, true, 40), far = scatter(sack(i * 7 + 3, true), propMat, L); far.forEach((q, k) => { const n = near[k]; q.x = n.x; q.z = n.z; q.from = n.r; }); }); /* a plainer bag from far away */ for (const q of lots.values()) scatter(q.make(), q.mat, q.L, true, q.room ? 110 : 330); lots.clear(); }
+export function finish() { sacks.forEach((L, i) => { const near = scatter(sack(i * 7 + 3), propMat, L, true, 40), far = scatter(sack(i * 7 + 3, true), propMat, L); far.forEach((q, k) => { const n = near[k]; q.x = n.x; q.z = n.z; q.from = n.r; }); }); /* a plainer bag from far away */ scatter(under.geo, under.mat, burnt.flat(), false).forEach((q) => { q.im.receiveShadow = false; q.im.renderOrder = 1; }); burnt.forEach((L, v) => { if (!L.length) return; const near = scatter(NEAR[v], charred, L, true, 42), far = scatter(huskGeo(v, true), charred, L); far.forEach((q, k) => { const n = near[k]; q.x = n.x; q.z = n.z; q.from = n.r; }); }); for (const q of lots.values()) scatter(q.make(), q.mat, q.L, true, q.room ? 110 : 330); lots.clear(); }
 // ---- fire ------------------------------------------------------------------------
 // each is a card that turns to face you, with flames running up it
 export function fires(list) {

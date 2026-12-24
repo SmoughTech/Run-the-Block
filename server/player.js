@@ -124,6 +124,7 @@ export class Human {
   tick() {
     const g = this.g, a = this.actor; this.tokens = Math.min(10, this.tokens + 1.05); if (this.wait > 0) this.wait = Math.max(0, this.wait - DT);
     if (!a || a.dead) { if (this.cmds.length) { this.ack = this.cmds[this.cmds.length - 1].seq; this.cmds.length = 0; } return; }
+    if (a.onFloor && a.downT <= 0 && a.floorMode !== 'crawl' && bodyState(a).canStand) { const f = !!(this.lastB & BTN.AIM) && !!a.weapon; if (f && !(a.riseT > 0)) a.floorMode = 'fire'; else if (!f && a.floorMode === 'fire') a.floorMode = 'stun'; refreshCap(a); } // flat on his back he can still shoot; letting go of aim, he gets up
     if (a.cap === 'floored' && a.downT <= 0) { if (a.riseT > 0) a.riseT -= DT; else a.riseT = a.riseDur = 0.7; }
     if (a.riseT > 0 && a.cap === 'rising') { a.riseT -= DT; if (a.riseT <= 0) { a.onFloor = false; a.floorMode = null; } }
     if (a.crate && (a.cap !== 'stand' || !a.leftOK || !a.rightOK)) this.setDown();

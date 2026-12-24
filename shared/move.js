@@ -140,7 +140,7 @@ export const blindMode = (s, yaw) => (!tucked(s) || Math.sin(yaw) * Math.sin(s.c
 // where the gun is held out while firing blind, from the feet
 // how high the gun has to go to clear the cover: beside the cabin of a car that is over its roof, not into its windows
 const _bg = {}, _bd = { x: 0, y: 0, z: 0 };
-export function blindTop(s) { if (s.cov !== 2) return s.ch; const p = blindGun(2, s.ch, s.ca, s.sd, _bg); p.x += s.x; p.y += s.y || 0; p.z += s.z; _bd.x = -Math.sin(s.ca); _bd.z = -Math.cos(s.ca); return cast3D(p, _bd, 1.3).shell ? ROOF : s.ch; }
+export function blindTop(s) { if (s.cov !== 2) return s.ch; const p = blindGun(2, s.ch, s.ca, s.sd, _bg); p.x += s.x; p.y += s.y || 0; p.z += s.z; _bd.x = -Math.sin(s.ca); _bd.z = -Math.cos(s.ca); const h = cast3D(p, _bd, 1.3); return h.shell || h.husk ? ROOF : s.ch; }
 export function blindGun(cov, ch, ca, sd, out, low = false) { const nx = Math.sin(ca), nz = Math.cos(ca), t = cov === 2 ? 0 : sd * 0.62; out.x = nz * t - nx * (cov === 2 ? 0.12 : 0.02); out.z = -nx * t - nz * (cov === 2 ? 0.12 : 0.02); out.y = cov === 2 ? ch + 0.16 : low ? 0.95 : 1.4; return out; }
 export const BLIND_SPREAD = 0.13;
 export const canUseGun = (cap, s) => (cap === 'stand' || cap === 'hop' || cap === 'groundfire') && !(s && (s.roll > 0 || s.mt > 0));

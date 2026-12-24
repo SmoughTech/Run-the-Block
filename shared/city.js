@@ -2,6 +2,7 @@
 // client build exactly the same one. No rendering in here.
 import { clamp } from './config.js';
 import { rayCar, rollH, PIVOT } from './carshape.js';
+import { rayHusk, HUSKS } from './husks.js';
 export const MAP = 500, HEX_R = 100, AVE_W = 16, ST_W = 12, NX = 10, NZ = 16, SW = 3.5;
 export const BW = (1000 - (NX + 1) * AVE_W) / NX, BD = (1000 - (NZ + 1) * ST_W) / NZ, PX = BW + AVE_W, PZ = BD + ST_W;
 export const aveX = (i) => -MAP + AVE_W / 2 + i * PX, stZ = (j) => -MAP + ST_W / 2 + j * PZ;
@@ -24,6 +25,7 @@ function collider(x0, x1, z0, z1, h, surf = 'concrete', low = false, y0 = 0) {
 }
 
 // ---- what the client will draw ---------------------------------------------
+let burnt = 0; const husk = (q, box) => { q.v = burnt++ % HUSKS; clutter.push(q); box.husk = q.ry; box.kind = q.v; }; // a burnt-out car: which kind it is, and which way it points
 export const buildings = [], cars = [], trees = [], walls = [], barriers = [], dumpsters = [], hydrants = [], alleys = [], TILES = [], props = [], pieces = [], edge = [];
 const WALLS = [0xa9573f, 0x8f4a36, 0xb9a98c, 0xc9bca2, 0x8f8f8a, 0x6f767d, 0x7a5a48, 0xa39c8d, 0x5f6e7d, 0x9c8a72, 0xb26a4a, 0x7e8790];
 const CARS = [0xf2b818, 0xf2b818, 0xf2b818, 0x2f2f33, 0xd9d9d9, 0x7a7f86, 0x2b5ea7, 0xa3261e, 0x1f3d2c, 0x101216];
@@ -184,7 +186,7 @@ for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const side of [-1
     if (sr() > 0.42) continue; if (TILES.some((t) => Math.abs(t.shopX - x) < 4 && Math.abs(t.shopZ - z) < 14)) continue;
     const color = sp(CARS), beat = Math.hypot(x, z) < 150; if (TILES.some((t) => t.kind === 'hq' && Math.abs(t.faceX + t.side * 11.5 - x) < 10 && Math.abs(t.shopZ - z) < 29)) continue; // room for the barricades
     parity++; if (beat && parity % 2 && stands < 10) { stands++; parkCar(x, z, 0xd2d6dc, side < 0 ? Math.PI : 0, true); continue; } // squad cars wait round the precinct
-    if (parity % 6 === 0) { clutter.push({ k: 'wreck', x, z, ry: side < 0 ? Math.PI : 0 }); collider(x - 0.9, x + 0.9, z - 2.15, z + 2.15, 1.45, 'metal'); } // everything else on the kerb has been stripped and burned
+    if (parity % 6 === 0) { husk({ k: 'wreck', x, z, ry: side < 0 ? Math.PI : 0 }, collider(x - 0.9, x + 0.9, z - 2.15, z + 2.15, 1.45, 'metal')); } // everything else on the kerb has been stripped and burned
     else if (parity % 6 === 3) { clutter.push({ k: 'jersey', x, z, w: 0.62, d: 2.5, h: 1.05 }); collider(x - 0.31, x + 0.31, z - 1.25, z + 1.25, 1.05, 'concrete', true); }
   }
 }
@@ -200,7 +202,7 @@ for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const side of [-1
   lots.reduce((a, b) => (b.w > a.w ? b : a)).tow = true;
   for (const l of lots) {
     const { q, x, w, z } = l; q.cut = true; for (const [x0, x1] of [[q.x0, x - w / 2], [x + w / 2, q.x1]]) solid.push({ ...q, cut: false, x0, x1 }); for (let i = buildings.length - 1; i >= 0; i--) if (buildings[i].c === q.c && buildings[i].r === q.r && buildings[i].x === x) buildings.splice(i, 1); delete l.q;
-    const put = (k, u, v, a, b, h, o = {}) => { clutter.push({ k, x: x + u, z: z + v, w: a, d: b, h, ...o }); collider(x + u - a / 2, x + u + a / 2, z + v - b / 2, z + v + b / 2, h, k === 'jersey' || k === 'block' ? 'concrete' : 'metal', h < 1.3); };
+    const put = (k, u, v, a, b, h, o = {}) => { const q = { k, x: x + u, z: z + v, w: a, d: b, h, ...o }, c = collider(x + u - a / 2, x + u + a / 2, z + v - b / 2, z + v + b / 2, h, k === 'jersey' || k === 'block' ? 'concrete' : 'metal', h < 1.3); if (k === 'wreck') husk(q, c); else clutter.push(q); };
     l.bays = Math.floor((w - 1) / 2.9); const bay = (i) => (i - (l.bays - 1) / 2) * 2.9, pole = aveX(q.c) + PX / 2 - x, n = Array.from({ length: l.bays - 1 }, (_, i) => i).filter((i) => Math.abs(bay(i) - pole) > (l.tow ? 4.2 : 1.9)).sort((a, b) => Math.abs(bay(a)) - Math.abs(bay(b)))[0], go = bay(n); /* clear of the street lamp out front */ l.car = cars.length; parkCar(x + bay(n), z, sp2(l), lots.indexOf(l) % 2 ? 0 : Math.PI);
     if (l.tow) { const e = w / 2 - 1.6; for (const s of [-1, 1]) { put('wreck', s * (w / 2 - 1.3), 9.5, 1.8, 4.3, 1.45, { ry: 0 }); put('wreck', s * (w / 2 - 1.3), -9.5, 1.8, 4.3, 1.45, { ry: Math.PI }); for (const [a, b] of [[-w / 2, go - 3.5], [go + 3.5, w / 2]]) put('fence', (a + b) / 2, s * (l.d / 2 - 0.4), b - a, 0.12, 2.2); } put('container', e - 0.2, 15.6, 2.4, 5.6, 2.6, { color: 0x8c7a52 }); }
     else { if (l.bays > 3) put('wreck', bay(l.bays - 1), 0, 1.8, 4.3, 1.45, { ry: 0 }); for (const s of [-1, 1]) put('block', s * (w / 2 - 0.8), s * (l.d / 2 - 1), 1, 1, 1.1); put('drum', w / 2 - 0.7, 6 * (lots.indexOf(l) % 2 ? 1 : -1), 0.7, 0.7, 0.95, { color: 0x3b5d72 }); }
@@ -337,36 +339,41 @@ export function castBoxes(ax, az, dx, dz, maxT, minH = 0, skipLow = true, fy = 0
   if (minH < 1.49 && fy < 3) for (const m of movers) { const rx = m.x - ax, rz = m.z - az, al = rx * dx + rz * dz; if (al < -3 || al > best + 3 || Math.abs(rx * dz - rz * dx) > 3) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best)) best = H.t; }
   return best;
 }
-export const CAR_COVER = 0.92; // you can see through the windows, so only what is below them hides you
+export const HUSK_COVER = 0.82, CAR_COVER = 0.92; // you can see through the windows, so only what is below them hides you
 // something to hide behind along a flat ray: { t, nx, nz, h, low } or null. Poles and trees are too thin.
 export function castCover(ax, az, dx, dz, maxT, fy = 0) {
   let best = maxT, out = null; stamp++;
   for (let s = 0; s <= best + 12; s += 12) for (const b of cellAt(ax + dx * s, az + dz * s)) {
     if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || (fy > 3 ? !aloft(b, fy, 0.75) : b.y0 || b.h < 0.75) || (b.maxX - b.minX < 0.45 && b.maxZ - b.minZ < 0.45)) continue;
-    if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) && H.ax >= 0) { best = H.t; out = { t: best, nx: H.ax ? 0 : H.sg, nz: H.ax ? H.sg : 0, h: b.car === undefined ? b.h - (fy > 3 ? fy : 0) : CAR_COVER, low: b.h - (fy > 3 ? fy : 0) < 1.6 }; }
+    if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) && H.ax >= 0) { best = H.t; out = { t: best, nx: H.ax ? 0 : H.sg, nz: H.ax ? H.sg : 0, h: b.husk !== undefined ? HUSK_COVER : b.car === undefined ? b.h - (fy > 3 ? fy : 0) : CAR_COVER, low: b.h - (fy > 3 ? fy : 0) < 1.6 }; }
   }
   if (fy < 3) for (const m of movers) { const rx = m.x - ax, rz = m.z - az; if (rx * rx + rz * rz > (best + 3) ** 2) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best) && H.ax >= 0) { best = H.t; const u = H.ax ? 0 : H.sg, v = H.ax ? H.sg : 0; out = { t: best, nx: u * c + v * s, nz: -u * s + v * c, h: CAR_COVER, low: true }; } }
   return out;
 }
 export function los2D(ax, az, bx, bz, minH = 0, fy = 0) { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1; return castBoxes(ax, az, dx / l, dz / l, l, minH, true, fy) >= l - 1e-6; }
+// which way the surface that was hit faces, as one number: 0 up, 1 to 4 along the streets, and from 10 any way at all (a burnt-out car)
+export const faceOf = (h) => (h.husk ? 10 + (Math.round(Math.atan2(h.nx, h.nz) / Math.PI * 32) + 64) % 64 * 33 + Math.round(Math.asin(Math.max(-1, Math.min(1, h.ny))) / Math.PI * 32) + 16 : h.nx ? (h.nx > 0 ? 1 : 2) : h.nz ? (h.nz > 0 ? 3 : 4) : 0);
+export const faceDir = (k) => { const a = Math.floor((k - 10) / 33) * Math.PI / 32, e = ((k - 10) % 33 - 16) * Math.PI / 32, c = Math.cos(e); return [Math.sin(a) * c, Math.sin(e), Math.cos(a) * c]; };
 // a bullet against the scenery; returns distance, normal, surface and the car it struck, if any
 // at(m), if given, says where a moving car was. A car that is hit comes with shell: how the ray met it (see carshape.js).
 const _mn = [0, 0, 0], _mx = [0, 0, 0];
 export function cast3D(o, d, maxT, skip = null, at = null) {
-  const hit = { t: Infinity, nx: 0, ny: 1, nz: 0, surf: 'concrete', car: null, shell: null, ci: -1 }; stamp++; let best = maxT;
+  const hit = { t: Infinity, nx: 0, ny: 1, nz: 0, surf: 'concrete', car: null, shell: null, husk: false, ci: -1 }; stamp++; let best = maxT;
   if (d.y < -1e-6) { const tg = -o.y / d.y; if (tg < best) { best = tg; hit.t = tg; } }
   const hl = Math.hypot(d.x, d.z), O = [o.x, o.y, o.z], D = [d.x, d.y, d.z]; let ax = 1, t0 = 0;
   const cube = (P, Q) => { t0 = 0; let t1 = best; ax = 1; for (let a = 0; a < 3; a++) { if (Math.abs(Q[a]) < 1e-9) { if (P[a] < _mn[a] || P[a] > _mx[a]) return false; continue; } let ta = (_mn[a] - P[a]) / Q[a], tb = (_mx[a] - P[a]) / Q[a]; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = a; } t1 = Math.min(t1, tb); if (t0 > t1) return false; } return t0 > 0; };
   const shell = (m, i, mover) => { const s = Math.sin(m.yaw), c = Math.cos(m.yaw), rx = o.x - m.x, rz = o.z - m.z, P = [rx * c - rz * s, o.y, rx * s + rz * c], Q = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], a = m.ro || 0, sa = Math.sin(a), ca = Math.cos(a);
     if (a) { const h = P[1] - rollH(a), x = P[0]; P[0] = x * ca + h * sa; P[1] = h * ca - x * sa + PIVOT; const qx = Q[0]; Q[0] = qx * ca + Q[1] * sa; Q[1] = Q[1] * ca - qx * sa; }
-    const r = rayCar(P, Q, mover && mover.ty); if (r && a) { const x = r.n[0]; r.n = [x * ca - r.n[1] * sa, x * sa + r.n[1] * ca, r.n[2]]; } if (!r || r.t >= best) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = mover; hit.shell = r; hit.ci = i; };
+    const r = rayCar(P, Q, mover && mover.ty, !!mover && mover.hp <= 0); if (r && a) { const x = r.n[0]; r.n = [x * ca - r.n[1] * sa, x * sa + r.n[1] * ca, r.n[2]]; } if (!r || r.t >= best) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = mover; hit.shell = r; hit.husk = false; hit.ci = i; };
+  const burnt = (b) => { const s = Math.sin(b.husk), c = Math.cos(b.husk), rx = o.x - (b.minX + b.maxX) / 2, rz = o.z - (b.minZ + b.maxZ) / 2, r = rayHusk(b.kind, [rx * c - rz * s, o.y, rx * s + rz * c], [d.x * c - d.z * s, d.y, d.x * s + d.z * c], best); if (!r) return; best = hit.t = r.t; hit.nx = r.n[0] * c + r.n[2] * s; hit.ny = r.n[1]; hit.nz = -r.n[0] * s + r.n[2] * c; hit.surf = 'metal'; hit.car = hit.shell = null; hit.husk = true; };
   for (let s = 0; s <= best * hl + 12; s += 12) {
     const k = hl > 1e-6 ? s / hl : 0;
     for (const b of cellAt(o.x + d.x * k, o.z + d.z * k)) {
       if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off) continue;
+      if (b.husk !== undefined) { burnt(b); continue; }
       _mn[0] = b.minX; _mn[1] = b.y0; _mn[2] = b.minZ; _mx[0] = b.maxX; _mx[1] = b.h; _mx[2] = b.maxZ;
       if (b.car !== undefined) { if (cube(O, D)) shell(cars[b.car], b.car, null); continue; }
-      if (cube(O, D)) { hit.car = hit.shell = null; best = t0; hit.t = t0; hit.nx = ax === 0 ? -Math.sign(d.x) : 0; hit.ny = ax === 1 ? -Math.sign(d.y) : 0; hit.nz = ax === 2 ? -Math.sign(d.z) : 0; hit.surf = b.surf; }
+      if (cube(O, D)) { hit.car = hit.shell = null; hit.husk = false; best = t0; hit.t = t0; hit.nx = ax === 0 ? -Math.sign(d.x) : 0; hit.ny = ax === 1 ? -Math.sign(d.y) : 0; hit.nz = ax === 2 ? -Math.sign(d.z) : 0; hit.surf = b.surf; }
     }
     if (hl < 1e-6) break;
   }

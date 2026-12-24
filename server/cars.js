@@ -7,7 +7,7 @@ import { cars as PARKED, movers, collide, los2D } from '../shared/city.js';
 import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, atTrunk, FLAT, RIM, OFF } from '../shared/car.js';
 import { WHEELS } from '../shared/carshape.js';
 import { rand, d2, r2 } from './util.js';
-import { damagePart, knockdown, launch } from './actor.js';
+import { damagePart, knockdown, launch, rock } from './actor.js';
 import { plough, resetLoose, looseTick, looseDown } from './loose.js';
 import { spill, lid, trunkEvent } from './trunk.js';
 const MAX_LIVE = 48, IDLE = 150, TAKEN = 600, WILD = 7, RESTOCK = 75, DOOR = 2.7, BLAST = 9, AIR = 24, TREAD = 260, BARE = 700, NAMES = ['Front left', 'Front right', 'Rear left', 'Rear right'];
@@ -118,7 +118,11 @@ export class Cars {
     const g = this.g, s = Math.sin(c.yaw), k = Math.cos(c.yaw), ux = c.vx / sp, uz = c.vz / sp;
     for (const a of g.actors) {
       if (a.car || a.y > 1.2 || (a.dead && sp < 2.5) || g.time - (a.mownT || -9) < 0.7) continue; const dx = a.x - c.x, dz = a.z - c.z; if (dx * dx + dz * dz > 9) continue; if (Math.abs(dx * k - dz * s) > c.hw + 0.42 || Math.abs(dx * s + dz * k) > c.hl + 0.45 || dx * ux + dz * uz < 0) continue;
-      a.mownT = g.time; const dir = { x: ux, y: 0, z: uz }, foe = !who || a.fac !== who.fac, low = a.dead || (a.cap !== 'stand' && a.cap !== 'hop'), off = clamp((dx * k - dz * s) / c.hw, -1, 1) * sp * 0.14, over = sp > 10 && Math.random() < 0.5;
+      a.mownT = g.time; const dir = { x: ux, y: 0, z: uz }, foe = !who || a.fac !== who.fac, low = a.dead || (a.cap !== 'stand' && a.cap !== 'hop'), off = clamp((dx * k - dz * s) / c.hw, -1, 1) * sp * 0.14, over = sp > 9 && Math.abs(dx * k - dz * s) < c.hw * 0.62; // square on, he goes up over the hood; on a corner he is spun off to the side
+      if (!low && sp < 5.5) { // a nudge: shoved out of the way, still on his feet unless he was unsteady already
+        a.kx += ux * sp * 0.9 + k * off * 2; a.kz += uz * sp * 0.9 - s * off * 2; rock(g, a, foe ? 50 : 20, dir); g.near(a, ['bump', a.id, r2(sp)], 70); c.vx *= 0.95; c.vz *= 0.95;
+        if (foe && !(a.shield > 0)) { a.hitWith = 'Run over'; if (who && !who.gone) { g.onHit(who, a); who.hotT = 6; who.crimT = 60; } damagePart(g, a, Math.random() < 0.5 ? 'legLL' : 'legRL', (sp - 3) * 6, dir); } continue;
+      }
       // standing, he is thrown ahead of the bumper or up over the roof; lying down, he is dragged along and spat out to the side
       if (!low) knockdown(a, foe ? rand(1.6, 2.6) + sp * 0.06 : 0.7, dir); const f = low ? 0.5 : !foe ? 0.45 : over ? 0.3 : 0.95, up = low ? 0.8 + sp * 0.05 : !foe ? 1.2 : over ? 4.5 + sp * 0.17 : 1.6 + sp * 0.2;
       launch(a, ux * sp * f + k * off, Math.min(8, up), uz * sp * f - s * off); g.near(a, ['bump', a.id, r2(sp)], 70); if (a.dead) { c.vx *= 0.985; c.vz *= 0.985; continue; } if (!foe || a.shield > 0) continue; a.hitWith = 'Run over';

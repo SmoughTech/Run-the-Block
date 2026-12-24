@@ -18,6 +18,15 @@ function clip(planes, P, Q) { // where a ray enters and leaves a solid with flat
   for (let i = 0; i < planes.length; i++) { const p = planes[i], a = p[0] * P[0] + p[1] * P[1] + p[2] * P[2] - p[3], b = p[0] * Q[0] + p[1] * Q[1] + p[2] * Q[2]; if (Math.abs(b) < 1e-9) { if (a > 0) return false; continue; } const t = -a / b; if (b < 0) { if (t > t0) { t0 = t; k = i; } } else if (t < t1) t1 = t; if (t0 > t1) return false; }
   if (t1 <= 0) return false; C.t0 = t0; C.t1 = t1; C.k = k; C.n = k >= 0 ? planes[k] : null; return true;
 }
+// A car that has blown up has lost its glass and every door but the right rear one. A ray that comes in through one of those holes, at t0,
+// goes on until it meets a seat, the floor or a side that is still there. Returns { t, n }, t being Infinity when it leaves again, or null when it met no hole.
+const ROOM = boxOf(-0.72, 0.72, 0.42, 0.97, -1.25, 0.85), CHAIRS = [boxOf(0.13, 0.61, 0.4, 1.1, -0.32, -0.08), boxOf(-0.61, -0.13, 0.4, 1.1, -0.32, -0.08), boxOf(-0.65, 0.65, 0.4, 1.12, -0.95, -0.8)];
+const gap = (x, y, z) => z > -1.26 && z < 0.86 && (y > 0.92 || (y > 0.41 && Math.abs(x) > 0.71 && (x > 0 || z > MID)));
+function hollow(P, Q, t0, far) {
+  const on = (t, a) => P[a] + Q[a] * t; if (!gap(on(t0, 0), on(t0, 1), on(t0, 2)) || !clip(ROOM, P, Q) || C.t1 > far + 0.01) return null; const end = C.t1; let t = Infinity, n = null;
+  for (const b of CHAIRS) if (clip(b, P, Q) && C.t0 > 0 && C.t0 < Math.min(t, end + 0.2)) { t = C.t0; n = C.n; } if (t < Infinity) return { t, n };
+  if (gap(on(end, 0), on(end, 1), on(end, 2))) return { t, n }; const w = ROOM.find((q) => Math.abs(q[0] * on(end, 0) + q[1] * on(end, 1) + q[2] * on(end, 2) - q[3]) < 1e-6) || ROOM[3]; return { t: end, n: [-w[0], -w[1], -w[2]] };
+}
 function rod(P, Q, r) { // a pillar: the closest the ray comes to it
   const ux = r[3] - r[0], uy = r[4] - r[1], uz = r[5] - r[2], wx = P[0] - r[0], wy = P[1] - r[1], wz = P[2] - r[2], b = Q[0] * ux + Q[1] * uy + Q[2] * uz, c = ux * ux + uy * uy + uz * uz, d = Q[0] * wx + Q[1] * wy + Q[2] * wz, e = ux * wx + uy * wy + uz * wz, D = c - b * b; if (D < 1e-6) return -1;
   const s = (e - b * d) / D; if (s < 0 || s > 1) return -1; const t = b * s - d; return Math.hypot(wx + Q[0] * t - ux * s, wy + Q[1] * t - uy * s, wz + Q[2] * t - uz * s) < r[6] ? t - r[6] : -1;
@@ -25,17 +34,18 @@ function rod(P, Q, r) { // a pillar: the closest the ray comes to it
 // A ray against a car. t: where it meets it. glass: it met a window. soft: a rifle gets through there.
 // end: the furthest it can possibly get. Nothing ever comes out of the other side of a car.
 // wheel: which wheel stopped it, or -1. ty: the state of the tires, because a wheel that has come off stops nothing.
-export function rayCar(P, Q, ty = null) {
+// bare: it has blown up, and there is no glass left in it.
+export function rayCar(P, Q, ty = null, bare = false) {
   let wheel = -1, t = Infinity, out = 0, n = null, soft = true, glass = false, pane = -1, inside = false;
   const solid = (s) => { if (C.t0 <= 0) { inside = true; return; } if (C.t0 < t) { t = C.t0; n = C.n; soft = s; } };
-  if (clip(SHELL, P, Q)) { solid(true); out = C.t1; } if (clip(TOP, P, Q)) { solid(true); out = Math.max(out, C.t1); }
+  if (clip(SHELL, P, Q)) { const h = bare && C.t0 > 0 ? hollow(P, Q, C.t0, C.t1) : null; clip(SHELL, P, Q); if (!h) solid(true); else if (h.t < t) { t = h.t; n = h.n; soft = false; } out = C.t1; } if (clip(TOP, P, Q)) { solid(true); out = Math.max(out, C.t1); }
   for (let w = 0; w < 4; w++) { if (ty && ty[w] === 3) continue; const [wx, wz] = WHEELS[w], a = Q[1] * Q[1] + Q[2] * Q[2], y = P[1] - 0.34, z = P[2] - wz, b = y * Q[1] + z * Q[2], q = b * b - a * (y * y + z * z - 0.1156); if (a < 1e-9 ? y * y + z * z > 0.1156 : q <= 0) continue; let a0 = a < 1e-9 ? -Infinity : (-b - Math.sqrt(q)) / a, a1 = a < 1e-9 ? Infinity : (-b + Math.sqrt(q)) / a, nn = null; if (Math.abs(Q[0]) > 1e-9) { const x0 = (wx - 0.11 - P[0]) / Q[0], x1 = (wx + 0.11 - P[0]) / Q[0], lo = Math.min(x0, x1); if (lo > a0) { a0 = lo; nn = [-Math.sign(Q[0]), 0, 0]; } a1 = Math.min(a1, Math.max(x0, x1)); } else if (Math.abs(P[0] - wx) > 0.11) continue; if (a0 >= a1 || a0 <= 0 || a0 >= t + (nn ? 0.1 : -0.02)) continue; /* the side of a tire is seen through the open well */ t = a0; soft = false; wheel = w; n = nn || [0, (y + Q[1] * a0) / 0.34, (z + Q[2] * a0) / 0.34]; }
   if (clip(CABIN, P, Q)) {
     out = Math.max(out, C.t1); if (C.t0 <= 0) inside = true; const at = C.t0, side = C.k, nn = C.n; let post = -1; for (const r of PILLARS) { const p = rod(P, Q, r); if (p > 0 && p < t && (post < 0 || p < post)) post = p; }
-    if (at > 0 && at < t - 0.002 && side < 4) { if (post > 0 && post < at + 0.06) { wheel = -1; t = post; n = nn; soft = false; } else { wheel = -1; t = at; n = nn; glass = true; pane = side === 2 ? 0 : side === 3 ? 1 : (side ? 4 : 2) + (P[2] + Q[2] * at > MID ? 0 : 1); } }
+    if (!bare && at > 0 && at < t - 0.002 && side < 4) { if (post > 0 && post < at + 0.06) { wheel = -1; t = post; n = nn; soft = false; } else { wheel = -1; t = at; n = nn; glass = true; pane = side === 2 ? 0 : side === 3 ? 1 : (side ? 4 : 2) + (P[2] + Q[2] * at > MID ? 0 : 1); } }
     else if (post > 0 && post < t) { wheel = -1; t = post; n = nn || n; soft = false; }
   }
-  if (inside || t === Infinity) return null; let end = Math.max(t, out); if (!glass && soft && clip(ENGINE, P, Q) && C.t0 > 0) end = Math.min(end, C.t0); return { t, end, glass, soft: glass || soft, pane, wheel, n: n || [0, 1, 0] };
+  if (inside || t === Infinity) return null; if (bare && !glass && wheel < 0 && Math.abs(n[0]) > 0.9 && Math.abs(Q[0]) > 0.15 && WHEELS.some(([, z]) => Math.hypot(P[2] + Q[2] * t - z, P[1] + Q[1] * t - 0.34) < ARCH - 0.04)) t += 0.22 / Math.abs(Q[0]); /* the back of an empty wheel well */ let end = Math.max(t, out); if (!glass && soft && clip(ENGINE, P, Q) && C.t0 > 0) end = Math.min(end, C.t0); return { t, end, glass, soft: glass || soft, pane, wheel, n: n || [0, 1, 0] };
 }
 // where somebody in a car holds a gun, from the middle of their seat. rel: where they aim, measured from the way the car points
 export function seatGun(seat, rel, long, out) {

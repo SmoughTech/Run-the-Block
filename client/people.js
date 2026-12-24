@@ -14,9 +14,10 @@ import { loft, box, cyl, merge, rng, canvasTex, paint } from './geo.js';
 import { fitName, chain } from '../shared/classes.js';
 import { rand, V, particle, spray, chunks, splat, gib, flash, COL } from './fx.js';
 import { play } from './audio.js';
-import { man, without, INV, HAND_OF, vestGeo } from './man.js';
+import { man, without, INV, FEET, HAND_OF, vestGeo } from './man.js';
 import { woundMat, wound, closeUp, gibMat, rawMat, STUMP, MOUTH, SKULL, NECK, SPIKE } from './gore.js';
 import { gunModel } from './guns.js';
+import { Ragdoll } from './ragdoll.js';
 export { gunModel };
 
 // ---- flesh: see gore.js ----
@@ -38,12 +39,12 @@ function nameplate(p) { const t = canvasTex(256, 64, (g) => { g.textAlign = 'cen
 
 const carry = (z, y, p) => ({ z: z.normalize(), p, m: new THREE.Matrix4().makeBasis(y.clone().cross(z).normalize(), y, z) }), SLING = carry(V(0.62, 0.78, 0), V(-0.78, 0.62, 0).normalize(), V(0, 0.1, -0.2)), HOLSTER = carry(V(0, -1, 0), V(0, 0, 1), V(-0.205, 0.02, 0.02));
 const NOTHING = new THREE.BufferGeometry(); // the parts are only cut out for somebody who gets hurt
-const _cam = {}, _dir = V(), seatX = (s) => (s % 2 ? -1 : 1);
+const LIMP = { floored: 1, dead: 1, out: 1, crawl: 1, helpless: 1 }, NOWHERE = [], _cam = {}, _dir = V(), seatX = (s) => (s % 2 ? -1 : 1);
 export class Person {
   constructor(d, isMe, myFac) {
     Object.assign(this, { id: d.i, fac: d.f, name: d.n, rank: d.r, fit: d.o || '', title: d.y || '', boss: d.b, me: isMe, buf: [], rig: buildSkeleton(), x: 0, z: 0, yaw: 0, pitch: 0, speed: 0, ph: 0, t: rand(0, 9), cap: d.d ? 'dead' : 'stand', flags: 0, wid: 0, weapon: null, ready: 0, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, clutch: null, hurtPart: null, emit: d.e.map(emitter), hb: 0, pool: 0, poolT: 0, stepPh: 0, stumps: [], shown: false, aimT: 0, y: 0, md: 0, cov: 0, ca: 0, sd: 1, rollK: -1, mk: 0, mant: -1, x3: false, hd: 0, dragging: false, stompK: -1, rolling: false, air: false, car: 0, seat: -1, carYaw: 0, wheel: 0, tilt: null, ch: 0, blind: false, aimAt: null, tps: !!d.n, eyeP: null, eyeT: 0, vx: 0, vz: 0, was: null });
     const O = (this.look = man(d)), rig = this.rig; for (const n of PART_NAMES) { const m = new THREE.Mesh(NOTHING, cleanMat); m.castShadow = true; Object.defineProperty(m.userData, 'person', { value: this }); /* hidden from clone(), which copies userData as JSON */ m.userData.part = n; m.visible = false; rig.parts[n].node.add(m); rig.parts[n].mesh = m; }
-    this.quiet = !!d.o && chain(d.o).includes('scout'); this.bones = PART_NAMES.map((n) => rig.parts[n].node); this.body = new THREE.SkinnedMesh(O.body, cleanMat); this.body.boundingSphere = BOUNDS; this.body.castShadow = true; this.body.bind(new THREE.Skeleton([...this.bones, ...giveHands(rig)], INV), new THREE.Matrix4()); rig.root.add(this.body);
+    this.quiet = !!d.o && chain(d.o).includes('scout'); this.bones = PART_NAMES.map((n) => rig.parts[n].node); this.body = new THREE.SkinnedMesh(O.body, cleanMat); this.body.boundingSphere = BOUNDS; this.body.castShadow = true; this.body.bind(new THREE.Skeleton([...this.bones, ...giveHands(rig), ...FEET(rig)], INV), new THREE.Matrix4()); rig.root.add(this.body);
     if (O.tag) rig.parts.chest.node.add(new THREE.Mesh(tagGeo, policeTag)); this.vest = new THREE.Mesh(vestGeo(O.fat), vcMat); this.vest.visible = false; rig.parts.chest.node.add(this.vest);
     this.sack = new THREE.Mesh(bagGeo, vcMat); this.sack.visible = false; this.sack.castShadow = true; this.sack.position.set(0, -0.06, -0.24); this.sack.rotation.z = 0.7; rig.parts.chest.node.add(this.sack);
     this.box = new THREE.Mesh(supplyGeo, propMat); this.box.visible = false; this.box.castShadow = true; this.box.position.set(0, -0.02, 0.36); rig.j.chest.g.add(this.box); this.sl = 0; this.worn = {};
@@ -93,7 +94,7 @@ export class Person {
     this.setGun(WEAPON_BY_ID[this.wid]); this.hang(); const rt = f & F.READY ? 1 : f & F.HALF ? 0.5 : 0.05; if (!this.me) this.ready += (rt - this.ready) * Math.min(1, dt * 12);
     this.crouch = !!(f & F.CROUCH); this.gut = !!(f & F.GUT); this.dazed = !!(f & F.DAZED); this.weak = !!(f & F.WEAK); this.lungs = f & F.LUNGS ? 1 : 0; this.panic = !!(f & F.PANIC); this.legsDead = !!(f & F.LEGSDEAD); this.floorDir = f & F.FACEDOWN ? 1 : -1; this.busy = !!(f & F.BUSY); this.leftOK = limbOK(rig.limbs.armL); this.rightOK = limbOK(rig.limbs.armR); this.vest.visible = !!(f & F.VEST) && !this.look.vested; this.sack.visible = !!(f & F.CARRY);
     if (this.hurtPart && !this.weapon) { this.clutch = this.clutch || V(); this.clutch.copy(this.hurtPart.lp); this.hurtPart.node.localToWorld(this.clutch); rig.j.chest.g.worldToLocal(this.clutch); this.clutch.z += 0.03; } else this.clutch = null;
-    this.lookAlong(dt); pose(this, rig, Math.min(dt, 1 / 30), false); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
+    this.lookAlong(dt); pose(this, rig, Math.min(dt, 1 / 30), false); this.fall(dt); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
     this.ring.visible = this.fac !== 'C' && this.cap !== 'dead' && !this.me && this.seat < 0; this.ring.position.y = 0.1 - this.y - (rig.lift || 0); if (rig.gait.tap) { rig.gait.tap = false; if (dist < 12) play('step', this, 0.16); }
     if (this.plate) { this.plate.visible = this.cap !== 'dead'; this.plate.position.y = rig.height.p + 1.18; }
     if (this.cap === 'stand' && this.speed > 1.2 && !this.air && this.seat < 0 && this.rollK < 0 && this.mant < 0) { const s = Math.floor(this.ph / Math.PI); if (s !== this.stepPh) { this.stepPh = s; if (dist < 26) play('step', this, (this.crouch ? 0.25 : 1) * (this.quiet ? 0.2 : 1) * Math.min(1.2, this.speed / 5)); } } this.bleed(dt, dist);
@@ -105,10 +106,25 @@ export class Person {
     part(4, 0.205, 0.55, 0, gun ? (up ? -1.45 : -0.75) : sw, gun ? -0.35 : 0.06, L.arm); part(5, -0.205, 0.55, 0, gun ? (up ? -1.4 : -0.6) : -sw, gun ? 0.2 : -0.06, L.arm); part(6, -0.03, up ? 0.62 : 0.24, up ? 0.5 : 0.36, up ? Math.PI / 2 : 1.95, 0, GEAR, gun);
     for (const s of [0, 1]) part(7 + s, s ? -0.095 : 0.095, 0.05, 0, this.seat >= 0 ? -1.4 : -Math.sin(this.ph + s * Math.PI) * 0.7 * A, 0, L.pants); cN++;
   }
+  // ---- going down ----
+  fall(dt) { // see ragdoll.js. Knocked down, thrown or killed, he falls as a body falls; getting up again, or crawling, his own movements take over
+    const down = !!LIMP[this.cap] && this.seat < 0 && !this.x3, was = this.upright; this.upright = !LIMP[this.cap] && this.seat < 0;
+    if (!this.rag && down && (was || this.y > 0.35) && this.rig.gait) {
+      const B = this.blow && this.t - this.blow.t < 0.4 ? this.blow : null, dead = this.cap === 'dead' || this.cap === 'out', L = this.rig.limbs, D = {}; for (const k in L) if (!limbOK(L[k]) || (this.legsDead && k.startsWith('leg'))) D[k] = true; if (B?.leg) D[B.leg] = true;
+      const r = (this.rag = new Ragdoll(this.rig, { x: this.vx || 0, y: 0, z: this.vz || 0 }, { alive: !dead, bad: D })); let car = null; for (const c of live.values()) if (Math.abs(c.v) > 3.2 && Math.hypot(c.x - this.x, c.z - this.z) < 3.6) car = c;
+      if (car) { const s = Math.sign(car.v); r.sweep(Math.sin(car.yaw) * s, Math.cos(car.yaw) * s, Math.min(7, Math.abs(car.v) * 0.55), 0.95, this.rig.root.position.y); r.alive = !dead && Math.abs(car.v) < 9; }
+      else if (B) r.hit(B.at, B.d.x, B.d.y * 0.3, B.d.z, dead ? 3.4 : 2.8); else { const f = this.floorDir > 0 ? 1 : -1; for (let i = 0; i < r.v.length; i++) { const k = (r.p[i].y - this.rig.root.position.y) * 0.8 * f; r.v[i].x += Math.sin(this.yaw) * k; r.v[i].z += Math.cos(this.yaw) * k; } }
+    }
+    const r = this.rag; if (!r) return; const moving = this.cap === 'crawl' || this.cap === 'helpless'; this.lowT = moving ? (this.lowT || 0) + dt : 0; if (!down || (moving && r.t > 0.9 && this.lowT > 0.7 && r.low())) { if (!r.leaving) r.flop = moving && r.faceUp(); r.leaving = true; } if (r.leaving && down && !moving) r.leaving = false;
+    if (r.leaving) { r.w -= dt / (r.flop ? 0.9 : 0.45); if (r.w <= 0) { this.rag = null; return; } } else { r.w = 1; r.update(Math.min(dt, 1 / 20), this.rig.root.position, this.y, this.yaw + (this.floorDir > 0 ? 0 : Math.PI), r.asleep && !live.size ? NOWHERE : live.values()); }
+    const w = r.w; r.w = w * w * (3 - 2 * w); r.apply(this.rig); if (this.gun && this.cap !== 'dead' && (this.rightOK || this.leftOK)) r.carry(this.rig, this.rightOK ? 'R' : 'L'); r.w = w;
+  }
+  // a hit that rocks him but does not put him down: he is shoved the way it was going, and his feet have to catch up
+  stagger(dx, dz, k) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), f = dx * s + dz * c, l = dx * c - dz * s, j = this.rig.j; this.rig.lean.v -= l * 4.5 * k; this.rig.pitch.v += f * 3.4 * k; this.rig.height.v -= 1.5 * k; j.spine.v.x += f * 13 * k; j.chest.v.x += f * 9 * k; j.spine.v.z -= l * 8 * k; j.neck.v.x -= f * 12 * k; j.chest.v.y += (Math.random() < 0.5 ? -8 : 8) * k; }
   // ---- wounds ----
   hit(e) {
     const [, , pi, x, y, z, dx, dy, dz, r, dmg, pellet] = e, n = PART_NAMES[pi], p = this.rig.parts[n]; wound(this.hurt(), pi, x, y, z, dx, dy, dz, r * rand(0.85, 1.2) * (pellet ? 0.8 : 1), dmg, !!pellet);
-    if (!this.shown) return; _w.set(x, y, z); p.node.localToWorld(_w); _w2.set(dx, dy, dz).transformDirection(p.node.matrixWorld); spray(_w, _w2.x, _w2.y, _w2.z, pellet ? 2 : 6, 3.6); spray(_w, -_w2.x, -_w2.y, -_w2.z, pellet ? 1 : 3, 1.3); play('hit', this);
+    if (!this.shown) return; _w.set(x, y, z); p.node.localToWorld(_w); _w2.set(dx, dy, dz).transformDirection(p.node.matrixWorld); spray(_w, _w2.x, _w2.y, _w2.z, pellet ? 2 : 6, 3.6); spray(_w, -_w2.x, -_w2.y, -_w2.z, pellet ? 1 : 3, 1.3); play('hit', this); { const b = (this.blow ||= { at: V(), d: V(), t: 0, leg: null }); b.at.copy(_w); b.d.copy(_w2); b.t = this.t; b.leg = p.limb?.startsWith('leg') ? p.limb : null; this.rag?.hit(_w, _w2.x, _w2.y * 0.3, _w2.z, pellet ? 0.7 : 2.2); }
     const j = this.rig.j, k = p.limb ? this.rig.limbs[p.limb].j1 : n === 'head' || n === 'jaw' || n === 'neck' ? j.neck : j.chest; k.v.x += rand(-6, 6); k.v.z += rand(-6, 6); j.spine.v.x -= 2; if (!p.limb || p.limb.startsWith('arm')) this.hurtPart = { node: p.node, lp: V(x, y, z) };
   }
   setPart(i, s, dx, dz, quiet) {

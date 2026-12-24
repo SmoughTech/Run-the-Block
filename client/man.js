@@ -5,8 +5,9 @@ import { buildSkeleton, giveHands } from '../shared/rig.js';
 import { wearing } from './wardrobe.js';
 const raw = await (await fetch('/people.bin')).arrayBuffer(), view = new DataView(raw), hl = view.getUint32(0, true), HEAD = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, hl))), N = HEAD.n; let at = 4 + hl;
 const u8 = (n) => { const a = new Uint8Array(raw, at, n); at += n; return a; }, POS = new Int16Array(raw, at, N * 9); at += N * 18; const WT = u8(N * 12), BONE = u8(N * 12), COL = u8(N * 3), SLOT = u8(N), OWN = u8(N);
-const rest = buildSkeleton(), fingers = giveHands(rest); rest.body.position.y = 0.9; rest.root.updateMatrixWorld(true);
-export const INV = [...PART_NAMES.map((n) => rest.parts[n].node), ...fingers].map((o) => o.matrixWorld.clone().invert()), HAND_OF = { 7: 14, 9: 21 }; // a left and a right hand draw themselves until the forearm is gone
+// the ankles and the toes come after the hands in the list of bones
+export const FEET = (rig) => [rig.foot.L, rig.toe.L, rig.foot.R, rig.toe.R]; const rest = buildSkeleton(), fingers = giveHands(rest); rest.body.position.y = 0.9; rest.root.updateMatrixWorld(true);
+export const INV = [...PART_NAMES.map((n) => rest.parts[n].node), ...fingers, ...FEET(rest)].map((o) => o.matrixWorld.clone().invert()), HAND_OF = { 7: 14, 9: 21 }; // a left and a right hand draw themselves until the forearm is gone
 const lin = (hex, k = 1, m = 1) => { const c = new THREE.Color(hex), l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; return [l + (c.r - l) * k, l + (c.g - l) * k, l + (c.b - l) * k].map((v) => v * m); }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const A = (g, k, a, s, n) => g.setAttribute(k, new THREE.BufferAttribute(a, s, n));
 function build(L, W) { // L: which triangles. W: whose colours
@@ -19,6 +20,8 @@ function build(L, W) { // L: which triangles. W: whose colours
     // a part that draws itself takes a little of its neighbours along, so that no gap opens where they meet
     if (own[o] < 14) for (let q = 0; q < 14; q++) { let w = 0; for (let k = 0; k < 12; k++) if (bone[o * 12 + k] === q) w = Math.max(w, wt[o * 12 + k]); if (q === own[o] || w > 26) more[q].push(o); }
   });
+  // the shoes go with the ankle and not with the shin, and their fronts with the toes
+  for (let v = 0; v < n * 3; v++) { const y = pos[v * 3 + 1], z = pos[v * 3 + 2]; if (y > 0.17) continue; const f = 1 - THREE.MathUtils.smoothstep(y, 0.085, 0.17), t = y < 0.12 ? THREE.MathUtils.smoothstep(z, 0.115, 0.155) : 0; for (let k = 0; k < 4; k++) { const b = bone[v * 4 + k], w = wt[v * 4 + k]; if (!w || (b !== 11 && b !== 13)) continue; const at = b === 11 ? 28 : 30, free = [0, 1, 2, 3].filter((q) => !wt[v * 4 + q] && q !== k); if (free.length < 2) { bone[v * 4 + k] = f > 0.5 ? at : b; break; } const F = Math.round(w * f), O = Math.round(F * t); wt[v * 4 + k] = w - F; wt[v * 4 + free[0]] = F - O; bone[v * 4 + free[0]] = at; wt[v * 4 + free[1]] = O; bone[v * 4 + free[1]] = at + 1; break; } }
   const body = new THREE.BufferGeometry(); A(body, 'position', pos, 3); A(body, 'color', col, 3); A(body, 'skinIndex', bone, 4); A(body, 'skinWeight', wt, 4, true); body.computeVertexNormals();
   return { body, own, more, pos, col };
 }

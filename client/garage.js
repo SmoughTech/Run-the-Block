@@ -43,7 +43,7 @@ const wire = lit(new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0
 export function strew() {
   const g = [], posts = []; for (const q of C.clutter) {
     const y = C.paved(q.x, q.z) > 0.1 ? 0.14 : 0;
-    if (q.k === 'wreck') wreckAt(q.x, q.z, q.ry); else if (q.k === 'jersey') place('jersey', q.x, 0, q.z, q.d, q.w, q.h, { ry: Math.PI / 2, color: 0xa6a49b }); else if (q.k === 'container') place('container', q.x, y, q.z, q.d, q.w, q.h, { ry: Math.PI / 2, color: q.color });
+    if (q.k === 'wreck') wreckAt(q.x, q.z, q.ry, q.v); else if (q.k === 'jersey') place('jersey', q.x, 0, q.z, q.d, q.w, q.h, { ry: Math.PI / 2, color: 0xa6a49b }); else if (q.k === 'container') place('container', q.x, y, q.z, q.d, q.w, q.h, { ry: Math.PI / 2, color: q.color });
     else if (q.k === 'fence') { const n = Math.round(q.w * 5), h = q.h - 0.15, p = new THREE.PlaneGeometry(q.w, h); p.attributes.uv.array.forEach((v, i, A) => { A[i] = v * (i % 2 ? h * 5 : n); }); p.translate(q.x, y + h / 2, q.z); g.push(p); const k = Math.max(1, Math.round(q.w / 2.4)); for (let i = 0; i <= k; i++) posts.push(cyl(0.035, 0.035, q.h + 0.05, q.x - q.w / 2 + i * q.w / k, y + q.h / 2, q.z, STEEL)); for (const v of [0.06, h]) posts.push(cyl(0.022, 0.022, q.w, q.x, y + v, q.z, STEEL, 0, 0, Math.PI / 2)); }
     else place(q.k, q.x, y, q.z, q.w, q.d, q.h, { color: q.color ?? 0xa0a29e, ry: q.k === 'drum' ? q.x : 0 });
   }

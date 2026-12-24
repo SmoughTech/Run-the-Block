@@ -68,11 +68,19 @@ export function flingTick(g) {
     const v = Math.hypot(a.fx, a.fz), k = v > 0.3 ? Math.max(0, 1 - 10 * DT / v) : 0; a.fx *= k; a.fz *= k; if (!k && !a.vy) { a.fl = false; a.vx = a.vz = 0; if (!a.dead) a.y = f > 0.3 ? f : 0; }
   }
 }
+// How hard a hit rocks somebody. Blows add up for as long as they keep coming and wear off within a couple of seconds: a graze is
+// nothing, a solid hit makes him stumble but leaves him his feet and his gun, and only a real beating puts him on the ground.
+export function rock(g, a, n, dir) {
+  if (a.dead || a.car || a.onFloor || (a.cap !== 'stand' && a.cap !== 'hop')) return; a.poise = (a.poise || 0) + n;
+  const limit = (a.human ? 95 : 65) * (a.speed > 4.6 ? 0.8 : 1) * (a.crouch || a.cov ? 1.35 : 1) * (a.blood < 40 ? 0.75 : 1) * (a.cap === 'hop' ? 0.75 : 1);
+  if (a.poise >= limit) { const t = Math.min(2.6, 1.3 + (a.poise - limit) * 0.012); a.poise = 0; knockdown(a, t, dir); if (a.onFloor) return; a.poise = limit * 0.5; }
+  if (a.poise >= limit * 0.47 && a.t > (a.stagT || 0)) { a.stagT = a.t + 0.6; a.stun = Math.max(a.stun, 0.4); if (dir) { a.kx += dir.x * 1.6; a.kz += dir.z * 1.6; } g.near(a, ['sg', a.id, r2(dir ? dir.x : 0), r2(dir ? dir.z : 0), r2(Math.min(1.4, a.poise / limit + 0.3))]); }
+}
 export function knockdown(a, t, dir) {
   if (a.car || a.dead || a.cap === 'crawl' || a.cap === 'helpless' || a.cap === 'out') return;
   if (a.human) { if (a.t < (a.noKnock || 0)) return; t *= 0.5; a.noKnock = a.t + t + 4; } // players are not chain-stunned
   a.cov = a.pk = 0; a.roll = Math.min(0, a.roll); a.riseT = 0; a.floorMode = 'stun'; a.decT = 0;
-  if (!a.onFloor) { a.onFloor = true; a.floorDir = dir && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) > 0 ? 1 : -1; }
+  if (!a.onFloor) { a.onFloor = true; a.fellT = a.t; a.poise = 0; a.floorDir = dir && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) > 0 ? 1 : -1; }
   a.downT = Math.max(a.downT, t); a.cap = 'floored';
 }
 export function kill(g, a, dir, why) {
@@ -105,10 +113,10 @@ export function damagePart(g, a, name, dmg, dir) {
       setPart(g, a, name, 2, dir); const low = P.limb + 'L'; if (P.upper && a.parts[low].state !== 2) { a.parts[low].state = 2; a.parts[low].hp = 0; }
       if (a.human) g.feed(a.human, 'You lost your ' + P.label, 'gone');
       a.bleed += P.upper ? 2.4 : 1.3; tell(g, a, label + ' destroyed', 'gone'); if (P.limb === 'armR') armLost(g, a);
-    } else if (p.hp <= p.max * 0.5 && p.state === 0) { setPart(g, a, name, 1, dir); tell(g, a, label + ' broken', 'brk'); if (P.limb === 'armR') armLost(g, a); }
+    } else if (p.hp <= p.max * 0.5 && p.state === 0) { setPart(g, a, name, 1, dir); tell(g, a, label + ' broken', 'brk'); if (!P.limb.startsWith('arm')) knockdown(a, 1.4, dir); if (P.limb === 'armR') armLost(g, a); }
   } else if (name === 'head' || name === 'neck') { if (p.hp <= 0) { setPart(g, a, name, 2, dir); if (name === 'neck') a.parts.head.state = a.parts.jaw.state = 2; tell(g, a, name === 'neck' ? 'Decapitated' : 'Skull destroyed', 'gone'); kill(g, a, dir, name === 'neck' ? 'decapitated' : 'shot through the head'); } }
   else if (name === 'jaw') { if (p.hp <= 0) { setPart(g, a, name, 2, dir); a.bleed += 0.9; a.dazed = 5; a.stun = 1.5; tell(g, a, 'Jaw shot off', 'gone'); } }
-  else if (name === 'pelvis' && !a.pelvisBroken && p.hp <= p.max * 0.5) { a.pelvisBroken = true; tell(g, a, 'Pelvis shattered', 'brk'); }
+  else if (name === 'pelvis' && !a.pelvisBroken && p.hp <= p.max * 0.5) { a.pelvisBroken = true; knockdown(a, 1.8, dir); tell(g, a, 'Pelvis shattered', 'brk'); }
   else if (p.hp <= 0) kill(g, a, dir, 'torn apart');
 }
 export function stompHead(g, a, dir) { for (const n of ['jaw', 'head']) { a.parts[n].hp = 0; if (a.parts[n].state !== 2) setPart(g, a, n, 2, dir); } tell(g, a, 'Curb stomped', 'gone'); kill(g, a, dir, 'curb stomped'); }
@@ -127,7 +135,7 @@ export function fieldAid(g, a) { // a teammate's treatment: everything but a sev
 export function patchUp(g, a) { a.parts = freshParts(); a.w = { lungs: 0 }; a.internal = a.bleed = 0; a.emit = []; a.pelvisBroken = false; a.blood = 100; a.dazed = a.stun = a.downT = 0; a.onFloor = false; a.floorMode = null; g.near(a, ['hl', a.id, describe(a).p]); if (a.human) a.human.dirty = true; }
 export function hurtTimers(g, a, dt) {
   a.t += dt; for (const k of ['stun', 'dazed', 'downT', 'cowerT', 'hotT', 'copHitT', 'holdT', 'crimT', 'wantedT', 'shield']) if (a[k] > 0) a[k] = Math.max(0, a[k] - dt);
-  a.shock = Math.max(0, a.shock - dt * 60);
+  a.shock = Math.max(0, a.shock - dt * 60); if (a.poise > 0) a.poise = Math.max(0, a.poise - dt * 40);
   if (a.dead) { a.deadT += dt; return; }
   if (a.bleed - a.internal < 0.5 && a.bleed > a.internal) a.bleed = Math.max(a.internal, a.bleed - dt * 0.05); // small wounds clot
   a.blood -= a.bleed * dt * (a.human ? 0.8 : 1); if (a.bleed < 0.15) a.blood = Math.min(100, a.blood + dt * (a.human ? 1.6 : 0.4));

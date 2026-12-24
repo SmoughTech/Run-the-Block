@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BELT, ROOF, XB, XR, F0, F1, B0, B1, MID, WHEEL } from '../shared/carshape.js';
 import { box, cyl, merge, paint } from './geo.js';
-import { arc, lip } from './tires.js';
+import { arc, lip } from './wheelgeo.js';
 const W = 0xffffff, K = 0x0b0b0d, TRIM = 0x16171a, CH = 0x92979e, SEAT = 0x35302c, LENS = 0xe9eef2, AMBER = 0xd98a1c, RED = 0xa3140f, V = (x, y, z) => new THREE.Vector3(x, y, z), cl = (v) => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { const t = cl((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const LOOKS = ['a', 'b', 'c', 'taxi', 'pol'];
 export const lookOf = (c) => (c.police ? 'pol' : c.color === 0xf2b818 ? 'taxi' : 'abc'[(c.i * 7 + (c.i >> 3)) % 3]);

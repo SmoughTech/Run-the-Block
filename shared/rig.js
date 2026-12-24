@@ -8,11 +8,11 @@ import { SEATS, HIP, FLOOR, WHEEL, seatGun, rollH, PIVOT } from './carshape.js';
 import { blindGun, eyeHeight, CAR_EYE, HAND, STOMP_T, STOMP_HIT } from './move.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), ZERO = V(), DOWN = V(0, -1, 0);
 const A_UP = 0.3, A_LO = 0.33, A_WR = 0.264; // shoulder to elbow; elbow to the middle of the palm, or to the wrist
-export const THIGH = 0.45, SHIN = 0.435, ANKLE = 0.075;
+export const THIGH = 0.45, SHIN = 0.435, ANKLE = 0.075, BALL = 0.135, BALL_Y = -0.055, TOE = 0.105; // the ball of the foot, ahead of the ankle and below it, and how far the toes go on from there
 
 export function buildSkeleton() {
   const root = new Group(), body = new Group(); root.add(body);
-  const rig = { root, body, parts: {}, j: {}, limbs: {}, ikUsed: { L: false, R: false }, pitch: { p: 0, v: 0 }, height: { p: 0.9, v: 0 }, lean: { p: 0, v: 0 }, twist: { p: 0, v: 0 }, back: { p: 0, v: 0 }, holder: new Group(), task: '', foot: {}, gait: null, acc: { x: 0, z: 0 } };
+  const rig = { root, body, parts: {}, j: {}, limbs: {}, ikUsed: { L: false, R: false }, pitch: { p: 0, v: 0 }, height: { p: 0.9, v: 0 }, lean: { p: 0, v: 0 }, twist: { p: 0, v: 0 }, back: { p: 0, v: 0 }, holder: new Group(), task: '', foot: {}, toe: {}, gait: null, acc: { x: 0, z: 0 } };
   const joint = (name, parent, x, y, z) => { const g = new Group(); g.position.set(x, y, z); parent.add(g); rig.j[name] = { g, p: V(), v: V(), t: V(), k: 180, c: 22, kink: V(), mode: 's', sm: 0 }; return g; };
   const part = (name, parent, y, z = 0) => { const node = new Object3D(); node.position.set(0, y, z); parent.add(node); return (rig.parts[name] = { name, node, state: 'ok', limb: PARTS[name].limb, upper: PARTS[name].upper }); };
   part('pelvis', body, 0.05);
@@ -24,7 +24,7 @@ export function buildSkeleton() {
     const el = joint('el' + s, sh, 0, -0.3, 0), lo = part('arm' + s + 'L', el, -0.17);
     rig.limbs['arm' + s] = { upper: up, lower: lo, j1: rig.j['sh' + s], j2: rig.j['el' + s], side: sx };
     const hip = joint('hip' + s, body, sx * 0.095, 0.06, 0), th = part('leg' + s + 'U', hip, -0.225);
-    const kn = joint('kn' + s, hip, 0, -0.45, 0), shn = part('leg' + s + 'L', kn, -0.255, 0.005), ank = new Group(); ank.position.set(0, -SHIN, 0); kn.add(ank); rig.foot[s] = ank;
+    const kn = joint('kn' + s, hip, 0, -0.45, 0), shn = part('leg' + s + 'L', kn, -0.255, 0.005), ank = new Group(); ank.position.set(0, -SHIN, 0); kn.add(ank); rig.foot[s] = ank; const toe = new Group(); toe.position.set(0, BALL_Y, BALL); ank.add(toe); rig.toe[s] = toe;
     rig.limbs['leg' + s] = { upper: th, lower: shn, j1: rig.j['hip' + s], j2: rig.j['kn' + s], side: sx };
   }
   return rig;
@@ -75,7 +75,7 @@ export const GUN = {
   smg:     { grip: V(0, -0.04, -0.012), fore: V(0, -0.02, 0.16), mag: V(0, -0.15, 0.0), muzzle: V(0, 0.035, 0.28) },
   ak47:    { grip: V(0, -0.045, -0.02), fore: V(0, 0, 0.33), mag: V(0, -0.15, 0.14), butt: V(0, 0.02, -0.34), muzzle: V(0, 0.05, 0.66) },
   revolver: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, 0.0, 0.03), muzzle: V(0, 0.045, 0.2) }, silenced: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, -0.11, -0.02), muzzle: V(0, 0.042, 0.33) }, taser: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, 0, 0.1), muzzle: V(0, 0.035, 0.15) },
-  mpistol: { grip: V(0, -0.04, -0.012), fore: V(0.03, -0.05, 0.02), mag: V(0, -0.15, -0.01), muzzle: V(0, 0.04, 0.2) }, sawed: { grip: V(0, -0.04, -0.03), fore: V(0, -0.005, 0.17), mag: V(0, 0.03, 0.05), muzzle: V(0, 0.04, 0.4) }, hunting: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.33), mag: V(0, -0.05, 0.1), butt: V(0, 0.0, -0.36), muzzle: V(0, 0.045, 0.86) },
+  mpistol: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, -0.17, -0.045), muzzle: V(0, 0.0455, 0.165) }, sawed: { grip: V(0, -0.04, -0.03), fore: V(0, -0.005, 0.17), mag: V(0, 0.03, 0.05), muzzle: V(0, 0.04, 0.4) }, hunting: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.33), mag: V(0, -0.05, 0.1), butt: V(0, 0.0, -0.36), muzzle: V(0, 0.045, 0.86) },
   lmg: { grip: V(0, -0.045, -0.02), fore: V(0, -0.02, 0.3), mag: V(0.03, -0.12, 0.13), butt: V(0, 0.01, -0.34), muzzle: V(0, 0.05, 0.74) }, crossbow: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.26), mag: V(0, 0.05, 0.3), butt: V(0, 0.0, -0.34), muzzle: V(0, 0.055, 0.5) }, bazooka: { grip: V(0, -0.07, 0.06), fore: V(0, -0.07, 0.26), mag: V(0, 0, -0.4), butt: V(0, -0.09, -0.02), muzzle: V(0, 0.04, 0.62) },
   bat: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.7) }, knife: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.24) }, crowbar: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.6) },
   shotgun: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.36), mag: V(0, -0.03, 0.1), butt: V(0, 0.01, -0.36), muzzle: V(0, 0.045, 0.77) },
@@ -327,6 +327,7 @@ export function pose(a, rig, dt, snap = false) {
   rig.body.position.set(shiftX, rig.height.p, rig.back.p); rig.body.rotation.set(rig.pitch.p, rig.twist.p, rig.lean.p);
   const up = sitting ? (a.tilt && a.tilt.up) || 0 : paved(a.x, a.z) * Math.max(0, 1 - (a.y || 0) / 0.5); rig.lift = up; rig.root.position.set(a.x, (a.y || 0) + up, a.z); rig.root.rotation.set(0, yaw, 0);
   if (feet && !sitting && (a.y || 0) < 0.05) for (const s of ['L', 'R']) { const c = Math.cos(yaw), n = Math.sin(yaw), T = FT[s]; T.y += paved(a.x + T.x * c + T.z * n, a.z - T.x * n + T.z * c) - up; } // one foot on the kerb, one in the road
+  if (feet) for (const s of ['L', 'R']) { const f = FP[s], n = Math.sin(f), c = Math.cos(f), T = FT[s], g = !sitting && (a.y || 0) < 0.05 ? paved(a.x + T.x * Math.cos(yaw) + T.z * Math.sin(yaw), a.z - T.x * Math.sin(yaw) + T.z * Math.cos(yaw)) - up : 0; if (!sitting) T.y = Math.max(T.y, g + ANKLE * c + (n > 0 ? BALL * n : -0.075 * n)); /* no part of the sole goes into the ground */ const over = T.y - g - ANKLE * c - BALL * n; rig.toe[s].rotation.x = n > 0 ? -Math.max(0, f - Math.asin(clamp(over / TOE, 0, 1))) : 0; } else for (const s of ['L', 'R']) rig.toe[s].rotation.x = 0; // and the toes bend where they would
   if (sitting && a.tilt) { const S = SEATS[a.seat]; _qf.setFromEuler(_e.set(a.tilt.dip, 0, -a.tilt.roll)); _qt.setFromAxisAngle(_Y, yaw); _t1.set(S[0], 0, S[1]).applyQuaternion(_qf); _t1.x -= S[0]; _t1.z -= S[1]; rig.root.position.add(_t1.applyQuaternion(_qt)); rig.root.quaternion.copy(_qt).multiply(_qf); const T = a.tilt; if (T.ro || T.hop) { _qf.setFromAxisAngle(_t1.set(Math.sin(yaw), 0, Math.cos(yaw)), T.ro); rig.root.position.x -= T.x; rig.root.position.z -= T.z; rig.root.position.y -= PIVOT; rig.root.position.applyQuaternion(_qf); rig.root.position.x += T.x; rig.root.position.z += T.z; rig.root.position.y += rollH(T.ro) + (T.hop || 0); rig.root.quaternion.premultiply(_qf); } } // sway with the car if (G && !(cap === 'stand' && !sitting && !rolling)) G.yaw = yaw;
   if (feet) for (const s of ['L', 'R']) legIK(rig, s, FT[s], FY[s], FP[s], bend); else for (const s of ['L', 'R']) rig.foot[s].rotation.set(cap === 'stand' ? 0.3 : lying || pitchT > 1 ? 0.9 : 0, 0, 0);
   if (cap === 'kneel') { if (a.leftOK) armIK(rig, 'L', _t1.set(0.09, 0.5, -0.1), _t2.set(1, 0.15, -0.35), dt, snap); if (a.rightOK) armIK(rig, 'R', _t1.set(-0.09, 0.5, -0.1), _t2.set(-1, 0.15, -0.35), dt, snap); }
