@@ -60,7 +60,7 @@ function trace(g, shooter, o, d, W, k, ms) {
   for (const h of bodiesOnRay(g, shooter, o, d, reach, ms, (m) => (m.dead ? m.fac !== shooter.fac : canHurt(shooter, m)))) {
     if (h.t > wh.t && !aboard(h.a, wh)) continue; if (!through && h.t > wh.t) { through = true; k *= 0.7; } if (seen.has(h.part + h.a.id)) continue; seen.add(h.part + h.a.id); flesh = true; hitPart(g, h, d, W, k, shooter); if (--pen <= 0) { t = h.t; kind = 4; break; } k *= 0.75;
   }
-  if (S && t > wh.t - 0.01) { if (S.wheel >= 0) { const c = wh.car || g.cars.wake(wh.ci); if (c) g.cars.shoot(c, S.wheel, W.dmg * k); } else if (!S.glass && wh.car) g.cars.hurt(wh.car, W.dmg * k * 0.5, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.wheel >= 0 ? 2 : S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
+  if (S && t > wh.t - 0.01) { if (S.wheel >= 0) { const c = wh.car || g.cars.wake(wh.ci); if (c) g.cars.shoot(c, S.wheel, W.dmg * k); } else if (wh.car && (wh.car.scuff = true) && !S.glass) g.cars.hurt(wh.car, W.dmg * k * 0.5, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.wheel >= 0 ? 2 : S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
   const n = kind && kind < 4 ? faceOf(wh) : 0;
   return { flesh, end: [r2(o.x + d.x * t), r2(o.y + d.y * t), r2(o.z + d.z * t), kind, n] };
 }

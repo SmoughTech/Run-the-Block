@@ -12,7 +12,7 @@ import { LOOKS, lookOf, HINGE, bodyParts, form, pane, shape, rimGeo } from './ca
 import { puff, chip, particle, V, rand } from './fx.js';
 import * as snd from './audio.js';
 import { crash, shatter, flap, burn, explode, updateJunk } from './wreck.js';
-import { parkedWheels, mountWheels, freeWheels, runWheels, updateWheels } from './tires.js';
+import { parkedWheels, mountWheels, freeWheels, newWheel, runWheels, updateWheels } from './tires.js';
 const G = 0x10151c, TAXI = 0xf2b818, _v = V();
 // the parts of each look: base is what stays, the rest can come off. Each piece hangs from its own hinge.
 const PART = Object.fromEntries(LOOKS.map((k) => [k, Object.fromEntries(Object.entries(bodyParts(k, false)).map(([n, L]) => [n, form(L)]))])), whole = (k) => merge(Object.values(PART[k]));
@@ -65,7 +65,11 @@ export function split(L) {
 const cabMat = new THREE.MeshBasicMaterial({ color: 0xffe6a0 }), box1 = () => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.2), cabMat); m.position.y = 1.57; return m; };
 export function putBack(i) { const L = live.get(i); if (!L) return; live.delete(i); scene.remove(L.g); L.mat.dispose(); freeWheels(L); if (L.body) for (const m of [L.body, ...Object.values(L.parts)]) if (m.userData.own && !m.userData.gone) m.geometry.dispose(); L.pool.material.dispose(); for (const m of L.glow || []) m.material.dispose(); const k = C.movers.indexOf(L.m); if (k >= 0) C.movers.splice(k, 1); C.cars[i].box.off = !C.cars[i].there; showParked(i, true); for (const m of marks.get(i) || []) m.removeFromParent(); marks.delete(i); }
 // good as new: a fresh body where the old one stood
-export function renew(i) { const o = live.get(i); if (!o) return; const m = o.m; putBack(i); const n = take(i); for (const k of ['x', 'z', 'yaw', 'pyaw', 'v', 'pv', 'st', 'fl', 'buf', 'on', 'was', 'spin']) n[k] = o[k]; Object.assign(n.m, { x: m.x, z: m.z, yaw: m.yaw, vx: m.vx, vz: m.vz, w: m.w, st: m.st, eng: m.eng, seats: m.seats }); }
+export function renew(i) { const o = live.get(i); if (!o) return; const m = o.m; putBack(i); const n = take(i); for (const k of ['x', 'z', 'yaw', 'pyaw', 'v', 'pv', 'st', 'fl', 'buf', 'on', 'was', 'spin']) n[k] = o[k]; Object.assign(n.m, { x: m.x, z: m.z, yaw: m.yaw, vx: m.vx, vz: m.vz, w: m.w, st: m.st, eng: m.eng, seats: m.seats }); sound(n, [0, 1, 2, 3]); }
+// what was heard about it before the repair no longer holds
+const sound = (L, W) => { for (const i of W) { for (const e of L.buf) e.ty = e.ty.map((k, j) => (j === i ? 0 : k)); if (L.newTy) L.newTy = L.newTy.map((k, j) => (j === i ? 0 : k)); } };
+export const marked = (i) => !!marks.get(i)?.length; // bullet holes
+export const wheelOn = (i, w) => { const L = live.get(i); if (L) { sound(L, [w]); newWheel(L, w); } }, leanWheels = (i, bent) => { const L = live.get(i); if (L) bent.forEach((k, j) => { L.wheels[j][2] = k; }); };
 export const clearCars = () => { for (const i of [...live.keys()]) putBack(i); };
 export function sampleCar(ms, e) { const L = take(e.i); if (!L) return; const b = L.buf; if (b.length && ms <= b[b.length - 1].ms) return; e.ms = ms; b.push(e); if (b.length > 14) b.shift(); if (!L.mine) { L.m.x = e.x; L.m.z = e.z; L.m.yaw = e.yaw; L.m.vx = Math.sin(e.yaw) * e.v; L.m.vz = Math.cos(e.yaw) * e.v; } L.m.hp = e.hp; L.m.ty = e.ty; L.m.eng = e.eng; if (!L.mine) L.m.ro = e.ro; }
 const spring = (L, k, v, to, stiff, damp, dt) => { L[v] += ((to - L[k]) * stiff - L[v] * damp) * dt; L[k] += L[v] * dt; };

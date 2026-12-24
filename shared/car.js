@@ -1,5 +1,6 @@
 // Cars: heavy, slow to turn, easy to slide. The same step runs on the server and for the driver's own prediction.
 import { BTN, clamp } from './config.js';
+import { WHEELS } from './carshape.js';
 import { collide, roomOf, depthIn } from './city.js';
 import { SEATS, rollH } from './carshape.js';
 export const over = (c) => Math.abs(c.ro) > 0.6; // no longer on its wheels
@@ -23,7 +24,7 @@ export const trunkSpot = (c) => ({ x: c.x - Math.sin(c.yaw) * 1.72, y: 0.85, z: 
 export const overTrunk = (c, p) => { if (p.y < 0.4 || p.y > 1.5 || p.vy > 1 || Math.abs(c.ro || 0) > 0.5) return false; const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), v = dx * s + dz * k; return v > -2.35 && v < -1.25 && Math.abs(dx * k - dz * s) < 0.95; };
 // whether somebody is standing at the back of the car
 export const atTrunk = (c, p) => { const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), v = -(dx * s + dz * k) - CAR.hl; return v > -0.2 && v < 1.3 && Math.abs(dx * k - dz * s) < 1.15; };
-export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, eng: 1, idle: 0, open: false, hold: [], fl: 0, ro: 0, rv: 0, pull: 0, tune: 1, nos: 0, plated: 0, bomb: null, burn: 0, dents: [], ty: [0, 0, 0, 0], air: [0, 0, 0, 0], tw: [0, 0, 0, 0], hub: [0, 0, 0, 0] }) /* fl: a police car's lights (1) and siren (2) */;
+export const newCar = (i, x, z, yaw, color, police) => ({ i, x, z, yaw, color, police, hw: CAR.hw, hl: CAR.hl, h: CAR.h, vx: 0, vz: 0, w: 0, st: 0, hp: CAR.hp, seats: [null, null, null, null], b: 0, eng: 1, idle: 0, open: false, hold: [], fl: 0, ro: 0, rv: 0, pull: 0, tune: 1, nos: 0, plated: 0, bomb: null, burn: 0, dents: [], ty: [0, 0, 0, 0], air: [0, 0, 0, 0], tw: [0, 0, 0, 0], hub: [0, 0, 0, 0], bent: [0, 0, 0, 0], scuff: false }) /* fl: a police car's lights (1) and siren (2) */;
 export const carSpeed = (c) => c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
 // Tires, in the order of WHEELS: 0 sound, 1 flat, 2 down to the bare rim, 3 torn off.
 export const FLAT = 1, RIM = 2, OFF = 3, crippled = (c) => c.ty.includes(OFF) || c.ty.filter(Boolean).length > 2;
@@ -65,5 +66,7 @@ export function stepCar(c, b, dt) {
   return knock;
 }
 // what a garage asks to put it right, and what a gang asks for a new one
+// how far a knock leans each wheel over, the same on both sides. BENT: enough to see
+export const BENT = 0.02, bendWheels = (bent, u, v, hard) => { if (hard > 7) WHEELS.forEach(([x, z], i) => { const r = Math.hypot(x - u, z - v); if (r < 1) bent[i] = clamp((bent[i] || 0) + (hard - 6) * 0.018 * (1.2 - r), 0, 0.3); }); };
 export const CAR_PRICE = 900, fixCost = (c) => Math.ceil(Math.max(0, CAR.hp - c.hp) / 3) + c.ty.filter(Boolean).length * 40;
 export const still = (c) => !c.rv && Math.abs(c.vx) + Math.abs(c.vz) < 0.05 && Math.abs(c.w) < 0.02;

@@ -5,7 +5,7 @@ import { WEAPONS, FAC, DT, VEST_HP, PART_NAMES, BAG_CUT, clamp } from '../shared
 import { ROOM, FH, high, storey, spot, roomOf, inside, los2D, cast3D, streetPoint, cars as PARKED } from '../shared/city.js';
 import { mantleT } from '../shared/move.js';
 import { labHit } from './labs.js';
-import { CAR, FLAT } from '../shared/car.js';
+import { CAR, FLAT, BENT } from '../shared/car.js';
 import { rand, d2, r2 } from './util.js';
 import { damagePart, knockdown, launch, kill, fieldAid, patchUp, bandage, fighting } from './actor.js';
 import { canHurt, hitPart } from './combat.js';
@@ -105,10 +105,10 @@ export function use(h, i) {
     // one part at a time, out of the pockets or out of that car's own trunk: the worst tire first, then the engine
     case 'repair': {
       const c = car(); if (!c || !out) return no('Stand beside a car'); if (c.blown || c.burn > 0 || c.hp <= 0) return no('Nothing can save that one'); if (!h.fx.has('fix')) return no('You need a Driver\'s outfit to repair cars');
-      const bad = c.ty.indexOf(Math.max(...c.ty)), flat = c.ty[bad] > 0, sick = c.hp < CAR.hp || c.pull, held = (k) => c.hold.find((q) => q.type === 'i:' + k), have = (k) => count(h, k) || held(k); if (!flat && !sick) return no('There is nothing wrong with it');
+      const ill = (i) => c.ty[i] || (c.bent[i] > BENT ? 0.5 : 0), W = [0, 1, 2, 3], bad = W.reduce((b, i) => (ill(i) > ill(b) ? i : b), 0), flat = ill(bad) > 0, sick = c.hp < CAR.hp || c.pull, held = (k) => c.hold.find((q) => q.type === 'i:' + k), have = (k) => count(h, k) || held(k); if (!flat && !sick) return no('There is nothing wrong with it');
       const part = flat && have('tire') ? 'tire' : sick && have('parts') ? 'parts' : null; if (!part) return no(flat ? 'You need a spare tire, on you or in its trunk' : 'You need engine parts, on you or in its trunk');
       return job(h, part === 'tire' ? 'Changing the tire' : 'Fixing the engine', part === 'tire' ? 5 : 7, () => {
-        if (c.blown || c.hp <= 0) return; if (!takeOut(h, part)) { const q = held(part); if (!q) return; if (q.v > 1) q.v--; else c.hold.splice(c.hold.indexOf(q), 1); g.all(trunkEvent(g, c)); } if (part === 'tire') { c.ty[bad] = c.air[bad] = c.tw[bad] = c.hub[bad] = 0; } else { c.hp = CAR.hp; c.pull = 0; } h.say(part === 'tire' ? 'New tire on' : 'The engine runs like new', 'good');
+        if (c.blown || c.hp <= 0) return; if (!takeOut(h, part)) { const q = held(part); if (!q) return; if (q.v > 1) q.v--; else c.hold.splice(c.hold.indexOf(q), 1); g.all(trunkEvent(g, c)); } if (part === 'tire') { g.cars.rewheel(c, bad); } else { c.hp = CAR.hp; c.pull = 0; } const n = W.filter(ill).length, eng = c.hp < CAR.hp || c.pull, left = [n && `${n} more wheel${n > 1 ? 's' : ''}`, eng && 'the engine'].filter(Boolean).join(' and '); h.say((part === 'tire' ? 'New wheel on' : 'The engine runs like new') + (left ? `. Still to do: ${left}` : ''), 'good');
       }, () => d2(c, a) < 5 && Math.hypot(c.vx, c.vz) < 1);
     }
     case 'tools': if (!a.car || a.seat !== 0) return no('Get in behind the wheel of a car first'); if (a.car.eng) return no('It is running already'); return g.cars.start(a, a.car);

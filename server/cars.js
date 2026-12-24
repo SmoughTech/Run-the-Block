@@ -4,7 +4,7 @@ import { load } from './drag.js';
 import { boom, softer, count, job } from './items.js';
 import { DT, BTN, clamp } from '../shared/config.js';
 import { cars as PARKED, movers, collide, los2D } from '../shared/city.js';
-import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, atTrunk, FLAT, RIM, OFF } from '../shared/car.js';
+import { newCar, stepCar, seatPos, carSpeed, still, SEATS, CAR, bendWheels, atTrunk, FLAT, RIM, OFF } from '../shared/car.js';
 import { WHEELS } from '../shared/carshape.js';
 import { rand, d2, r2 } from './util.js';
 import { damagePart, knockdown, launch, rock } from './actor.js';
@@ -49,7 +49,7 @@ export class Cars {
   }
   engine(a) { const c = a.car; if (!c || a.seat !== 0 || c.hp <= 0) return; if (c.police && c.eng) { if (a.fac === 'P') c.eng = 0; } else this.start(a, c); }
   // put right in a garage: engine, tires and body
-  mend(c) { c.hp = CAR.hp; c.ty.fill(0); c.air.fill(0); c.tw.fill(0); c.hub.fill(0); c.pull = 0; c.dents = []; c.idle = 0; this.g.all(['cf', c.i]); if (c.open || c.hold.length) this.g.all(trunkEvent(this.g, c)); }
+  mend(c) { c.hp = CAR.hp; c.ty.fill(0); c.air.fill(0); c.tw.fill(0); c.hub.fill(0); c.bent.fill(0); c.scuff = false; c.pull = 0; c.dents = []; c.idle = 0; this.g.all(['cf', c.i]); if (c.open || c.hold.length) this.g.all(trunkEvent(this.g, c)); }
   // the car whose trunk he is standing at
   trunk(a) { if (a.y > 0.8 || a.car) return null; for (const c of this.live.values()) if (c.hp > 0 && Math.abs(c.ro) < 0.5 && Math.hypot(c.vx, c.vz) < 1.5 && atTrunk(c, a)) return c; const p = PARKED.find((q) => !q.box.off && Math.abs(q.x - a.x) < 5 && Math.abs(q.z - a.z) < 5 && atTrunk(q, a)); return p ? this.wake(p.i) : null; }
   // the car whose door is within reach
@@ -92,12 +92,14 @@ export class Cars {
   }
   // a dent, in the car's own space. Everyone is told, and each client bends the metal the same way
   dent(c, u, v, nu, nv, hard) {
-    const d = [u, v, nu, nv, hard].map(r2); c.dents.push(d); if (c.dents.length > 16) c.dents.shift(); this.g.all(['dn', c.i, ...d]);
+    const d = [u, v, nu, nv, hard].map(r2); c.dents.push(d); if (c.dents.length > 16) c.dents.shift(); this.g.all(['dn', c.i, ...d]); bendWheels(c.bent, ...[d[0], d[1], d[4]]);
     WHEELS.forEach(([x, z], i) => { // a knock close to a wheel bursts the tire; harder ones break the hub
       const f = hard * clamp(1.3 - Math.hypot(x - u, z - v), 0, 1) * (c.ty[i] ? 1.25 : 1); if (f > 5) this.tire(c, i, FLAT); if (f > 4 && (c.hub[i] += f - 4) > 7) this.tire(c, i, OFF); });
     if (hard > 7 && v > 0.5) c.pull = clamp(c.pull + Math.sign(u || 1) * Math.min(0.045, (hard - 6) * 0.004), -0.1, 0.1);
   }
-  // a tire gets worse, never better
+  // a sound wheel where the bad one was
+  rewheel(c, i) { c.ty[i] = c.air[i] = c.tw[i] = c.hub[i] = c.bent[i] = 0; this.g.all(['wf', c.i, i]); }
+  // left alone, a tire only gets worse
   tire(c, i, to) {
     if (to <= c.ty[i]) return; c.ty[i] = to; c.tw[i] = 0; const h = c.seats[0] && c.seats[0].human; if (h) this.g.feed(h, `${NAMES[i]} ${to === FLAT ? 'tire is flat' : to === RIM ? 'tire is gone: you are on the rim' : 'wheel came off'}`, to === OFF ? 'gone' : 'warn');
   }

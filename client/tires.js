@@ -15,7 +15,7 @@ export function parkedWheels(police, near) { // all four, for the parked cars; p
 }
 // ---- on a car --------------------------------------------------------------
 export function mountWheels(L, police) {
-  L.wheels = []; L.rubber = []; L.ty = null; { const m = new THREE.Mesh(openWells, vcMat); m.receiveShadow = true; L.tilt.add(m); } WHEELS.forEach(([x, z], i) => {
+  L.wheels = []; L.rubber = []; L.ty = null; L.pol = !!police; { const m = new THREE.Mesh(openWells, vcMat); m.receiveShadow = true; L.tilt.add(m); } WHEELS.forEach(([x, z], i) => {
     const s = new THREE.Group(), side = new THREE.Group(), w = new THREE.Group(), hub = new THREE.Mesh(hubGeo, vcMat), rim = new THREE.Mesh(FINE[police ? 'pol' : 'reg'], vcMat), tire = new THREE.Mesh(FINE.tire, vcMat); s.position.set(x, R, z);
     if (i % 2) side.rotation.y = Math.PI; for (const m of [hub, rim, tire]) m.castShadow = m.receiveShadow = true; w.add(rim, tire); side.add(hub); s.add(side, w); if (i % 2) rim.rotation.y = tire.rotation.y = Math.PI; L.in.add(s); L.wheels.push([s, w, 0]); L.rubber.push({ rim, tire, x, z, side: i % 2 ? -1 : 1, turn: rand(0, 6), t: 0 });
   });
@@ -29,6 +29,11 @@ function change(L, i, to, quiet) {
   if (to === 2) w.tire.removeFromParent(); if (to === 3) { if (quiet) { w.rim.removeFromParent(); w.tire.removeFromParent(); } else { launch(L, w, i, was < 2, p, s, k); w.away = was < 2; } }
   if (!quiet && to < 3) for (let n = 0; n < (to === 2 ? 22 : 7); n++) particle(p, s * L.v * 0.5 + rand(-3, 3), rand(0.5, 4), k * L.v * 0.5 + rand(-3, 3), rand(0.03, 0.07), RUBBER[n % 3], rand(8, 14), false, [rand(1, 3.4), 0.35, 1]); if (to === 2 && !quiet) snd.play('flap', p, 1.4);
 }
+// a sound wheel where a bad one was. One that came off is still lying about somewhere, so this is another
+export function newWheel(L, i) {
+  const w = L.rubber[i], a = L.wheels[i][1]; if (!w.away) { w.rim.removeFromParent(); w.tire.removeFromParent(); if (w.tire.userData.own) w.tire.geometry.dispose(); }
+  w.rim = new THREE.Mesh(FINE[L.pol ? 'pol' : 'reg'], vcMat); w.tire = new THREE.Mesh(FINE.tire, vcMat); for (const m of [w.rim, w.tire]) { m.castShadow = m.receiveShadow = true; m.rotation.y = i % 2 ? Math.PI : 0; a.add(m); } w.away = false; w.k = 0; w.up = undefined; L.wheels[i][2] = 0; if (L.ty) L.ty[i] = 0;
+}
 const REST = FINE.tire.attributes.position.array, NORM = FINE.tire.attributes.normal.array;
 function squash(m, turn, sag, flip) { // where a flat meets the road it lies flat and spreads sideways
   const p = m.geometry.attributes.position, n = m.geometry.attributes.normal, P = p.array, N = n.array, s = Math.sin(turn), c = Math.cos(turn), floor = sag - R;
@@ -36,7 +41,7 @@ function squash(m, turn, sag, flip) { // where a flat meets the road it lies fla
 }
 // every frame for every car that has been moved. ty: what the server says; d: how far off it is
 export function runWheels(L, dt, ty, d) {
-  if (ty) { const quiet = !L.ty || d > 110; if (!L.ty || ty.some((k, i) => k > L.ty[i])) { ty.forEach((k, i) => { if (k > (L.ty ? L.ty[i] : 0)) change(L, i, k, quiet); }); L.ty = [...ty]; } }
+  if (ty) { const quiet = !L.ty || d > 110; if (!L.ty || ty.some((k, i) => k !== L.ty[i])) { ty.forEach((k, i) => { const was = L.ty ? L.ty[i] : 0; if (k > was) change(L, i, k, quiet); else if (k < was && !L.dead) newWheel(L, i); }); L.ty = [...ty]; } }
   const T = L.ty || [0, 0, 0, 0], up = Math.abs(L.ro) < 0.5, sp = Math.abs(L.v), go = L.v / R * dt, drop = [0, 0, 0, 0];
   L.wheels.forEach(([s, w, bent], i) => {
     const q = L.rubber[i], k = T[i], held = L.hand && i > 1; s.rotation.y = i < 2 ? L.st : 0; s.rotation.z = (i % 2 ? -1 : 1) * bent * (1 + 0.35 * Math.sin(L.spin)); /* a bent one wobbles */ if (!held) { q.turn += k === 2 ? go * R / RIM_R : go; w.rotation.x = q.turn; }

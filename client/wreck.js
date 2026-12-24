@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp } from '../shared/config.js';
 import { F0, MID } from '../shared/carshape.js';
+import { bendWheels } from '../shared/car.js';
 import { particle, puff, V, rand } from './fx.js';
 import { scene, glowTex, lit } from './world.js';
 import * as snd from './audio.js';
@@ -35,7 +36,7 @@ export function crash(L, d, quiet = false) {
   if (end && nv < 0) { harm(L, 'bumperF', n, 0.4, 1.1, quiet); harm(L, 'hood', n, 0.8, 2.4, quiet); if (hard > 9) L.dark[u < -0.25 ? 'R' : u > 0.25 ? 'L' : hard > 13 ? 'both' : S] = true; if (hard > 13) shatter(L, 0, quiet); }
   else if (end) { harm(L, 'bumperB', n, 0.4, 1.1, quiet); harm(L, 'trunk', n, 0.6, 2.2, quiet); if (hard > 13) shatter(L, 1, quiet); }
   else { const f = v > MID; if (v > 1 && v < 2.2) { harm(L, 'bumperF', n * 0.7, 0.4, 1.1, quiet); if (hard > 9) L.dark[S] = true; } if (v < -1.4) harm(L, 'bumperB', n * 0.7, 0.4, 1.1, quiet); harm(L, 'door' + S + (f ? 'F' : 'B'), v < F0 + 0.4 && v > -1.7 ? n : n * 0.3, 0.55, 1.6, quiet); if (hard > 7) shatter(L, (S === 'L' ? 2 : 4) + (f ? 0 : 1), quiet); if (hard > 13) shatter(L, (S === 'L' ? 2 : 4) + (f ? 1 : 0), quiet); }
-  if (hard > 7) L.wheels.forEach((w, i) => { const wx = i % 2 ? -0.765 : 0.765, wz = i < 2 ? 1.3 : -1.28, r = Math.hypot(wx - u, wz - v); if (r < 1) { w[2] = clamp((w[2] || 0) + (hard - 6) * 0.018 * (1.2 - r), 0, 0.3); } });
+  const lean = L.wheels.map((w) => w[2]); bendWheels(lean, u, v, hard); lean.forEach((k, i) => { L.wheels[i][2] = k; });
 }
 // loose things flap about. acc: speeding up; turn: which way it is swinging
 export function flap(L, dt, acc, turn) {

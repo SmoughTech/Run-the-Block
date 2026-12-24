@@ -98,7 +98,7 @@ export class Human {
     if (item === 'c:buy') { if (!B.home || this.fac === 'P' || poor(CAR_PRICE)) return; if (!this.fitsIn('key1', 1)) { this.say('You need a free pocket for the key', 'warn'); return; } const c = g.cars.deliver(this.fac); if (typeof c === 'string') { this.say(c, 'warn'); return; } const k = PARKED[c.i].key; this.cash -= CAR_PRICE; put(this.inv, k, 1); this.dirty = true; this.say(`It is in the garage. You have the ${ITEMS[k].name.toLowerCase()}`, 'good'); return; }
     if (item === 'c:fix') {
       const c = a.car || [...g.cars.live.values()].filter((q) => d2(q, a) < 7 && garageAt(q.x, q.z)?.t === B.t).sort((p, q) => d2(p, a) - d2(q, a))[0]; if (!c) { this.say('Bring the car into the garage', 'warn'); return; } if (c.blown || c.hp <= 0 || Math.abs(c.ro) > 0.6) { this.say('Nothing can save that one', 'warn'); return; } if (Math.hypot(c.vx, c.vz) > 1) { this.say('Stop the car first', 'warn'); return; }
-      const n = B.home && this.fac === 'P' ? 0 : fixCost(c); if (!fixCost(c) && !c.dents.length) { this.say('There is nothing wrong with it'); return; } if (poor(n)) return; this.cash -= n; this.dirty = true; g.cars.mend(c); this.say(n ? `Good as new, for $${n}` : 'Good as new', 'good');
+      const n = B.home && this.fac === 'P' ? 0 : fixCost(c); if (!fixCost(c) && !c.dents.length && !c.scuff) { this.say('There is nothing wrong with it'); return; } if (poor(n)) return; this.cash -= n; this.dirty = true; g.cars.mend(c); this.say(n ? `Good as new, for $${n}` : 'Good as new', 'good');
     }
   }
   buy(item) {
