@@ -53,6 +53,7 @@ export class Human {
     if (!t || !this.fac) return false; if (WAR) return canStart(this.g, this.fac, t); if (t.kind === 'hq') return t.fac === this.fac; if (t.owner !== this.fac || t.lockT > 0 || t.contested) return false;
     return !this.g.actors.some((m) => fit(m) && m.fac === rivalOf(this.fac) && Math.hypot(m.x - t.capX, m.z - t.capZ) < 35);
   }
+  giveUp() { const a = this.actor; if (a && !a.dead) kill(this.g, a, null, 'gave up'); } // Respawn in the menu: dead like any other death, with the same wait and the same loss
   deploy(i) {
     const g = this.g, t = g.tiles[i]; if (!this.fac || this.wait > 0 || (this.actor && !this.actor.dead)) return; if (!this.canDeploy(t)) { this.say('You cannot deploy there right now', 'warn'); return; }
     if (WAR) { this.fell = false; startAt(g, t); }

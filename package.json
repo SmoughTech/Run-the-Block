@@ -1,6 +1,6 @@
 {
   "name": "run-the-block",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "private": true,
   "description": "Large-scale online turf war for up to 64 players",
   "type": "module",
