@@ -9,6 +9,7 @@ import { kill } from './actor.js';
 import { strafe } from './combat.js';
 import { r2 } from './util.js';
 
+const r4 = (v) => Math.round(v * 1e4) / 1e4; // a hundredth of a turn of the nose is a step you can see from the cockpit
 const GUN = { ...WEAPONS.lmg, range: 330, v: 520, zero: 200, pen: 1 }, _ax = {};
 const fresh = (p) => Object.assign(p, { x: p.home.x, z: p.home.z, y: land.at(p.home.x, p.home.z) + P.gear, yaw: p.home.yaw, pitch: 0.17, roll: 0, v: 0, vy: 0, thr: 0, air: false, hp: P.hp, pilot: null, in: null, dead: 0, gunT: 0, bombT: 0, back: false, lastB: 0 });
 export function planesReset(g) { for (const p of g.planes || []) if (p.pilot) p.pilot.fly = null; g.planes = []; g.bombs = []; for (const f of ['A', 'B']) for (const home of planeSpots(sideOf(f))) g.planes.push(fresh({ i: g.planes.length, fac: f, home })); g.planeT = 0; }
@@ -47,5 +48,5 @@ export function planesTick(g, dt) {
     p.lastB = b;
   }
   for (let i = g.bombs.length - 1; i >= 0; i--) { const B = g.bombs[i]; B.vy -= 9.8 * dt; B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt; const h = B.y - land.at(B.x, B.z), f = groundAt(B.x, B.z, Math.max(0, h) + 0.6); if (h <= f + 0.15) { g.bombs.splice(i, 1); boom(g, { x: B.x, y: f + 0.3, z: B.z }, B.by && !B.by.dead ? B.by : null, P.R, P.power, 'A bomb'); } }
-  g.planeT -= dt; if (busy || g.planeT <= 0) { if (g.planeT <= 0) g.planeT = 1; g.all(['apl', g.planes.map((p) => [r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), r2(p.roll), Math.round(p.v), Math.round(p.thr * 100), Math.max(0, Math.round(p.hp)), p.pilot ? p.pilot.id : -1, p.dead ? 2 : p.air ? 1 : 0, p.bombT <= 0 ? 1 : 0, p.back ? 1 : 0])]); }
+  g.planeT -= dt; if (busy || g.planeT <= 0) { if (g.planeT <= 0) g.planeT = 1; g.all(['apl', g.planes.map((p) => [r2(p.x), r2(p.y), r2(p.z), r4(p.yaw), r4(p.pitch), r4(p.roll), Math.round(p.v), Math.round(p.thr * 100), Math.max(0, Math.round(p.hp)), p.pilot ? p.pilot.id : -1, p.dead ? 2 : p.air ? 1 : 0, p.bombT <= 0 ? 1 : 0, p.back ? 1 : 0]), g.ms]); } // with the time it was true: two of these can arrive together
 }

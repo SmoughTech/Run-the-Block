@@ -18,7 +18,7 @@ import { live, take, putBack, here, turnUp, gone, renew, wheelOn, leanWheels, ma
 import { fireNear, badge, gateState, updateGates, setFlag, updateFront, artillery } from './place.js';
 import { WAR } from '../shared/mode.js';
 import { dressMine, undressMine } from './mine.js';
-import { initPlanes, planesMsg, planeShots, planeBomb, planeFrame, dressPlanes, planeKey, myPlane, planeModeKey, planeButtons } from './planes.js';
+import { initPlanes, planesMsg, planeShots, planeBomb, planeFrame, dressPlanes, planeKey, myPlane, planeModeKey, planeButtons, planeDebug } from './planes.js';
 import { helmets } from './helmets.js';
 import * as warui from './warui.js';
 if (WAR) { warui.dress(); setTimeout(() => hud.city(), 1500); setInterval(() => { if (mode === 'play' && screen === 'map') drawMap(); }, 500); }
@@ -272,7 +272,7 @@ function hudStep(dt) {
   if (S.alive && S.self?.blood < 45) { beatT -= dt; if (beatT <= 0) { beatT = 0.5 + S.self.blood / 90; snd.play('beat'); } }
 }
 // handles for testing from the console; the server does not trust any of it
-window.rtb = { labs, introT: () => start.introT(), grab(wait = 0) { grabAt = performance.now() + wait; grab(); }, items, panes, S, people, live, pickups, get drive() { return drive; }, camera, scene, renderer, step, render, send, show, play, keys, mouse, setQuality, connect: enter, start, gibs, angDiff, TICK, force: false, get pred() { return pred; }, get screen() { return screen; } };
+window.rtb = { planeDebug, labs, introT: () => start.introT(), grab(wait = 0) { grabAt = performance.now() + wait; grab(); }, items, panes, S, people, live, pickups, get drive() { return drive; }, camera, scene, renderer, step, render, send, show, play, keys, mouse, setQuality, connect: enter, start, gibs, angDiff, TICK, force: false, get pred() { return pred; }, get screen() { return screen; } };
 // a key or a click skips the studio card
 function introDone() { if (screen !== 'intro') return; show('menu'); } $('intro').addEventListener('click', introDone); addEventListener('keydown', () => { if (screen === 'intro') introDone(); });
 if (/[?&]nointro/.test(location.search)) screen = 'menu'; warm(render); show(screen); connect(); requestAnimationFrame(frame);

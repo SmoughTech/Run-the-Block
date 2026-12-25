@@ -9,6 +9,8 @@ const RAD = [0.11, 0.11, 0.12, 0.09, 0.09, 0.11, 0.05, 0.05, 0.045, 0.045, 0.065
 // [a, b, how stiff, 0 a bone | 1 only never closer than its length]
 const LINKS = [[HL, HR, 1], [HL, S, 1], [HR, S, 1], [SL, SR, 1], [SL, S, 1], [SR, S, 1], [SL, H, 1], [SR, H, 1], [HL, SL, 0.12], [HR, SR, 0.12], [HL, SR, 0.12], [HR, SL, 0.12], [S, H, 0.2], [SL, EL, 1], [EL, WL, 1], [SR, ER, 1], [ER, WR, 1], [HL, KL, 1], [KL, AL, 1], [HR, KR, 1], [KR, AR, 1]];
 const APART = [[EL, S, 0.2], [ER, S, 0.2], [WL, S, 0.2], [WR, S, 0.2], [KL, S, 0.26], [KR, S, 0.26], [KL, KR, 0.14], [AL, AR, 0.13], [SL, WL, 0.16], [SR, WR, 0.16], [HL, AL, 0.2], [HR, AR, 0.2], [WL, H, 0.17], [WR, H, 0.17], [HL, SL, 0.3], [HR, SR, 0.3], [S, H, 0.4]];
+// he does not fold up: a knee comes no nearer his shoulders or his head than this, nor a foot his middle. Brought in over the first moments, so that somebody shot while crouching is not thrown open
+const FOLD = [[KL, SL, 0.54], [KR, SR, 0.54], [KL, SR, 0.5], [KR, SL, 0.5], [KL, H, 0.62], [KR, H, 0.62], [AL, S, 0.44], [AR, S, 0.44]];
 const KEEP = Array.from({ length: N }, () => new Vector3()), MASS = INVM.reduce((s, v) => s + 1 / v, 0), _p0 = V(), _a = V(), _b = V(), _c = V(), _x = V(), _y = V(), _z = V(), _px = V(), _py = V(), _pz = V(), _m = new Matrix4(), _q = new Quaternion(), _qp = new Quaternion(), _qc = new Quaternion(), _qr = new Quaternion(), _qt = new Quaternion(), _at = { x: 0, y: 0, z: 0 };
 const REST_HEAD = V(0, 0.25, 0.04).normalize();
 // how high the bodywork is under a point in the car's own space: hood, windscreen, roof, trunk
@@ -30,6 +32,7 @@ export class Ragdoll {
   fast() { let e = 0; for (let i = 0; i < N; i++) e += this.v[i].lengthSq() / INVM[i]; return e; }
   faceUp() { this.frame(); return _pz.y > 0.1; }
   low() { return this.p[S].y - this.floor[S] < 0.32; }
+  down() { const p = this.p, f = this.floor, up = (i) => p[i].y - f[i]; return up(AL) < 0.3 && up(AR) < 0.3 && up(KL) < 0.48 && up(KR) < 0.48 && up(H) < 0.42 && Math.min(p[KL].distanceTo(p[SL]), p[KR].distanceTo(p[SR])) > 0.62; } // all of him is on the ground and laid out, not propped on a knee or curled up
   frame() { // which way his hips and his chest face
     const p = this.p; _px.subVectors(p[HL], p[HR]).normalize(); _py.addVectors(p[HL], p[HR]).multiplyScalar(-0.5).add(p[S]); _py.addScaledVector(_px, -_py.dot(_px)).normalize(); _pz.crossVectors(_px, _py);
   }
@@ -40,7 +43,7 @@ export class Ragdoll {
     if (jump) for (let i = 0; i < N; i++) { this.p[i].x += mx; this.p[i].z += mz; } else if (dt > 0) this.rv.set(mx / dt, (root.y - this.ry) / dt, mz / dt); this.ry = root.y;
     for (let i = 0; i < N; i++) { const p = this.p[i]; this.floor[i] = Math.max(groundAt(p.x, p.z, Math.max(p.y - RAD[i], y), 0), p.y < 1 ? paved(p.x, p.z) : 0) + RAD[i]; } this.gy = this.floor[S] - RAD[S];
     const fly = y > this.gy + 0.15; if (this.fly && !fly) for (const v of this.v) { v.x += this.rv.x * 0.8; v.y += clamp(this.rv.y, -8, 0) * 0.6; v.z += this.rv.z * 0.8; } this.fly = fly;
-    if (fly) this.lift = 6; else this.lift += (0.9 - this.lift) * Math.min(1, dt * 2.5); if (fly) this.hitT = this.t; this.calm = fly || !this.low() ? 0 : this.calm + dt; const n = Math.max(1, Math.ceil(dt * 110)), h = dt / n; for (let k = 0; k < n; k++) this.step(h, root, y, yaw, near);
+    if (fly) this.lift = 6; else this.lift += (0.9 - this.lift) * Math.min(1, dt * 2.5); if (fly) this.hitT = this.t; this.calm = fly || !this.low() || (!this.down() && this.t - this.hitT < 7) ? 0 : this.calm + dt; /* he is not left as he is until he is laid out, or has had long enough */ const n = Math.max(1, Math.ceil(dt * 110)), h = dt / n; for (let k = 0; k < n; k++) this.step(h, root, y, yaw, near);
     for (let i = 0; i < N; i++) { const p = this.p[i]; _at.x = p.x; _at.z = p.z; _at.y = Math.max(0, p.y - RAD[i]); collide(_at, RAD[i] * 0.8, near[0]?.m); if (_at.x !== p.x || _at.z !== p.z) { const d = Math.hypot(_at.x - p.x, _at.z - p.z), q = Math.min(1, 0.25 / (d || 1)); p.x += (_at.x - p.x) * q; p.z += (_at.z - p.z) * q; this.v[i].x *= 0.4; this.v[i].z *= 0.4; } }
     let top = 0; for (const v of this.v) top = Math.max(top, v.lengthSq()); this.still = top < 0.05 && !fly && this.low() ? this.still + dt : 0; if (this.still > 0.35 || this.calm > 1.9) { this.asleep = true; this.sy = root.y; for (const v of this.v) v.set(0, 0, 0); }
   }
@@ -53,6 +56,7 @@ export class Ragdoll {
       const sh = (p[SL].y + p[SR].y) / 2 - this.floor[S] + RAD[S]; _b.addVectors(v[SL], v[SR]).multiplyScalar(0.5); _b.y = 0; const sp = _b.length(); if (sp > 0.01) _b.multiplyScalar(1 / sp);
       for (const [s, w, bad] of [[SL, WL, D.armL], [SR, WR, D.armR]]) { if (bad) continue; if (this.fly) { v[w].x += Math.sin(T * 9 + this.seed + w) * 26 * h; v[w].y += Math.cos(T * 7 + w * 2) * 26 * h; continue; } if (T > 1.2 || sh > 1.28 || sh < 0.3) continue; _c.copy(p[s]).addScaledVector(_b, 0.34); _c.y -= 0.42; _c.x += (p[s].x - p[S].x) * 0.35; _c.z += (p[s].z - p[S].z) * 0.35; _c.sub(p[w]); v[w].addScaledVector(_c, 130 * h).multiplyScalar(1 - 7 * h); } // arms out to break the fall
     }
+    if (!this.fly && T - this.hitT > 0.3 && this.low()) { _a.addVectors(p[HL], p[HR]).multiplyScalar(0.5); _b.addVectors(p[SL], p[SR]).multiplyScalar(0.5); _a.sub(_b); _a.y = 0; const l = _a.length(); if (l > 0.1) { _a.multiplyScalar(1 / l); for (const [k, a, s] of [[KL, AL, SL], [KR, AR, SR]]) { const d = p[k].distanceTo(p[s]); if (d < 0.8) { const g = 11 * Math.min(1, (0.8 - d) / 0.25) * h; v[k].addScaledVector(_a, g); v[a].addScaledVector(_a, g * 1.3); } } } } // down, his legs slide out from under him and away from his chest
     if (!this.fly && T > 0.22) { _a.addVectors(p[SL], p[SR]).multiplyScalar(0.5); _b.addVectors(p[HL], p[HR]).multiplyScalar(0.5); _a.sub(_b); const l = Math.hypot(_a.x, _a.z), up = _a.y / (_a.length() || 1); if (up > 0.35) { const k = 9 * up * h, x = l > 0.12 ? _a.x / l : Math.sin(yaw), z = l > 0.12 ? _a.z / l : Math.cos(yaw); for (const i of [SL, SR, H]) { v[i].x += x * k; v[i].z += z * k; } } } // nobody ends up balanced on his knees
     if (!this.fly && T - this.hitT > 0.5) for (const [m, n, lim, g] of [[HL, HR, 0.3, 22], [SL, SR, 0.4, 14], [KL, KR, 0.4, 10], [AL, AR, 0.4, 10], [H, H, 0.45, 8]]) { // propped up on something bent, he tips over sideways and straightens out
       const hi = Math.max(p[m].y - this.floor[m], p[n].y - this.floor[n]); if (hi < lim - 0.12) continue; const k = g * h * Math.min(1, (hi - lim + 0.12) * 5) * (this.seed > 4.5 ? 1 : -1); this.frame(); _c.set(_px.x, 0, _px.z); if (_c.lengthSq() < 0.1) _c.set(_pz.x, 0, _pz.z); _c.normalize(); for (const i of m === n ? [m] : [m, n]) { v[i].x += _c.x * k; v[i].z += _c.z * k; v[i].y -= Math.abs(k) * 0.6; }
@@ -71,13 +75,14 @@ export class Ragdoll {
   }
   pull(a, b, len, k, min) { const p = this.p[a], q = this.p[b]; _a.subVectors(q, p); const d = _a.length() || 1e-6; if (min && d >= len) return; const wa = INVM[a], wb = INVM[b], c = (d - len) / d / (wa + wb) * k; p.addScaledVector(_a, c * wa); q.addScaledVector(_a, -c * wb); }
   solve() {
-    const p = this.p; LINKS.forEach(([a, b, k], i) => this.pull(a, b, this.len[i], k)); for (const [a, b, l] of APART) this.pull(a, b, l, 0.6, true);
+    const p = this.p; LINKS.forEach(([a, b, k], i) => this.pull(a, b, this.len[i], k)); for (const [a, b, l] of APART) this.pull(a, b, l, 0.6, true); { const r = Math.min(1, this.t / 0.7); for (const [a, b, l] of FOLD) this.pull(a, b, l * r, 0.3, true); }
     for (let i = 0; i < N; i++) KEEP[i].copy(p[i]); this.frame(); _p0.set(0, 0, 0); for (let i = 0; i < N; i++) _p0.addScaledVector(p[i], 1 / INVM[i]); // joints only go the way they go
     _a.addVectors(p[SL], p[SR]).multiplyScalar(0.5); _b.addVectors(p[HL], p[HR]).multiplyScalar(0.5); _c.addVectors(_a, _b).multiplyScalar(0.5).sub(p[S]).negate(); const arch = _c.dot(_pz); if (arch > 0.05) { const e = (arch - 0.05) * 0.4; p[S].addScaledVector(_pz, -e); for (const i of [HL, HR, SL, SR]) p[i].addScaledVector(_pz, e * 0.4); }
     for (const [hp, k, a, sx] of [[HL, KL, AL, 1], [HR, KR, AR, -1]]) {
       _a.subVectors(p[k], p[hp]).normalize(); let e = -_a.dot(_pz) - 0.35; if (e > 0) { p[k].addScaledVector(_pz, e * 0.2); p[hp].addScaledVector(_pz, -e * 0.06); } e = _a.dot(_px) * sx; if (e > 0.6) p[k].addScaledVector(_px, -sx * (e - 0.6) * 0.2); else if (e < -0.25) p[k].addScaledVector(_px, sx * (-0.25 - e) * 0.2); e = _a.dot(_py) - 0.6; if (e > 0) p[k].addScaledVector(_py, -e * 0.2);
       _c.crossVectors(_a, _px).normalize(); _b.subVectors(p[a], p[k]).normalize(); e = _b.dot(_c); if (e > -0.04) { e = (e + 0.04) * 0.22; p[a].addScaledVector(_c, -e); p[k].addScaledVector(_c, e * 0.7); } // a knee bends backward only
     }
+    for (const [l, r, gap] of [[KL, KR, 0.1], [AL, AR, 0.06]]) { const e = gap - _a.subVectors(p[l], p[r]).dot(_px); if (e > 0) { p[l].addScaledVector(_px, e * 0.25); p[r].addScaledVector(_px, -e * 0.25); } } // his left leg stays on his left: they do not cross and wind round each other
     _x.subVectors(p[SL], p[SR]).normalize(); for (const [s, e, w, sx] of [[SL, EL, WL, 1], [SR, ER, WR, -1]]) { _a.subVectors(p[e], p[s]).normalize(); const f = _a.dot(_x) * sx; if (f < -0.35) p[e].addScaledVector(_x, sx * (-0.35 - f) * 0.2); _y.addVectors(p[SL], p[SR]).multiplyScalar(0.5).sub(p[S]).normalize(); _z.crossVectors(_x, _y); const b = -_a.dot(_z) - 0.6; if (b > 0) p[e].addScaledVector(_z, b * 0.2); _b.subVectors(p[w], p[e]).normalize(); if (_b.dot(_a) > 0.985) p[w].addScaledVector(_z, 0.006); }
     _a.subVectors(p[H], _b.addVectors(p[SL], p[SR]).multiplyScalar(0.5)).normalize(); _b.sub(p[S]).normalize(); if (_a.dot(_b) < 0.55) p[H].addScaledVector(_b, 0.02); // the neck
     for (let i = 0; i < N; i++) _p0.addScaledVector(p[i], -1 / INVM[i]); _p0.multiplyScalar(1 / MASS); for (let i = 0; i < N; i++) { p[i].add(_p0); this.o[i].addScaledVector(KEEP[i].negate().add(p[i]), 0.85); } // and holding a joint in never moves him along
