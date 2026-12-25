@@ -18,7 +18,7 @@ export const DUMP_T = 14; // seconds for a dump to fill another crate of supplie
 export const FIELD = { u0: 145, u1: 285, v: 385 }, inField = (f, x, z) => { const u = f === 'A' ? x : -x; return u >= FIELD.u0 && u <= FIELD.u1 && Math.abs(z) <= FIELD.v; };
 export const GUN = { reload: 9, speed: 95, max: 940, r: 9, power: 1.5, spread: 7 };
 // ---- vehicles from headquarters: valor, and the rank it takes
-export const WHEELS_ = { jeep: { price: 0, lvl: 1, name: 'Jeep', about: 'Four seats. Fast, and open to the weather and the bullets' }, lorry: { price: 15, lvl: 2, name: 'Supply truck', about: 'Carries twenty crates' }, track: { price: 60, lvl: 6, name: 'Half-track', about: 'Armored, eight seats. Slow' } };
+export const WHEELS_ = { jeep: { price: 0, lvl: 1, name: 'Jeep', about: 'Four seats. Fast, no armor' }, lorry: { price: 15, lvl: 2, name: 'Supply truck', about: 'Carries twenty crates' }, track: { price: 60, lvl: 6, name: 'Half-track', about: 'Armored, eight seats. Slow' } };
 export const REPAIR_SUP = 10, GEAR_SUP = 1, DEPLOY_SUP = 2;
 export const HELM_HP = 90;
 export { WAR };

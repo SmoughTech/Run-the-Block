@@ -71,7 +71,7 @@ if (WAR) {
 export const ITEM_BY_N = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v.n, k])), BOLT = 98, CASH = 99;
 // what can be set up on the second floor of a business with stairs. n: units from each box of supplies, every T seconds
 export const LABS = {
-  grow:  { name: 'Grow house', cost: 600, lvl: 4, out: 'weed', n: 4, T: 50, cap: 20, about: 'Cheap and steady. The smell brings the police in the end' },
+  grow:  { name: 'Grow house', cost: 600, lvl: 4, out: 'weed', n: 4, T: 50, cap: 20, about: 'Cheap and steady. Attracts police' },
   press: { name: 'Pill press', cost: 1800, lvl: 8, fx: 'craft', out: 'downers', n: 3, T: 50, cap: 18, about: 'Chemists only. Pays better, but it is loud' },
   amph:  { name: 'Amphetamine lab', cost: 4000, lvl: 12, fx: 'cook', out: 'amph', n: 3, T: 50, cap: 18, about: 'Cooks only. Pays the most, and explodes if it is shot up' },
 }, LAB_SUP = 10, DEAL_CUT = 0.4;
