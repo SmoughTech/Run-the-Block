@@ -6,7 +6,7 @@ const blds = C.works.filter((w) => w.k === 'bld'), homes = blds.filter((b) => b.
 const go = (p, dx, dz, m) => { for (let i = 0; i < m / 0.1; i++) { p.x += dx * 0.1; p.z += dz * 0.1; C.collide(p, 0.36); p.y = C.groundAt(p.x, p.z, p.y); } return p; };
 
 test('the town is on level ground and every building has doors and windows', () => {
-  assert.ok(blds.length > 150); for (const b of blds) { assert.ok(b.doors.filter((d) => !d.in).length >= 2, b.kind); assert.ok(b.wins.length >= 3, b.kind); const h = [-1, 1].flatMap((i) => [-1, 1].map((j) => C.land.at(b.x + i * b.w / 2, b.z + j * b.d / 2))); if (b.kind === 'house') assert.ok(Math.max(...h) - Math.min(...h) < 0.3, `${b.x}, ${b.z}`); }
+  assert.ok(blds.length > 120); for (const b of blds) { assert.ok(b.doors.filter((d) => !d.in).length >= 2, b.kind); assert.ok(b.wins.length >= 3, b.kind); const h = [-1, 1].flatMap((i) => [-1, 1].map((j) => C.land.at(b.x + i * b.w / 2, b.z + j * b.d / 2))); if (b.kind === 'house') assert.ok(Math.max(...h) - Math.min(...h) < 0.3, `${b.x}, ${b.z}`); }
 });
 test('anybody can walk through a house from the front to the back, and up its stairs', () => {
   for (const b of homes.slice(0, 60)) { const p = go({ x: b.x - 8, z: b.z, y: 0 }, 1, 0, 16); assert.ok(p.x > b.x + 7, `stopped in ${b.x}, ${b.z} at ${(p.x - b.x).toFixed(1)}`); const q = go({ x: b.x - 5.2, z: b.z - 4.8, y: 0 }, 1, 0, 6.5); assert.ok(Math.abs(q.y - FL) < 0.01, `stairs in ${b.x}, ${b.z}: ${q.y}`); }

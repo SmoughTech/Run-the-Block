@@ -28,7 +28,7 @@ Open http://localhost:8080. The console also prints the address for other people
 
 One server runs one of two games at a time. Each has its own map and its own saved war. The admin tool switches between them, which restarts the server; players' games follow by themselves.
 
-- **Total Domination** (`front`, the default): two armies, the Kommandant's and the Bloodhounds, fight over a countryside with a town down the middle. See [Total Domination](#total-domination).
+- **Total Domination** (`front`, the default): two armies, the Kommandant's and the Bloodhounds, fight over a valley called the Divide, with a river down the middle and a town on both banks of it. See [Total Domination](#total-domination).
 - **Turf Wars** (`turf`): the city, with two gangs and the police. The rest of this page is about it.
 
 ## Admin tool
@@ -68,7 +68,7 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 ## Total Domination
 
 - **Ground.** 27 pieces, each with a flag. Clear the enemy out and stand by the flag: theirs comes down and yours goes up. It has to touch ground you hold. The two headquarters cannot be taken. Take all 25 of the others, or hold 20 for ten minutes, to win.
-- **The land.** Headquarters and guns at the back, then factories and dumps, a line of trenches and bunkers joined from the rear to the front, bluffs and a river, and the town. Every building in it can be entered, with stairs between its floors. Windows are real openings: their panes and frames break piece by piece.
+- **The land.** A river runs through the middle with the town on both banks and five bridges over it. The ground climbs away from the water on each side: bluffs, then a line of trenches and bunkers that bends round the town and is joined from the rear to the front, bunkers on knolls behind it, and at the back of each side a stone fortress on a hill 45 metres above the town, in opposite corners. Each side's guns and factory are between its fortress and the river. Mountains close the valley in. The whole map is the same turned half way round, so neither side has the better ground. Every building in it can be entered, with stairs between its floors. Windows are real openings: their panes and frames break piece by piece.
 - **Valor and rank.** Valor buys gear, and rank replaces level. Classes work as in the city, with their own names and unlocks.
 - **Supplies.** Dumps make crates of supplies. The factory turns them into storm rifles, machine guns, rocket tubes and artillery shells. Everything is moved by hand or in a truck, and a flag's stores are what people there rearm, repair and start from.
 - **Artillery.** Stand at one of your guns, open the map and click. It reaches the enemy trenches only.

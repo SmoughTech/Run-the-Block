@@ -1,6 +1,7 @@
 // What has been dug at the front. A trench is a row of lanes, each a line with a width and a depth at either end; a room is a
 // rectangle. Anybody down there is below the ground: his height is less than nothing. The walls are wherever the digging stops.
 import { clamp } from './config.js';
+import { warp } from './land.js';
 export const DEEP = 1.55, STEP_UP = 0.95, lanes = [], rooms = [], pits = [], posts = [], nests = [], dugouts = [], covers = []; // posts: places on the firing step
 let seed = 1917; const sr = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, srr = (a, b) => a + sr() * (b - a);
 const dig = []; // one side's, as [u0, v0, u1, v1, half width, depth, depth at the far end, firing step on the side toward the enemy]
@@ -35,8 +36,8 @@ const allS = supports.flat(); for (const c of [150, -150]) for (const e of [-1, 
 }
 
 for (const s of [-1, 1]) {
-  for (const [a, b, c, d, hw, d0, d1, step] of dig) lanes.push({ ax: s * a, az: s * b, bx: s * c, bz: s * d, hw, d0, d1, step, s, dx: s * (c - a), dz: s * (d - b), l2: (c - a) ** 2 + (d - b) ** 2 });
-  for (const [u, v, a, b, d] of roomsU) rooms.push({ x: s * u, z: s * v, hx: a, hz: b, d, s }); for (const [u, v, a, b] of coverU) covers.push({ x: s * u, z: s * v, hx: a, hz: b, deck: true, s }); for (const [u, v] of dugU) covers.push({ x: s * u, z: s * v, hx: 2.85, hz: 3.45, s }); for (const [u, v] of nestU) covers.push({ x: s * u, z: s * v, hx: 3.05, hz: 2.95, nest: true, s }); for (const [u, v] of nestU) nests.push({ x: s * u, z: s * v, s }); for (const [u, v] of dugU) dugouts.push({ x: s * u, z: s * v, s }); for (const [u, v] of postU) posts.push({ x: s * u, z: s * v, yaw: Math.atan2(-s, 0), s });
+  for (const [a0, b, c0, d, hw, d0, d1, step] of dig) { const a = warp(a0, b), c = warp(c0, d), l = Math.hypot(c - a, d - b) || 1, e = (d - b) / l > 0 ? 1 : -1; lanes.push({ ax: s * a, az: s * b, bx: s * c, bz: s * d, hw, d0, d1, step, s, dx: s * (c - a), dz: s * (d - b), l2: (c - a) ** 2 + (d - b) ** 2, nx: -s * e * (d - b) / l, nz: s * e * (c - a) / l }); } // nx, nz: across it, toward the enemy
+  for (const L of [roomsU, coverU, dugU, nestU, postU]) if (s < 0) for (const q of L) q[0] = warp(q[0], q[1]); /* once: the second time round they are already where they belong */ for (const [u, v, a, b, d] of roomsU) rooms.push({ x: s * u, z: s * v, hx: a, hz: b, d, s }); for (const [u, v, a, b] of coverU) covers.push({ x: s * u, z: s * v, hx: a, hz: b, deck: true, s }); for (const [u, v] of dugU) covers.push({ x: s * u, z: s * v, hx: 2.85, hz: 3.45, s }); for (const [u, v] of nestU) covers.push({ x: s * u, z: s * v, hx: 3.05, hz: 2.95, nest: true, s }); for (const [u, v] of nestU) nests.push({ x: s * u, z: s * v, s }); for (const [u, v] of dugU) dugouts.push({ x: s * u, z: s * v, s }); for (const [u, v] of postU) posts.push({ x: s * u, z: s * v, yaw: Math.atan2(-s, 0), s });
 }
 // ---- what is where
 const CELL = 8, W = 130, near = new Map(), NONE = [[], [], []], key = (x, z) => Math.floor((x + 520) / CELL) * W + Math.floor((z + 520) / CELL);
@@ -50,7 +51,7 @@ export function edgeAt(x, z) { let m = 9; const [L, R] = at(x, z); for (const l 
 // how far down the floor is
 export function digAt(x, z, craters = true, steps = false) { // steps: leave out what there is to stand on
   const [L, R, P] = at(x, z); let d = 0; for (const r of R) if (Math.abs(x - r.x) < r.hx && Math.abs(z - r.z) < r.hz && r.d > d) d = r.d;
-  let up = 0; for (const l of L) { if (offLane(l, x, z) >= 0) continue; const t = along(l, x, z); let q = l.d0 + (l.d1 - l.d0) * t; if (l.step && !steps && t > 0 && t < 1) { const o = -(x - l.ax) * l.s, k = o > l.hw - 0.62 ? STEP_UP : o > l.hw - 0.95 ? (STEP_UP + DEEP) / 2 : q; if (k < q) { up = k; continue; } } if (q > d) d = q; } if (up && d < 0.2) d = up; // another lane's floor wins over a step
+  let up = 0; for (const l of L) { if (offLane(l, x, z) >= 0) continue; const t = along(l, x, z); let q = l.d0 + (l.d1 - l.d0) * t; if (l.step && !steps && t > 0 && t < 1) { const o = (x - l.ax) * l.nx + (z - l.az) * l.nz, k = o > l.hw - 0.62 ? STEP_UP : o > l.hw - 0.95 ? (STEP_UP + DEEP) / 2 : q; if (k < q) { up = k; continue; } } if (q > d) d = q; } if (up && d < 0.2) d = up; // another lane's floor wins over a step
   if (!d && craters) for (const p of P) { const k = ((x - p.x) ** 2 + (z - p.z) ** 2) / (p.r * p.r); if (k < 1) d = Math.max(d, p.d * (1 - k) ** 1.3); } return d;
 }
 // how deep it is for whoever is on top: nothing where there is a deck or a roof over it. wide: a little more to either side of a deck, for wheels

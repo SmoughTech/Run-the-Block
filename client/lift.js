@@ -12,5 +12,5 @@ if (WAR) {
   put('project_vertex', 'mvPosition = modelViewMatrix * mvPosition;', 'mvPosition = modelMatrix * mvPosition; mvPosition.y += landLift(mvPosition.xz); mvPosition = viewMatrix * mvPosition;');
   put('worldpos_vertex', 'worldPosition = modelMatrix * worldPosition;', 'worldPosition = modelMatrix * worldPosition; worldPosition.y += landLift(worldPosition.xz);');
   for (const k in THREE.ShaderLib) { const s = THREE.ShaderLib[k]; if (k === 'sprite') s.vertexShader = s.vertexShader.replace('vec4 mvPosition = modelViewMatrix[ 3 ];', 'vec4 mvPosition = viewMatrix * ( modelMatrix[ 3 ] + vec4( 0.0, landLift( modelMatrix[ 3 ].xz ), 0.0, 0.0 ) );'); if (s.vertexShader.includes('project_vertex') || k === 'sprite') s.uniforms.uLand = u; }
-  const was = THREE.Frustum.prototype.intersectsSphere, q = new THREE.Sphere(); THREE.Frustum.prototype.intersectsSphere = function (s) { q.center.copy(s.center); q.center.y += L.landAt(s.center.x, s.center.z); q.radius = s.radius * 1.15 + 3; return was.call(this, q); };
+  const was = THREE.Frustum.prototype.intersectsSphere, q = new THREE.Sphere(); THREE.Frustum.prototype.intersectsSphere = function (s) { q.center.copy(s.center); q.center.y += L.landAt(s.center.x, s.center.z); q.radius = s.radius * 1.35 + 9; return was.call(this, q); };
 }
