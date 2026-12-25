@@ -26,7 +26,7 @@ const _tq = new THREE.Quaternion();
 import { groundY } from './lift.js';
 import { WAR } from '../shared/mode.js';
 import { helmet, knock, dent } from './helmets.js';
-import { Ragdoll } from './ragdoll.js';
+import { Ragdoll, trenchYaw } from './ragdoll.js';
 export { gunModel };
 
 // ---- flesh: see gore.js ----
@@ -159,6 +159,7 @@ export class Person {
       const r = (this.rag = new Ragdoll(this.rig, { x: this.vx || 0, y: 0, z: this.vz || 0 }, { alive: !dead, bad: D })); let car = null; for (const c of live.values()) if (Math.abs(c.v) > 3.2 && Math.hypot(c.x - this.x, c.z - this.z) < 3.6) car = c;
       if (car) { const s = Math.sign(car.v); r.sweep(Math.sin(car.yaw) * s, Math.cos(car.yaw) * s, Math.min(7, Math.abs(car.v) * 0.55), 0.95, this.rig.root.position.y); r.alive = !dead && Math.abs(car.v) < 9; }
       else if (B) r.hit(B.at, B.d.x, B.d.y * 0.3, B.d.z, dead ? 3.4 : 2.8); else { const f = this.floorDir > 0 ? 1 : -1; for (let i = 0; i < r.v.length; i++) { const k = (r.p[i].y - this.rig.root.position.y) * 1.7 * f; /* enough to go over, not to sit down where he stood */ r.v[i].x += Math.sin(this.yaw) * k; r.v[i].z += Math.cos(this.yaw) * k; } }
+      { const lie = this.yaw + (this.floorDir > 0 ? 0 : Math.PI), a = trenchYaw(this.x, this.z, lie); if (a !== null) { const ax = Math.sin(a), az = Math.cos(a), R = this.rag; for (let i = 0; i < R.v.length; i++) { const v = R.v[i], al = v.x * ax + v.z * az, k = (R.p[i].y - this.rig.root.position.y) * 1.9; v.x = ax * (al * 0.5 + k); v.z = az * (al * 0.5 + k); } } } // in a trench he goes over along it, not into the wall beside him
     }
     const r = this.rag; if (!r) return; const moving = this.cap === 'crawl' || this.cap === 'helpless'; this.lowT = moving ? (this.lowT || 0) + dt : 0; if (!down || (moving && r.t > 0.9 && this.lowT > 0.7 && r.low())) { if (!r.leaving) r.flop = moving && r.faceUp(); r.leaving = true; } if (r.leaving && down && !moving) r.leaving = false;
     if (r.leaving) { r.w -= dt / (r.flop ? 0.9 : 0.45); if (r.w <= 0) { this.rag = null; return; } } else { r.w = 1; r.update(Math.min(dt, 1 / 20), this.rig.root.position, this.y, this.yaw + (this.floorDir > 0 ? 0 : Math.PI), r.asleep && !live.size ? NOWHERE : live.values()); }
