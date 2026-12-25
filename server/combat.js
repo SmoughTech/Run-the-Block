@@ -2,7 +2,7 @@
 // then against the exact pose of anyone near the line, as the shooter saw them.
 import '../client/husk.js'; // the shapes of the burnt-out cars
 import { Matrix4, Vector3 } from 'three';
-import { PARTS, PART_NAMES, partIdx, ORGANS, WEAPONS, FAC, REWIND_MAX_MS, clamp } from '../shared/config.js';
+import { dropAt, PARTS, PART_NAMES, partIdx, ORGANS, WEAPONS, FAC, REWIND_MAX_MS, clamp } from '../shared/config.js';
 import { buildSkeleton, pose } from '../shared/rig.js';
 import { overNow, STOMP_T, gunHeight } from '../shared/move.js';
 import { land, shift, cast3D, cars as PARKED, tall, labSpot, faceOf } from '../shared/city.js';
@@ -56,14 +56,24 @@ const limit = (wh, W) => (!wh.shell || (wh.shell.glass && wh.car && wh.car.seats
 // the first thing a line meets: what somebody is aiming at
 export function sight(g, shooter, o, d, W, ms, from) { const wh = cast3D(o, d, 150, shooter.car, carsAt(ms)), far = Math.min(120, limit(wh, W)); for (const h of bodiesOnRay(g, shooter, o, d, far, ms, (m) => canHurt(shooter, m))) if (h.t > from && (h.t <= wh.t || aboard(h.a, wh))) return h.t; return Math.min(120, wh.t); }
 const SURF = { concrete: 1, brick: 2, metal: 3 };
-function trace(g, shooter, o, d, W, k, ms) {
-  const wh = cast3D(o, d, 150, shooter.car, carsAt(ms)), reach = Math.min(W.range || 150, limit(wh, W)); let pen = W.pen, flesh = false; const seen = new Set(); let t = Math.min(reach, W.range || 110), kind = wh.shell ? 5 : wh.t < 150 ? SURF[wh.surf] : 0; const S = wh.shell; let through = !(S && !S.glass);
+function trace(g, shooter, o, d, W, k, ms, far = Math.min(W.range || 110, 150), st = { pen: W.pen, seen: new Set(), k }) {
+  const wh = cast3D(o, d, Math.max(far, 0.1), shooter.car, carsAt(ms)), reach = wh.t < far ? limit(wh, W) : far; let { pen, seen } = st, flesh = false; k = st.k; let t = Math.min(reach, far), kind = wh.shell ? 5 : wh.t < far ? SURF[wh.surf] : 0; const S = wh.shell; let through = !(S && !S.glass);
   for (const h of bodiesOnRay(g, shooter, o, d, reach, ms, (m) => (m.dead ? m.fac !== shooter.fac : canHurt(shooter, m)))) {
     if (h.t > wh.t && !aboard(h.a, wh)) continue; if (!through && h.t > wh.t) { through = true; k *= 0.7; } if (seen.has(h.part + h.a.id)) continue; seen.add(h.part + h.a.id); flesh = true; hitPart(g, h, d, W, k, shooter); if (--pen <= 0) { t = h.t; kind = 4; break; } k *= 0.75;
   }
   if (S && t > wh.t - 0.01) { if (S.wheel >= 0) { const c = wh.car || g.cars.wake(wh.ci); if (c) g.cars.shoot(c, S.wheel, W.dmg * k); } else if (wh.car && (wh.car.scuff = true) && !S.glass) g.cars.hurt(wh.car, W.dmg * k * 0.5, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.wheel >= 0 ? 2 : S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t + shift(o.x, o.z, c.x, c.z)), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
   const n = kind && kind < 4 ? faceOf(wh) : 0;
-  return { flesh, end: [r2(o.x + d.x * t), r2(o.y + d.y * t + shift(o.x, o.z, o.x + d.x * t, o.z + d.z * t)), r2(o.z + d.z * t), kind, n] };
+  st.pen = pen; st.k = k; return { flesh, stop: t < far - 1e-4 || pen <= 0, end: [r2(o.x + d.x * t), r2(o.y + d.y * t + shift(o.x, o.z, o.x + d.x * t, o.z + d.z * t)), r2(o.z + d.z * t), kind, n] };
+}
+// a bullet that falls as it goes: a string of short straight lines, each a little steeper than the last. It leaves pointing up just enough to meet the line of sight again at the distance the sights are set for
+const _q = new Vector3(), _w = new Vector3();
+function arc(g, shooter, o, d, W, k, ms) {
+  const st = { pen: W.pen, seen: new Set(), k }, STEP = 20; let flesh = false, res = null; const X = (s, out) => { out.x = o.x + d.x * s; out.z = o.z + d.z * s; out.y = o.y + d.y * s - dropAt(W, s) + shift(o.x, o.z, out.x, out.z); return out; }; _q.copy(o);
+  for (let s = 0; s < W.range; s += STEP) {
+    const e = Math.min(W.range, s + STEP); X(e, _w); const y = _w.y + shift(_w.x, _w.z, _q.x, _q.z), v = new Vector3(_w.x - _q.x, y - _q.y, _w.z - _q.z), l = v.length(); v.multiplyScalar(1 / l);
+    res = trace(g, shooter, _q, v, W, k, ms, l, st); flesh = flesh || res.flesh; if (res.stop) break; _q.copy(_w);
+  }
+  res.flesh = flesh; return res;
 }
 // fires one round (or one shell) from o toward dir
 export function fire(g, shooter, o, dir, spread, k, ms) {
@@ -72,7 +82,7 @@ export function fire(g, shooter, o, dir, spread, k, ms) {
   const rl = Math.hypot(dir.x, dir.z) || 1, rx = -dir.z / rl, rz = dir.x / rl, up = { x: -dir.y * dir.x / rl, y: rl, z: -dir.y * dir.z / rl };
   for (let i = 0; i < W.pellets; i++) {
     const a = rand(0, 6.283), r = Math.sqrt(Math.random()) * spread, c = Math.cos(a) * r, s = Math.sin(a) * r, d = new Vector3(dir.x + rx * c + up.x * s, dir.y + up.y * s, dir.z + rz * c + up.z * s).normalize();
-    const res = trace(g, shooter, o, d, W, k, ms); flesh = flesh || res.flesh; ends.push(res.end);
+    const res = (W.v ? arc : trace)(g, shooter, o, d, W, k, ms); flesh = flesh || res.flesh; ends.push(res.end);
     for (const t of tall) { const b = g.tiles[t.i].lab; if (!b) continue; const s = labSpot(t), e = res.end, X = e[0] - o.x, Y = e[1] - o.y, Z = e[2] - o.z, q = clamp(((s.x - o.x) * X + (s.y + 1.1 - o.y) * Y + (s.z - o.z) * Z) / (X * X + Y * Y + Z * Z || 1), 0, 1); labHit(g, { x: o.x + X * q, y: o.y + Y * q, z: o.z + Z * q }, 0.7, W.dmg * k, shooter); }
   }
   g.near(shooter, ['sh', shooter.id, W.id, ends], 170); shooter.crimT = 60; if (!W.quiet) { shooter.hotT = 9; g.noise(shooter.x, shooter.z); } if (W.bolt) { const e = ends[0]; g.addPickup('i:bolt', e[0] - dir.x * 0.3, e[2] - dir.z * 0.3, 1); } return flesh;
@@ -105,7 +115,7 @@ const AIM_AT = ['chest', 'chest', 'chest', 'abdomen', 'abdomen', 'head', 'pelvis
 export function aiShoot(g, n, t) {
   const W = WEAPONS[n.weapon], o = n.car ? seatMuzzle(n) : new Vector3(n.x + Math.sin(n.yaw) * 0.4, (n.cap === 'groundfire' ? 0.4 : 1.4) + (n.y || 0), n.z + Math.cos(n.yaw) * 0.4);
   let part = pick(t.car ? ['head', 'chest', 'chest'] : AIM_AT); if (t.parts[part].state === 2) part = 'chest'; poseRig(t, t).parts[part].node.getWorldPosition(_p);
-  const s = FAC[n.fac].spread + (n.leftOK ? 0 : 0.05) + (n.stun > 0 ? 0.06 : 0) + (100 - n.blood) * 0.0007 + (n.cap === 'hop' ? 0.04 : 0) + (n.cap === 'groundfire' ? 0.03 : 0) + (n.dazed > 0 ? 0.08 : 0) + n.speed * 0.008 + W.spread + (t.human ? 0.012 + t.speed * 0.004 : 0);
-  _p.y += shift(_p.x, _p.z, o.x, o.z); const dir = _p.clone().sub(o).normalize(); n.pitch = Math.asin(clamp(dir.y, -1, 1)); fire(g, n, o, dir, s, t.human ? 0.6 : 1, 0);
+  const s = FAC[n.fac].spread + (n.leftOK ? 0 : 0.05) + (n.stun > 0 ? 0.06 : 0) + (100 - n.blood) * 0.0007 + (n.cap === 'hop' ? 0.04 : 0) + (n.cap === 'groundfire' ? 0.03 : 0) + (n.dazed > 0 ? 0.08 : 0) + n.speed * 0.008 + (W.ais ?? W.spread) + (t.human ? 0.012 + t.speed * 0.004 : 0);
+  _p.y += shift(_p.x, _p.z, o.x, o.z); const dir = _p.clone().sub(o); dir.y += dropAt(W, dir.length()); dir.normalize(); n.pitch = Math.asin(clamp(dir.y, -1, 1)); fire(g, n, o, dir, s, t.human ? 0.6 : 1, 0);
 }
 export { bodyState, d2, addBleed };

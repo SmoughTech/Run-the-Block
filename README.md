@@ -73,6 +73,8 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 - **Supplies.** Dumps make crates of supplies. The factory turns them into storm rifles, machine guns, rocket tubes and artillery shells. Everything is moved by hand or in a truck, and a flag's stores are what people there rearm, repair and start from.
 - **Artillery.** Stand at one of your guns, open the map and click. It reaches the enemy trenches only.
 - **Helmets** protect the part of the head that they cover, and get weaker with every hit.
+- **First person.** Total Domination is played through your own eyes, on foot and in vehicles, and there is no cover system: Ctrl or V, held, crouches. Turf Wars stays third person with cover. The view is built in `eyes` in `client/main.js`, and `fpGun` in `shared/rig.js` places the gun.
+- **Sights and bullet drop.** Aim, and the front post, level in the back sight, is where the shot goes. Bullets fall as they fly: `v` in `shared/config.js` is a gun's bullet speed and `zero` is the distance its sights are set for. The rifle drops 18 cm at 100 metres, the submachine gun 1.6 metres and the pistol 2.3. The AI allows for it too.
 - **Each army has a director** that sends its soldiers to attack, hold, haul, build and man the guns.
 
 The layout is in `shared/frontmap.js`, the land in `shared/land.js` and `shared/trench.js`, buildings in `shared/rooms.js`, the numbers in `shared/frontgame.js`, and the rules and directors in `server/front.js`.
@@ -161,7 +163,7 @@ Sprint at something low and you vault it, or slide across the hood or trunk of a
 
 Bullets meet the car you see. Every gun shoots through the glass. Rifles also go through doors and body panels and hit the people inside, but the engine and wheels stop everything (and a hit on a wheel damages the tire, not the car). No bullet comes out of the other side, so a car always protects someone behind it.
 
-### Cover
+### Cover (Turf Wars only)
 
 In cover your whole body stays below the edge. Aim to come up and shoot properly. Fire without aiming to **blind fire**: you hold the gun over the top or round the end and stay hidden, but you'll hit very little.
 
@@ -179,7 +181,7 @@ A full day lasts 30 minutes. The weather changes every five and goes in cycles: 
 | --- | --- |
 | WASD, Shift, C | Move, sprint, crouch |
 | Space | Jump; handbrake in a car |
-| Ctrl or V | Take cover against what you're looking at. In cover, crouch or stand up; walk away to leave it |
+| Ctrl or V | In Turf Wars, take cover against what you're looking at. In cover, crouch or stand up; walk away to leave it |
 | Ctrl or V, held in the open | Stay crouched until you let go |
 | W, A, S or D twice | Dive and roll that way |
 | Right / left mouse | Aim (slows you down) / fire (doesn't) |

@@ -23,3 +23,16 @@ test('two armies fight a war without anybody from the city turning up', () => {
   const a = g.actors.find((m) => m.fac === 'A' && !m.dead), t = g.tiles.find((q) => q.type === 'guns' && q.home === 'A'); t.owner = 'A'; t.contested = false; t.store.shells = 5; g.guns = {}; Object.assign(a, { x: t.pits[0].x, z: t.pits[0].z, y: 0 }); const n = g.shells.length;
   assert.match(F.shell(g, a, 0, 0), /trenches/); assert.equal(F.shell(g, a, 200, 0), null); assert.equal(g.shells.length, n + 1);
 });
+const { WEAPONS, dropAt } = await import('../shared/config.js'), { fire } = await import('../server/combat.js'), M = await import('../shared/move.js'), { SIGHT } = await import('../client/armyguns.js');
+test('bullets land on the line of sight and fall away from it with distance, soonest from the slow guns', () => {
+  const g = new Game(null), a = g.actors.find((m) => !m.dead), shot = (w, dir, y = 1.6) => { a.weapon = w; g.events.length = 0; fire(g, a, { x: a.x, y, z: a.z }, dir, 0, 1, 0); return g.events.find((e) => e.e[0] === 'sh').e[3][0]; };
+  let far = null; for (let x = -300; x < 300 && !far; x += 7) for (let z = -300; z < 300 && !far; z += 11) { const up = { x: 0, y: 0, z: 1 }, o = { x, y: C.land.at(x, z) + 40 - C.land.at(x, z), z }; if (C.cast3D(o, up, 125).t >= 125 && Math.abs(C.land.at(x, z) - C.land.at(x, z + 100)) < 9) far = { x, z }; }
+  assert.ok(far); g.actors.length = 0; a.car = null; a.x = far.x; a.z = far.z;
+  for (const w of ['pistol', 'smg', 'ak47', 'hunting', 'lmg']) { const W = WEAPONS[w], e = shot(w, { x: 0, y: 0, z: 1 }, 40), d = e[2] - a.z, y = e[1] + C.land.at(e[0], e[2]) - C.land.at(a.x, a.z); assert.ok(d > 100, `${w} ${d}`); assert.ok(Math.abs(40 - y - dropAt(W, d)) < 0.05, `${w} fell ${40 - y}, not ${dropAt(W, d)}`); assert.ok(Math.abs(dropAt(W, W.zero)) < 1e-9); for (let q = 1; q < W.zero; q++) assert.ok(-dropAt(W, q) < 0.13, `${w} shoots high`); }
+  const at = (w) => dropAt(WEAPONS[w], 100); assert.ok(at('pistol') > at('smg') && at('smg') > at('ak47') && at('ak47') > at('lmg') && at('lmg') > at('hunting') && at('hunting') > 0.1);
+  const p = shot('pistol', { x: 0, y: -0.6, z: 0.8 }); assert.ok(Math.hypot(p[0] - a.x, p[2] - a.z) < 5, 'into the ground at his feet');
+});
+test('there is no taking cover, he looks out of his own eyes, and every gun has sights', () => {
+  const c = M.cameraAt(0, 0, 0, 0, 0, 1.68, {}, 1, undefined, 0); assert.ok(Math.abs(c.x) < 1e-6 && c.z > 0 && c.z < 0.2 && Math.abs(c.y - 1.68) < 1e-6);
+  for (const w in WEAPONS) if (!WEAPONS[w].no && !WEAPONS[w].melee) assert.ok(SIGHT[w], w);
+});

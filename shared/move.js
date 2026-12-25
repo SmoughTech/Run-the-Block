@@ -4,6 +4,7 @@
 import { BTN, SPEED, WEAPONS, clamp } from './config.js';
 import { land, shift, collide, castBoxes, castCover, cast3D, groundAt, roomOf, inside, ledge, storey, depthIn, FH, ROOM } from './city.js';
 import { ROOF } from './carshape.js';
+import { WAR } from './mode.js';
 
 export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.86, ROLL_REST = 0.25, DIR_TAP = 0.26, DOUBLE_TAP = 0.32, HUG = 0.43, PEEK = 0.8;
 const GRAB = 3.4, SLIDE = 9;
@@ -13,7 +14,7 @@ export const newMove = (x = 0, z = 0) => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, aim
 export const copyMove = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, aim: s.aim, cov: s.cov, ca: s.ca, cs: s.cs, et: s.et, pk: s.pk, roll: s.roll, ra: s.ra, tap: s.tap, tt: s.tt, tb: s.tb, pb: s.pb, sh: s.sh, sd: s.sd, dk: s.dk, ch: s.ch, mt: s.mt, mk: s.mk, mh: s.mh, nt: s.nt, ox: s.ox, oy: s.oy, oz: s.oz, tx: s.tx, ty: s.ty, tz: s.tz });
 export const isSprint = (b) => !!(b & BTN.SPRINT) && !!(b & BTN.FWD) && !(b & (BTN.AIM | BTN.CROUCH | BTN.BANDAGE | BTN.USE | BTN.FIRE));
 // dk: ducked while in cover, which Ctrl switches. Out of cover he is down for as long as Ctrl or C is held; a tap of Ctrl is too short to count, so a roll does not start with a dip.
-const DUCK_AFTER = 0.12, held = (s, b) => !!(b & BTN.COVER) && s.roll <= 0 && s.tap < DOUBLE_TAP - DUCK_AFTER;
+const DUCK_AFTER = 0.12, held = (s, b) => !!(b & BTN.COVER) && s.roll <= 0 && (WAR || s.tap < DOUBLE_TAP - DUCK_AFTER); // at the front there is no taking cover: Ctrl only keeps him down
 export const ducked = (s, b, cap) => cap === 'stand' && (s.cov ? !!s.dk : !!(b & BTN.CROUCH) || held(s, b));
 export const tucked = (s) => !!s.cov && (s.cov === 1 || !!s.dk); // behind it and out of sight; standing up behind something low is not
 export const airborne = (s) => s.vy !== 0 || s.y > groundAt(s.x, s.z, s.y) + 0.02;
@@ -77,7 +78,7 @@ export function stepMove(s, c, body, dt) {
   // the same direction tapped twice: he dives that way, and rolls
   const way = pressed & (BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT);
   if (way) { if (s.tt > 0 && s.tb === way && able && s.roll === 0 && l > 0) { s.ra = Math.atan2(mx, mz); s.roll = ROLL_T; s.cov = 0; s.pk = 0; s.tt = 0; } else { s.tt = DIR_TAP; s.tb = way; } }
-  if ((pressed & BTN.COVER) && able && s.roll <= 0) {
+  if (!WAR && (pressed & BTN.COVER) && able && s.roll <= 0) {
     {
       s.tap = DOUBLE_TAP;
       if (s.cov) s.dk = s.dk ? 0 : 1;
@@ -129,6 +130,9 @@ function hug(s, mx, mz, moving, aiming, slow, dt) {
 
 // over-the-shoulder camera: where it sits and which way it looks. sh: 1 right shoulder, -1 left
 export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1, fy = 0) {
+  if (WAR && !out.third) { // the front is seen through his own eyes, which are a little ahead of the middle of him
+    const s = Math.sin(yaw), c = Math.cos(yaw), cp = Math.cos(pitch); out.dx = s * cp; out.dy = Math.sin(pitch); out.dz = c * cp; out.x = out.px = x + s * EYE_AHEAD; out.z = out.pz = z + c * EYE_AHEAD; out.y = out.py = eye + shift(x, z, out.x, out.z); out.dist = 0; out.floor = -99; return out;
+  }
   const fx = Math.sin(yaw), fz = Math.cos(yaw), sg = sh < 0 ? -1 : 1, rx = -fz * sg, rz = fx * sg, cp = Math.cos(pitch), sp = Math.sin(pitch), base = storey(fy) * FH; let room = inside(x, z, fy); if (room && room.tall && (fy > FH * 3 - 0.5 || (depthIn(room, x) > 11.3 && Math.abs(z - room.shopZ) < ROOM.W))) room = null; // no ceiling over the roof or the stairs
   const top = fy > 3 ? 2 : Math.max(2, fy + 0.3); // what you are standing on, a container say, is not a wall behind you
   const off = Math.min((0.78 - 0.06 * aim) * Math.abs(sh), Math.max(0.1, castBoxes(x, z, rx, rz, 1.05, top, true, fy) - 0.25));
@@ -140,11 +144,12 @@ export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1, fy 
   return out;
 }
 const up = (cap) => cap === 'stand' || cap === 'hop';
+const EYE_AHEAD = 0.12;
 export const eyeHeight = (cap, crouch, s) => (up(cap) ? (s && s.roll > 0 ? 0.95 : s && s.mt > 0 ? 1.5 : s && s.cov === 2 && crouch ? 1.34 + 0.38 * s.aim : crouch ? 1.24 : 1.68) : cap === 'rising' ? 1.1 : 0.62) + (s ? s.y : 0);
-export const gunHeight = (cap, crouch, s) => (up(cap) ? (s && s.cov === 2 ? 1.56 : crouch ? 1.2 : 1.42) : 0.4) + (s ? s.y : 0);
+export const gunHeight = (cap, crouch, s) => (WAR ? (up(cap) ? (crouch ? 1.14 : 1.58) : 0.52) : up(cap) ? (s && s.cov === 2 ? 1.56 : crouch ? 1.2 : 1.42) : 0.4) + (s ? s.y : 0);
 export function shotSpread(W, aim, speed, bloom, crouch, oneHand, s, grip) {
   const blind = s && s.cov ? (1 - aim) * 0.03 : 0, air = s && s.vy ? 0.04 : 0;
-  return (W.spread * (1 - 0.4 * aim) + bloom + (1 - aim) * (0.02 + speed * 0.003) * (crouch || (s && s.cov) ? 0.7 : 1) + (oneHand ? (W.long ? 0.04 : 0.015) : 0) + blind + air) * (grip ? 0.67 : 1);
+  return (W.spread * (1 - 0.4 * aim) + bloom + (1 - aim) * (0.02 + speed * 0.003) * (crouch || (s && s.cov) ? 0.7 : 1) + (WAR ? aim * speed * 0.0016 : 0) + (oneHand ? (W.long ? 0.04 : 0.015) : 0) + blind + air) * (grip ? 0.67 : 1);
 }
 // Firing from cover without aiming: 0 an ordinary shot (he faces away from it), 1 blind, over the top or round the end, -1 nothing but wall in front
 export const blindMode = (s, yaw) => (!tucked(s) || Math.sin(yaw) * Math.sin(s.ca) + Math.cos(yaw) * Math.cos(s.ca) > 0.1 ? 0 : s.cov === 2 || s.cs ? 1 : -1);

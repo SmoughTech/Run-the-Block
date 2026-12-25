@@ -2,6 +2,8 @@
 import { BTN, clamp } from './config.js';
 import { isCrate } from './frontgame.js';
 import { collide, roomOf, depthIn } from './city.js';
+import { WAR } from './mode.js';
+import { cameraAt } from './move.js';
 import { SEATS, rollH, MODELS, STOCK, shapeOf } from './carshape.js';
 export const over = (c) => Math.abs(c.ro) > 0.6; // no longer on its wheels
 const TAU = Math.PI * 2;
@@ -21,6 +23,9 @@ export function seatFor(c, x, z, taken) {
   const M = shapeOf(c), s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = x - c.x, dz = z - c.z, u = dx * k - dz * s, v = dx * s + dz * k; let best = -1, bd = 1e9;
   for (let i = 0; i < M.SEATS.length; i++) { if (taken(i)) continue; const q = doorOf(M, i), d = Math.hypot(u - q.u * q.d, v - q.v) + (i > 1 && !M.SEATS[i][6] ? 0.15 : 0) - (i ? 0 : 0.35); /* from the nose or the tail it is the wheel he wants */ if (d < bd) { bd = d; best = i; } } return best;
 }
+// what somebody in that seat sees: from behind the car, or at the front from where he sits
+const _sv = {}; export const seatEye = (M, i) => (M.SEATS[i][6] ? M.BED + 1.24 : M.sit ? M.sit[i > 1 ? 1 : 0] : M.SEATS[i][4] + 0.74);
+export function seatView(c, i, yaw, pitch, aim, out) { const M = shapeOf(c); if (!WAR || out.third || !M.SEATS[i]) return cameraAt(c.x, c.z, yaw, pitch, aim, M.eye, out, 0.02, M.far); seatPos(c, i, _sv); const b = M.sit ? 0.2 : 0; /* sat well back from the wheel */ return cameraAt(_sv.x - Math.sin(c.yaw) * b, _sv.z - Math.cos(c.yaw) * b, yaw, pitch, aim, seatEye(M, i), out); }
 export const seatPos = (c, i, out = {}) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), [u, v] = shapeOf(c).SEATS[i]; out.x = c.x + u * k + v * s; out.z = c.z - u * s + v * k; return out; };
 // a trunk holds this many bags or boxes, and this many guns and smaller things on top of them
 export const TRUNK = 5, SMALLS = 6, isBig = (w) => w === 'cash' || isCrate(w);

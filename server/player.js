@@ -7,6 +7,7 @@ import { levelOf, perksOf, worn, upgrade, classOf } from '../shared/classes.js';
 import { sellCar, pickPocket } from './chop.js';
 import { los2D } from '../shared/city.js';
 import { RESPAWN_COST, DT, BTN, SPEED, WEAPONS, FAC, RESPAWN, SPAWN_SHIELD, AID_TIME, BANDAGE_TIME, MAX_BANDAGES, VEST_HP, PRICE, BAG_CUT, PARTS, PART_NAMES, MAX_POLICE, TEAM_GAP, rankOf, SQUAD_MAX, RECRUIT_COST, rivalOf, clamp, BASE_R, UPGRADES, magOf } from '../shared/config.js';
+import { seatView } from '../shared/car.js';
 import { ducked, tucked, stepMove, cameraAt, eyeHeight, gunHeight, shotSpread, isSprint, canUseGun, blindMode, blindTop, blindGun, BLIND_SPREAD, bloomAfter, bloomRest } from '../shared/move.js';
 import { cars as PARKED, garageAt, atPost, collide, homeOf, roomOf, roomSpot } from '../shared/city.js';
 import { phaseStep } from '../shared/rig.js';
@@ -190,8 +191,11 @@ export class Human {
   oneHand() { const a = this.actor; return !(a.leftOK && a.rightOK) || !!a.drag; }
   shoot(c, W, o) {
     const g = this.g, a = this.actor; this.expose(); o.mag--; this.cool = W.rate; this.hip = 0.8; a.shield = 0;
-    if (a.car) cameraAt(a.car.x, a.car.z, a.yaw, a.pitch, a.aim, shapeOf(a.car).eye, cam, 0.02, shapeOf(a.car).far); else cameraAt(a.x, a.z, a.yaw, a.pitch, a.aim, eyeHeight(a.cap, a.crouch, a), cam, a.sh, undefined, a.y); const from = new Vector3(cam.x, cam.y, cam.z), dir = new Vector3(cam.dx, cam.dy, cam.dz), ms = c.view > g.ms ? 0 : Math.max(c.view, g.ms - 400);
+    if (a.car) seatView(a.car, a.seat, a.yaw, a.pitch, a.aim, cam); else cameraAt(a.x, a.z, a.yaw, a.pitch, a.aim, eyeHeight(a.cap, a.crouch, a), cam, a.sh, undefined, a.y); const from = new Vector3(cam.x, cam.y, cam.z), dir = new Vector3(cam.dx, cam.dy, cam.dz), ms = c.view > g.ms ? 0 : Math.max(c.view, g.ms - 400);
     if (a.blind) { this.shootBlind(W, dir); return; }
+    if (WAR && !W.rocket) { // down the line of sight, from the eye: it lands where the sights point, less what it falls on the way
+      const spread = shotSpread(W, a.aim, a.speed, this.bloom, a.crouch, this.oneHand(), a, this.up.grip) * (1 - this.st('steady')) + (a.dazed > 0 ? 0.03 : 0) + (a.car ? 0.006 + Math.hypot(a.vx, a.vz) * 0.0012 : 0); this.bloom = bloomAfter(this.bloom, W, this.oneHand()); if (fire(g, a, from, dir.normalize(), spread, 1, ms)) this.events.push(['mk']); return;
+    }
     // what is under the crosshair, then a real shot at it from the gun, so nobody fires through the corner he hides behind
     const near = cam.dist + 0.3, t = Math.max(sight(g, a, from, dir, W, ms, near), near + 0.9);
     const gun = a.car ? seatMuzzle(a) : new Vector3(a.x, gunHeight(a.cap, a.crouch, a), a.z), shot = from.addScaledVector(dir, t).sub(gun).normalize();

@@ -1,6 +1,6 @@
 // Every number that shapes the game and is needed on both sides of the wire.
 import { WAR } from './mode.js';
-export const VERSION = '0.6.0'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.6.1'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -47,11 +47,13 @@ export const WEAPONS = {
 // At the front there are fewer guns, and they are older. no: not to be had in this game. made: only what the factory turns out
 if (WAR) {
   for (const w in WEAPONS) WEAPONS[w].no = 1; const F = (w, o) => Object.assign(WEAPONS[w], { no: 0, about: '' }, o);
-  F('pistol', { name: 'Service pistol', lvl: 1, price: 0 }); F('hunting', { name: 'Bolt-action rifle', lvl: 1, price: 0, dmg: 88, rate: 1.15, scope: 0, reserve: 30, spread: 0.002, burst: [1, 1], gap: [1.5, 2.6], pref: 32, about: 'One good shot at a time' }); F('knife', { name: 'Trench knife', lvl: 1, price: 5 });
-  F('smg', { lvl: 3, price: 15, name: 'Submachine gun', rate: 0.095, dmg: 20, reload: 1.9, pref: 13 }); F('shotgun', { name: 'Trench gun', lvl: 4, price: 15 }); F('ak47', { name: 'Storm rifle', lvl: 5, price: 35, made: 1, pref: 24, about: 'Automatic, and hits hard' });
-  F('lmg', { name: 'Machine gun', lvl: 7, price: 45, made: 1, burst: [7, 13], gap: [0.9, 1.7], pref: 30 }); F('bazooka', { name: 'Rocket tube', lvl: 8, price: 40, made: 1, about: 'One shot. Destroys any vehicle' });
+  // v: how fast the bullet leaves, zero: where it crosses the line of sight again, ais: how wide the AI shoots with it
+  F('pistol', { name: 'Service pistol', lvl: 1, price: 0, v: 130, zero: 20, spread: 0.0025, ais: 0.004, range: 120 }); F('hunting', { name: 'Bolt-action rifle', lvl: 1, price: 0, dmg: 88, rate: 1.15, scope: 0, reserve: 30, spread: 0.0006, ais: 0.002, v: 330, zero: 60, range: 200, burst: [1, 1], gap: [1.5, 2.6], pref: 32, about: 'One good shot at a time' }); F('knife', { name: 'Trench knife', lvl: 1, price: 5 });
+  F('smg', { v: 150, zero: 25, spread: 0.006, ais: 0.013, range: 130, lvl: 3, price: 15, name: 'Submachine gun', rate: 0.095, dmg: 20, reload: 1.9, pref: 13 }); F('shotgun', { v: 110, zero: 15, range: 80, name: 'Trench gun', lvl: 4, price: 15 }); F('ak47', { v: 240, zero: 40, spread: 0.003, ais: 0.006, range: 180, name: 'Storm rifle', lvl: 5, price: 35, made: 1, pref: 24, about: 'Automatic, and hits hard' });
+  F('lmg', { v: 290, zero: 40, spread: 0.007, ais: 0.014, range: 190, name: 'Machine gun', lvl: 7, price: 45, made: 1, burst: [7, 13], gap: [0.9, 1.7], pref: 30 }); F('bazooka', { name: 'Rocket tube', lvl: 8, price: 40, made: 1, about: 'One shot. Destroys any vehicle' });
 }
 // everybody has room for one two-handed weapon (slot 1) and one sidearm (slot 2). ammo: what it is loaded from, out of the pockets
+export const dropAt = (W, d) => (W.v ? 4.9 * d * (d - W.zero) / (W.v * W.v) : 0); // how far below the line of sight a bullet is, this far out
 export const SIDES = ['pistol', 'revolver', 'silenced', 'taser', 'mpistol', 'sawed', 'knife'], LONGS = Object.keys(WEAPONS).filter((w) => !SIDES.includes(w));
 for (const w in WEAPONS) Object.assign(WEAPONS[w], { side: SIDES.includes(w), slot: SIDES.includes(w) ? 2 : 1, ammo: { pistol: 'a9', silenced: 'a9', smg: 'a9', mpistol: 'a9', revolver: 'amag', shotgun: 'ashell', sawed: 'ashell', ak47: 'arifle', hunting: 'arifle', lmg: 'arifle', crossbow: 'abolt', taser: 'adart' }[w] });
 // what hangs on somebody and what fills their arms, in one byte
