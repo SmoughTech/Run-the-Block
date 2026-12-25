@@ -18,5 +18,6 @@ f_swing1, f_kick1 and f_grab1 (punches, kicks and grabs) are from the RPG Sound 
 
 Everything else in this folder is CC0: Kenney (kenney.nl: Impact Sounds, RPG Audio), artisticdude (RPG Sound Pack).
 They came to this game by way of Sunder.
+pl_engine1 (a plane's engine) is engine1 and engine3 from this folder, lowered and mixed; pl_gun1 (its guns) is g_lmg1 lowered; pl_drop1 (its bomb let go) is r_open1 lowered.
 
 All other sounds, thunder and the rest of each explosion included, are made in code by client/audio.js.

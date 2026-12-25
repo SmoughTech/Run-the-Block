@@ -5,6 +5,7 @@ import { scene } from './world.js';
 import { groundY } from './lift.js';
 import { dressMine } from './mine.js';
 import { tracer, impact } from './fx.js';
+import { play, planeHum } from './audio.js';
 import { PLANE, axes } from '../shared/plane.js';
 import { WAR } from '../shared/mode.js';
 import { angDiff, clamp } from '../shared/config.js';
@@ -86,8 +87,8 @@ export function planeModeKey(code) { if (!myPlane()) return false; if (code === 
 let want = null; // the throttle the wheel has asked for, in hundredths, until it is reached or W or S takes over
 export function planeWheel(dy) { const me = myPlane(); if (!me || !dy) return false; want = clamp((want ?? Math.round(me.thr / 10) * 10) + (dy < 0 ? 10 : -10), 0, 100); return true; }
 export function planeButtons(b, BTN) { const me = myPlane(); if (!me) return b; b &= ~BTN.JUMP; if (b & (BTN.FWD | BTN.BACK)) want = null; else if (want !== null) { const d = want - me.thr; if (Math.abs(d) < 3) want = null; else b |= d > 0 ? BTN.FWD : BTN.BACK; } if (weapon === 'bomb' && b & BTN.FIRE) b = (b & ~BTN.FIRE) | BTN.JUMP; return b; } // the left button is whichever of the two he has picked
-export function planeShots([, i, ends]) { const p = list[i]; if (!p) return; const { n, r, u } = axes(p, _ax), S = api.S; PLANE.GUNS.forEach(([gx, gy, gz], k) => { const e = ends[k]; if (!e) return; _a.set(p.x + r[0] * gx + u[0] * gy + n[0] * gz, 0, p.z + r[2] * gx + u[2] * gy + n[2] * gz); _a.y = p.y + u[1] * gy + n[1] * gz - groundY(_a.x, _a.z); _b.set(e[0], e[1], e[2]); tracer(_a, _b, 420); if (e[3] > 0 && e[3] < 4 && Math.hypot(e[0] - S.pos.x, e[2] - S.pos.z) < 160) impact(_b, e[3], e[4]); }); }
-export function planeBomb([, x, y, z, vx, vy, vz]) { const m = new THREE.Mesh(bombGeo(), bombMat); m.castShadow = true; m.frustumCulled = false; air.add(m); bombs.push({ m, x, y, z, vx, vy, vz }); }
+export function planeShots([, i, ends]) { const p = list[i]; if (!p) return; play('planegun', p === myPlane() ? { x: p.x, z: p.z, me: true } : { x: p.x, z: p.z }); const { n, r, u } = axes(p, _ax), S = api.S; PLANE.GUNS.forEach(([gx, gy, gz], k) => { const e = ends[k]; if (!e) return; _a.set(p.x + r[0] * gx + u[0] * gy + n[0] * gz, 0, p.z + r[2] * gx + u[2] * gy + n[2] * gz); _a.y = p.y + u[1] * gy + n[1] * gz - groundY(_a.x, _a.z); _b.set(e[0], e[1], e[2]); tracer(_a, _b, 420); if (e[3] > 0 && e[3] < 4 && Math.hypot(e[0] - S.pos.x, e[2] - S.pos.z) < 160) impact(_b, e[3], e[4]); }); }
+export function planeBomb([, x, y, z, vx, vy, vz]) { const mine = myPlane(); if (mine && Math.hypot(mine.x - x, mine.z - z) < 12) play('planedrop'); /* heard by whoever let it go */ const m = new THREE.Mesh(bombGeo(), bombMat); m.castShadow = true; m.frustumCulled = false; air.add(m); bombs.push({ m, x, y, z, vx, vy, vz }); }
 export function dressPlanes() { if (list.length) dressMine(air, 0, 0, 0, 0, 0, AIR); } // drawn where they are, not lifted onto the ground under them
 // where a bomb let go now would fall: drawn as a line down to a ring the size of what it will flatten
 function fall(me) {
@@ -103,6 +104,8 @@ export function planeFrame(dt, camera) {
   }
   for (const id of pilots) { const q = people.get(id); if (q) { q.hide = q.fly = true; /* fly: he is sitting down, so no footsteps */ const root = (q.rig || q).root; if (root) root.visible = false; hidden.add(id); } } for (const id of hidden) if (!pilots.has(id)) { hidden.delete(id); const q = people.get(id); if (q) q.hide = q.fly = false; }
   for (let i = bombs.length - 1; i >= 0; i--) { const B = bombs[i]; B.vy -= 9.8 * dt; B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt; B.m.position.set(B.x, B.y, B.z); _v.set(B.x + B.vx, B.y + B.vy, B.z + B.vz); B.m.lookAt(_v); if (B.y < groundY(B.x, B.z) + 0.2) { air.remove(B.m); bombs.splice(i, 1); } }
+  { let on = me, best = 1e9; if (!on) for (const p of list) { if (p.pilot < 0 || p.st === 2) continue; const d = Math.hypot(p.x - camera.position.x, p.y - camera.position.y, p.z - camera.position.z); if (d < best) { best = d; on = p; } } // the engine you hear
+    if (!on || (!me && best > 420) || !api.playing()) planeHum(null); else { const dx = on.x - camera.position.x, dz = on.z - camera.position.z, m = camera.matrixWorld.elements, l = Math.hypot(m[0], m[2]) || 1; planeHum({ d: me ? 0 : best, side: me ? 0 : (dx * m[0] + dz * m[2]) / l / (Math.hypot(dx, dz) || 1), thr: on.thr / 100, mine: !!me }); } }
   const cross = document.getElementById('cross'); if (!me) { if (was) { was = null; fov = 64; camera.fov = 64; camera.updateProjectionMatrix(); if (cross) cross.style.visibility = ''; } steer.hidden = sight.hidden = true; arc.visible = ring.visible = false; const near = S.alive && api.playing() ? nearPlane() : null; hud.hidden = !near; if (near && hud._t !== 'fly') { hud.innerHTML = '<kbd>E</kbd> Fly'; hud._t = 'fly'; } return; }
   if (was !== me) { was = me; weapon = 'guns'; want = null; if (cross) cross.style.visibility = 'hidden'; }
   const bomb = weapon === 'bomb', flying = me.st === 1, zoom = api.mouse.r && !bomb; fov += ((zoom ? 24 : bomb ? 58 : 64) - fov) * Math.min(1, dt * 9); camera.fov = fov; camera.updateProjectionMatrix();

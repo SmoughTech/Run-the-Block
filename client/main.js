@@ -90,7 +90,7 @@ const shaftGeo = new THREE.CylinderGeometry(0.42, 0.42, 2.4, 14, 1, true).transl
 const ITEMS_BY = (n) => Object.keys(ITEMS)[n - 100], make = (d) => Object.assign(new Person(d, d.i === myId, S.fac), { desc: d }), redo = (p) => { const n = make(p.desc); n.buf = p.buf; return n; };
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _g0 = new THREE.Vector3(), _g1 = new THREE.Vector3();
 const EV = { // things that happened, in the order they happened
-  pl(e) { planesMsg(e); }, pg(e) { planeShots(e); }, pb(e) { planeBomb(e); },
+  apl(e) { planesMsg(e); }, apg(e) { planeShots(e); }, apb(e) { planeBomb(e); }, // the planes' own names: pg and the like were taken
   sh([, id, wid, ends]) {
     const p = people.get(id), type = WEAPON_BY_ID[wid]; if (!p) return; const mine = id === myId; p.muzzle(_a); if (!mine) { p.shot(type); const d = Math.hypot(p.x - S.pos.x, p.z - S.pos.z); if (d < 120 && !WEAPONS[type].quiet) flash(_a, type === 'shotgun', d < 45); snd.play(type, p); }
     ends.forEach((e, i) => { _b.set(e[0], e[1], e[2]); { const W = WEAPONS[type], L = _a.distanceTo(_b); if (!W.v || L < 25) glassShot(_a, _b, ends.length > 3); else { const n = Math.ceil(L / 20), g0 = groundY(_a.x, _a.z), g1 = groundY(_b.x, _b.z), at = (s, o) => { o.lerpVectors(_a, _b, s); o.y += g0 + (g1 - g0) * s - groundY(o.x, o.z) + 4.9 * L * L * s * (1 - s) / (W.v * W.v); return o; }; for (let j = 0; j < n; j++) glassShot(at(j / n, _g0), at((j + 1) / n, _g1), ends.length > 3); } } if (i % 3 === 0 && !WEAPONS[type].taser) tracer(_a, _b); if (e[3] > 0 && e[3] < 4 && Math.hypot(e[0] - S.pos.x, e[2] - S.pos.z) < 90) { impact(_b, e[3], e[4]); if (i < 2) snd.play(e[3] === 3 ? 'ping' : 'thunk', { x: e[0], z: e[2] }); } });
