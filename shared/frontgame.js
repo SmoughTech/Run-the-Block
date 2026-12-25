@@ -2,7 +2,7 @@
 import { WAR } from './mode.js';
 export const START_VALOR = 60, VALOR_K = 0.2; // what a soldier starts a war with; how much of a street reward is worth in valor
 export const WIN_SHARE_F = 0.8, WIN_HOLD_F = 10 * 60; // hold this much of the ground for this long, or take all of it, to win
-export const ARMY = 30; // soldiers the director keeps in the field for a side, fewer as real players join
+export const ARMY = 50; // soldiers the director keeps in the field for a side, fewer as real players join
 export const FLAG_R = 15, STORE_R = 11; // how close to a flag counts as standing on the ground, and as standing at its stores
 // ---- crates: carried in both arms or in the back of a vehicle. What each is worth once it is set down at a flag
 export const CRATES = [null,

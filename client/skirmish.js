@@ -17,7 +17,7 @@ import { flash, tracer, impact, rand, V } from './fx.js';
 import { shotAt } from './glass.js';
 import { play } from './audio.js';
 
-const SHOP = WAR ? { faceX: -8.5, side: 1, shopZ: 50 } : TILES.find((t) => t.name === 'LIQUOR'), OUT = SHOP.side, EDGE = 23.5; // where they come from: just past the edges of the picture
+const SHOP = WAR ? { faceX: -57.6, side: 1, shopZ: 75 } /* where a back street on the Kommandant's bank meets a side street, seen from over the side street */ : TILES.find((t) => t.name === 'LIQUOR'), OUT = SHOP.side, EDGE = 23.5; // where they come from: just past the edges of the picture
 const at = (d, l) => [SHOP.faceX + OUT * d, SHOP.shopZ + l], part = (n) => PART_NAMES.indexOf(n), pick = (L) => L[Math.random() * L.length | 0];
 const ARMS = WAR ? ['hunting', 'hunting', 'hunting', 'smg', 'shotgun', 'ak47', 'pistol'] : ['ak47', 'ak47', 'smg', 'pistol', 'shotgun', 'mpistol', 'revolver'], KIND = { brick: 2, metal: 3 };
 const SPOTS = ['chest', 'chest', 'chest', 'pelvis', 'legLU', 'legRU', 'armLU', 'armRU', 'head', 'head'].filter((n) => part(n) >= 0), VITAL = { head: 4, chest: 1.3 };
@@ -28,7 +28,7 @@ const STOP = 5.7, LANE = 8.6, DRIVE = 2.3, SLEW = 1.15, PAINT = { 1: 0x5a1512, '
 const BEHIND = [1.5, -1.8, -0.35]; // over the hood, over the trunk, and through the windows
 function arrive(side) {
   const free = cars.filter((c) => c.kind === 'buy' && c.mod === (WAR ? 'jeep' : 'muscle') && !c.there && !live.has(c.i)), L = free.length ? take(free[side > 0 ? 0 : free.length - 1].i) : null; if (!L) return;
-  L.mat.color.set(PAINT[side]); crew[side] = { L, side, t: side > 0 ? 0 : -0.3, k: 0, h: side > 0 ? Math.PI : 0 }; steer(crew[side], 0);
+  L.stage = true; L.buf.length = 0; L.mat.color.set(PAINT[side]); crew[side] = { L, side, t: side > 0 ? 0 : -0.3, k: 0, h: side > 0 ? Math.PI : 0 }; steer(crew[side], 0);
 }
 function steer(C, dt) { // straight in along the street, then the tail comes round until the car stands across it
   if (C.k >= 1 && dt) { C.L.v = 0; return; } C.t += dt; const k = (C.k = clamp(C.t / DRIVE, 0, 1)), L = C.L, far = EDGE + 6.5 - STOP, q = clamp((k - 0.5) / 0.46, 0, 1), turn = q * q * (3 - 2 * q), [x, z] = at(LANE - C.side * 0.5, C.side * (STOP + far * (1 - k) ** 2));

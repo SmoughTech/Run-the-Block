@@ -22,7 +22,7 @@ export const crateRoom = (t, c) => t.store[CRATES[c].k] < STORE_MAX[CRATES[c].k]
 export function frontReset(g) {
   g.shells = []; g.guns = {}; g.plan = { A: {}, B: {} };
   for (const t of g.tiles) { Object.assign(t, { owner: t.home, prog: 0, progFac: null, lockT: 0, heat: 0, contested: false, present: null, men: null, store: blankStore(), making: null, dumpT: rand(3, DUMP_T) }); if (t.home) t.store.sup = t.type === 'hq' ? 60 : t.type === 'factory' ? 50 : t.type === 'dump' ? 40 : 20; if (t.type === 'guns') t.store.shells = 12; if (t.type === 'hq') Object.assign(t.store, { ak47: 2, lmg: 1, bazooka: 1 }); }
-  for (const f of F2) for (let i = 0; i < 12; i++) recruitTo(g, f);
+  for (const f of F2) for (let i = 0; i < 24; i++) recruitTo(g, f);
 }
 const GUNS_AI = [['hunting', 0.5], ['smg', 0.34], ['shotgun', 0.16]], basic = () => { let r = Math.random(); for (const [w, p] of GUNS_AI) if ((r -= p) < 0) return w; return 'hunting'; };
 function recruitTo(g, f, at = g.hq[f]) { const n = g.spawnAI(f, (() => { const p = { x: at.outX + rand(-8, 8), z: at.outZ + rand(-8, 8) }; collide(p, 0.6); return p; })(), basic()); n.helm = HELM_HP; setOrder(n, 'patrol', at); return n; }
@@ -113,7 +113,7 @@ export const startAt = (g, t) => { if (t.type !== 'hq') add(g, t, 'sup', -DEPLOY
 // ---- the director: every two seconds it looks at the map and hands out work -------------------------------------------
 export function director(g, f) {
   const P = g.plan[f], hq = g.hq[f], foe = rivalOf(f), all = g.actors.filter((n) => n.fac === f && !n.dead && !n.human), humans = [...g.humans.values()].filter((h) => h.fac === f).length, max = Math.max(14, Math.round(ARMY - humans * 0.6));
-  if (all.length < max && g.time - (P.last ?? -9) > 2.5) { P.last = g.time; recruitTo(g, f); }
+  if (all.length < max && g.time - (P.last ?? -9) > 1.5) { P.last = g.time; recruitTo(g, f); }
   const mine = all.filter((n) => !n.guard), free = mine.filter((n) => !n.boss && fit(n) && !n.car && !n.ride && !n.crate && n.blood > 55 && n.holdT <= 0 && (n.order.type === 'patrol' || n.order.type === 'hold')), near = (t, k, r = 1e9) => { const L = free.filter((n) => dist(n, t) < r).sort((a, b) => dist(a, t) - dist(b, t)).slice(0, k); for (const n of L) free.splice(free.indexOf(n), 1); return L; }, on = (type, t) => mine.filter((n) => n.order.type === type && (!t || n.order.tile === t)).length;
   const own = g.tiles.filter((t) => t.owner === f), edge = own.filter((t) => edgeOf(g, t));
   // 1. whatever is under attack

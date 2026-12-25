@@ -95,7 +95,7 @@ const sound = (L, W) => { for (const i of W) { for (const e of L.buf) e.ty = e.t
 export const marked = (i) => !!marks.get(i)?.length; // bullet holes
 export const wheelOn = (i, w) => { const L = live.get(i); if (L) { sound(L, [w]); newWheel(L, w); } }, leanWheels = (i, bent) => { const L = live.get(i); if (L) bent.forEach((k, j) => { L.wheels[j][2] = k; }); };
 export const clearCars = () => { for (const i of [...live.keys()]) putBack(i); };
-export function sampleCar(ms, e) { const L = take(e.i); if (!L) return; const b = L.buf; if (b.length && ms <= b[b.length - 1].ms) return; e.ms = ms; b.push(e); if (b.length > 14) b.shift(); if (!L.mine) { L.m.x = e.x; L.m.z = e.z; L.m.yaw = e.yaw; L.m.vx = Math.sin(e.yaw) * e.v; L.m.vz = Math.cos(e.yaw) * e.v; } L.m.hp = e.hp; L.m.ty = e.ty; L.m.eng = e.eng; if (!L.mine) L.m.ro = e.ro; }
+export function sampleCar(ms, e) { const L = take(e.i); if (!L || L.stage) return; /* stage: borrowed for the fight behind the menu, and not to be dragged off to wherever the real car in that slot is */ const b = L.buf; if (b.length && ms <= b[b.length - 1].ms) return; e.ms = ms; b.push(e); if (b.length > 14) b.shift(); if (!L.mine) { L.m.x = e.x; L.m.z = e.z; L.m.yaw = e.yaw; L.m.vx = Math.sin(e.yaw) * e.v; L.m.vz = Math.cos(e.yaw) * e.v; } L.m.hp = e.hp; L.m.ty = e.ty; L.m.eng = e.eng; if (!L.mine) L.m.ro = e.ro; }
 const spring = (L, k, v, to, stiff, damp, dt) => { L[v] += ((to - L[k]) * stiff - L[v] * damp) * dt; L[k] += L[v] * dt; };
 // On the hills a car keeps its shape and sits on the slope: the ground under it is taken as flat (mine.js) and the whole car turned to it.
 // sheetOf: the height under the middle of a car and the turn that lays it on the ground its wheels are on.
