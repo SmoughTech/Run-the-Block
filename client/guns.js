@@ -2,6 +2,8 @@
 // Space: the origin is the top of the pistol grip, z runs to the muzzle, y is up and x is to the left. Where hands go is in shared/rig.js.
 import * as THREE from 'three';
 import { lit } from './world.js';
+import { WAR } from '../shared/mode.js';
+import { armyGuns } from './armyguns.js';
 const MATTE = 0, STEEL = 1, WOOD = 2, BRIGHT = 3; // finishes; see gunMat
 const BLUE = 0x3b3f47, PARK = 0x2b2e32, POLY = 0x212327, DARK = 0x101113, ALU = 0xa3a8af, WAL = 0x6e4527, RED = 0x84502b, BRASS = 0xb98d3e;
 const _c = new THREE.Color(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3();
@@ -148,6 +150,7 @@ const MAKE = {
     const cutAt = (keep) => { const o = []; for (let i = 0; i < p.length; i += 9) { const z = (p[i + 2] + p[i + 5] + p[i + 8]) / 3, y = (p[i + 1] + p[i + 4] + p[i + 7]) / 3, bare = z < -0.05 || y < -0.05; if (bare === keep) o.push(...p.slice(i, i + 9)); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(o), 3)); return g; }; k.add(cutAt(false), STEEL, R, 0.3); k.add(cutAt(true), BRIGHT, 0x777c84, 0.3);
   },
 };
+if (WAR) Object.assign(MAKE, armyGuns({ curved, pistolGrip, shotgun: MAKE.shotgun }));
 // Wood has grain running along it, steel is brushed and shines, polymer is nearly dull. fin says which.
 const gunMat = lit(new THREE.MeshLambertMaterial({ vertexColors: true }), {
   key: 'gun', vpars: 'attribute float fin; varying float vFin; varying vec3 vGP;', vert: 'vFin = fin; vGP = position;', fpars: 'varying float vFin; varying vec3 vGP; float gSh = 0.0;',

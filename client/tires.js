@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { clamp } from '../shared/config.js';
 import { collide } from '../shared/city.js';
-import { WHEELS } from '../shared/carshape.js';
+import { WHEELS, shapeOf } from '../shared/carshape.js';
+import { wellsOf, wheelScale } from './bodies.js';
 import { R, HW, RIM_R, RUBBER, SAG, FINE, hubGeo, tireGeo, rimGeo, wellGeo, openWells } from './wheelgeo.js';
 import { scene, vcMat } from './world.js';
 import { cyl, merge } from './geo.js';
@@ -14,9 +15,11 @@ export function parkedWheels(police, near) { // all four, for the parked cars; p
   const one = near ? merge([tireGeo(false), rimGeo(police, false), hubGeo]) : merge([cyl(R, R, 0.21, 0, 0, 0, 0x131315, 0, 0, Math.PI / 2, 10), cyl(0.2, 0.2, 0.225, 0, 0, 0, police ? 0x3a3c40 : 0x8d9096, 0, 0, Math.PI / 2, 8)]); const L = WHEELS.map(([x, z], i) => { const g = one.clone(); if (i % 2) g.rotateY(Math.PI); return g.translate(x, R, z); }); if (near) L.push(wellGeo); return merge(L);
 }
 // ---- on a car --------------------------------------------------------------
+const wellBy = {};
 export function mountWheels(L, police) {
-  L.wheels = []; L.rubber = []; L.ty = null; L.pol = !!police; { const m = new THREE.Mesh(openWells, vcMat); m.receiveShadow = true; L.tilt.add(m); } WHEELS.forEach(([x, z], i) => {
-    const s = new THREE.Group(), side = new THREE.Group(), w = new THREE.Group(), hub = new THREE.Mesh(hubGeo, vcMat), rim = new THREE.Mesh(FINE[police ? 'pol' : 'reg'], vcMat), tire = new THREE.Mesh(FINE.tire, vcMat); s.position.set(x, R, z);
+  const M = shapeOf(L), k = (L.wk = wheelScale(L.mod)), own = L.mod !== 'car' && (wellBy[L.mod] ||= wellsOf(L.mod));
+  L.wheels = []; L.rubber = []; L.ty = null; L.pol = !!police; L.rimK = police ? 'pol' : L.mod === 'jeep' || L.mod === 'lorry' || L.mod === 'track' ? 'army' : 'reg'; { const m = new THREE.Mesh(own || openWells, vcMat); m.receiveShadow = true; L.tilt.add(m); } M.WHEELS.forEach(([x, z], i) => {
+    const s = new THREE.Group(), side = new THREE.Group(), w = new THREE.Group(), hub = new THREE.Mesh(hubGeo, vcMat), rim = new THREE.Mesh(FINE[L.rimK], vcMat), tire = new THREE.Mesh(FINE.tire, vcMat); s.position.set(x, R * k, z); s.scale.setScalar(k); if (L.mod === 'track' && i > 1) s.visible = false; /* its tracks are part of the body */
     if (i % 2) side.rotation.y = Math.PI; for (const m of [hub, rim, tire]) m.castShadow = m.receiveShadow = true; w.add(rim, tire); side.add(hub); s.add(side, w); if (i % 2) rim.rotation.y = tire.rotation.y = Math.PI; L.in.add(s); L.wheels.push([s, w, 0]); L.rubber.push({ rim, tire, x, z, side: i % 2 ? -1 : 1, turn: rand(0, 6), t: 0 });
   });
 }
@@ -32,7 +35,7 @@ function change(L, i, to, quiet) {
 // a sound wheel where a bad one was. One that came off is still lying about somewhere, so this is another
 export function newWheel(L, i) {
   const w = L.rubber[i], a = L.wheels[i][1]; if (!w.away) { w.rim.removeFromParent(); w.tire.removeFromParent(); if (w.tire.userData.own) w.tire.geometry.dispose(); }
-  w.rim = new THREE.Mesh(FINE[L.pol ? 'pol' : 'reg'], vcMat); w.tire = new THREE.Mesh(FINE.tire, vcMat); for (const m of [w.rim, w.tire]) { m.castShadow = m.receiveShadow = true; m.rotation.y = i % 2 ? Math.PI : 0; a.add(m); } w.away = false; w.k = 0; w.up = undefined; L.wheels[i][2] = 0; if (L.ty) L.ty[i] = 0;
+  w.rim = new THREE.Mesh(FINE[L.rimK], vcMat); w.tire = new THREE.Mesh(FINE.tire, vcMat); for (const m of [w.rim, w.tire]) { m.castShadow = m.receiveShadow = true; m.rotation.y = i % 2 ? Math.PI : 0; a.add(m); } w.away = false; w.k = 0; w.up = undefined; L.wheels[i][2] = 0; if (L.ty) L.ty[i] = 0;
 }
 const REST = FINE.tire.attributes.position.array, NORM = FINE.tire.attributes.normal.array;
 function squash(m, turn, sag, flip) { // where a flat meets the road it lies flat and spreads sideways
@@ -42,10 +45,10 @@ function squash(m, turn, sag, flip) { // where a flat meets the road it lies fla
 // every frame for every car that has been moved. ty: what the server says; d: how far off it is
 export function runWheels(L, dt, ty, d) {
   if (ty) { const quiet = !L.ty || d > 110; if (!L.ty || ty.some((k, i) => k !== L.ty[i])) { ty.forEach((k, i) => { const was = L.ty ? L.ty[i] : 0; if (k > was) change(L, i, k, quiet); else if (k < was && !L.dead) newWheel(L, i); }); L.ty = [...ty]; } }
-  const T = L.ty || [0, 0, 0, 0], up = Math.abs(L.ro) < 0.5, sp = Math.abs(L.v), go = L.v / R * dt, drop = [0, 0, 0, 0];
+  const T = L.ty || [0, 0, 0, 0], up = Math.abs(L.ro) < 0.5, sp = Math.abs(L.v), go = L.v / (R * L.wk) * dt, drop = [0, 0, 0, 0];
   L.wheels.forEach(([s, w, bent], i) => {
     const q = L.rubber[i], k = T[i], held = L.hand && i > 1; s.rotation.y = i < 2 ? L.st : 0; s.rotation.z = (i % 2 ? -1 : 1) * bent * (1 + 0.35 * Math.sin(L.spin)); /* a bent one wobbles */ if (!held) { q.turn += k === 2 ? go * R / RIM_R : go; w.rotation.x = q.turn; }
-    q.k = k === 1 ? Math.min(1, (q.k || 0) + dt * 3) : 1; const sag = SAG[k] * (up ? 1 : 0) * q.k; drop[i] = sag; s.position.y = R - (k === 3 ? 0.16 * (up ? 1 : 0) : sag);
+    q.k = k === 1 ? Math.min(1, (q.k || 0) + dt * 3) : 1; const sag = SAG[k] * (up ? 1 : 0) * q.k; drop[i] = sag; s.position.y = R * L.wk - (k === 3 ? 0.16 * (up ? 1 : 0) : sag);
     if (k === 1 && d < 70 && (sp > 0.05 || q.k < 1 || q.up !== up)) { q.up = up; squash(q.tire, q.turn * (i % 2 ? -1 : 1), sag, i % 2); } if (!k || !up || d > 60 || sp < 1.5) return;
     q.t -= dt * (k === 1 ? sp / 2.1 : Math.min(15, 5 + sp)); const beat = q.t <= 0; if (beat) q.t += 1; if (q.t < -1) q.t = 0;
     if (k === 1) { if (beat) { snd.play('flap', where(L, q, 0.1), Math.min(1, 0.25 + sp / 18)); if (sp > 8) particle(where(L, q, 0.08), rand(-1, 1), rand(1, 3), rand(-1, 1), rand(0.015, 0.035), RUBBER[0], 6); } return; }
@@ -56,8 +59,8 @@ export function runWheels(L, dt, ty, d) {
 // ---- off it ----------------------------------------------------------------
 const loose = [], _w = { x: 0, y: 0, z: 0 };
 function launch(L, w, i, tire, p, s, k) {
-  const g = new THREE.Group(); w.rim.removeFromParent(); w.tire.removeFromParent(); w.rim.rotation.set(0, 0, 0); g.add(w.rim); if (tire) { w.tire.rotation.set(0, 0, 0); w.tire.position.set(0, 0, 0); g.add(w.tire); } g.rotation.order = 'YZX'; scene.add(g); const kick = L.dead ? rand(4, 8) : rand(1.5, 3.5), run = L.v * 0.95, vx = s * run + w.side * k * kick, vz = k * run - w.side * s * kick;
-  loose.push({ g, own: tire && w.tire.userData.own ? w.tire : null, r: tire ? R : RIM_R, x: p.x, y: 0.5, z: p.z, vx, vy: L.dead ? rand(6, 10) : rand(2, 4.5), vz, yaw: Math.atan2(vx, vz), lean: rand(-0.2, 0.2), lv: rand(-0.6, 0.6), turn: 0, face: i % 2 ? Math.PI : 0, t: 0 });
+  const g = new THREE.Group(); w.rim.removeFromParent(); w.tire.removeFromParent(); w.rim.rotation.set(0, 0, 0); g.add(w.rim); if (tire) { w.tire.rotation.set(0, 0, 0); w.tire.position.set(0, 0, 0); g.add(w.tire); } g.rotation.order = 'YZX'; g.scale.setScalar(L.wk); scene.add(g); const kick = L.dead ? rand(4, 8) : rand(1.5, 3.5), run = L.v * 0.95, vx = s * run + w.side * k * kick, vz = k * run - w.side * s * kick;
+  loose.push({ g, own: tire && w.tire.userData.own ? w.tire : null, r: (tire ? R : RIM_R) * L.wk, x: p.x, y: 0.5, z: p.z, vx, vy: L.dead ? rand(6, 10) : rand(2, 4.5), vz, yaw: Math.atan2(vx, vz), lean: rand(-0.2, 0.2), lv: rand(-0.6, 0.6), turn: 0, face: i % 2 ? Math.PI : 0, t: 0 });
   if (loose.length > 16) gone(0); for (let n = 0; n < 10; n++) spark(p, rand(-4, 4), rand(1, 5), rand(-4, 4)); snd.play('thunk', p, 1);
 }
 function gone(i) { const o = loose.splice(i, 1)[0]; scene.remove(o.g); if (o.own) o.own.geometry.dispose(); }

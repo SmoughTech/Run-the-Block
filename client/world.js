@@ -1,11 +1,13 @@
 // The look of the city: brick, sodium lamps, neon and wet asphalt. client/sky.js sets the hour and the weather.
 import * as THREE from 'three';
+import { groundY } from './lift.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as C from '../shared/city.js';
 import { FAC, beamOf } from '../shared/config.js';
+import { WAR } from '../shared/mode.js';
 import { box, cyl, merge, canvasTex, rng, paint } from './geo.js';
 import { WALL, ROAD, PAVE, TRIM, ALLEY, ROOMS, treeGeo } from './surfaces.js';
 
@@ -32,7 +34,7 @@ export const U = { uNeonP: { value: Array.from({ length: 4 }, () => new THREE.Ve
 Object.assign(U, { uLamps: { value: 1 }, uDay: { value: 0 }, uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 }, uCloud: { value: 0 }, uSkyLo: { value: new THREE.Color() }, uSkyHi: { value: new THREE.Color() }, uDir: { value: new THREE.Vector3(-0.49, 0.65, -0.58) } });
 const LIGHTS = `
 uniform vec4 uNeonP[4]; uniform vec3 uNeonC[4]; uniform vec4 uRoom[4]; uniform float uTime, uLamps, uDay, uWet, uCloud, uPool, uRain; uniform vec3 uSkyLo, uSkyHi, uDir;
-#define SODIUM (vec3(1.0, 0.66, 0.34) * uLamps)
+#define SODIUM (vec3(1.0, 0.66, 0.34) * ${WAR ? '0.0' : 'uLamps'})
 void lampAt(vec3 p, int i, out vec3 L) {
   float s = (i == 0 || i == 2) ? 1.0 : -1.0;
   if (i < 2) { float fx = mod(p.x - (${f(C.aveX(0))}) + ${f(C.PX / 2)}, ${f(C.PX)}) - ${f(C.PX / 2)}, fz = mod(p.z - (${f(C.stZ(0))}), ${f(C.PZ / 2)}) - ${f(C.PZ / 4)}; L = vec3(s * 7.3 - fx, 5.7 - p.y, -fz); }
@@ -56,7 +58,7 @@ export function lit(mat, o = {}) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, o.uniforms || {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP;\n${o.vpars || ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vert || ''}`)
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpL = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwpL = instanceMatrix * wpL;\n#endif\nvWP = (modelMatrix * wpL).xyz;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpL = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwpL = instanceMatrix * wpL;\n#endif\nvWP = (modelMatrix * wpL).xyz;' + (WAR ? ' vWP.y += landLift(vWP.xz);' : ''));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP;\n${LIGHTS}\n${o.fpars || ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${o.color || ''}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${o.emis || ''}`)
       .replace('#include <opaque_fragment>', `vec3 wN = inverseTransformDirection(normal, viewMatrix);\nif (uCloud > 0.01) { vec2 cs = (vWP.xz + uDir.xz * (400.0 - vWP.y) / max(uDir.y, 0.2)) * 0.006 + uTime * vec2(0.02, 0.008); outgoingLight *= 1.0 - uCloud * smoothstep(0.42, 0.7, vnoise(cs) * 0.7 + vnoise(cs * 2.7) * 0.3); }\noutgoingLight += diffuseColor.rgb * cityLight(vWP, wN);\nif (inRoom > 0.0) { float pk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), hi = max(0.0, pk - 0.42); outgoingLight *= (min(pk, 0.42) + hi / (1.0 + hi * 2.6)) / max(pk, 0.001); } /* indoors, things near a lamp level off instead of glaring */\n${o.out || ''}\n#include <opaque_fragment>`);
   };
@@ -94,7 +96,7 @@ const CM = 512, CS = 1080, cityMap = (() => {
 const RAINED = `uniform sampler2D uCity;
 vec2 dropWave(vec2 q, float t) { vec2 c = floor(q); float a = h21(c + 3.1), b = h21(c + 17.7), age = fract(t + h21(c) * 6.1); float r = length(fract(q) - 0.5 - 0.36 * (vec2(a, b) - 0.5)), v = (r - 0.047 - age * 0.3) * 29.0, k = (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.095, age) * smoothstep(0.18, 0.54, b); return vec2(v * exp(-v * v * 0.72), exp(-v * v * 1.3)) * k; }
 vec3 mirror(vec3 p, vec3 R) {
-  vec3 sky = mix(uSkyLo, uSkyHi, smoothstep(0.1, 0.7, R.y)); vec2 P = vec2(${f(C.PX)}, ${f(C.PZ)}), hw = vec2(${f(C.AVE_W / 2 + C.SW)}, ${f(C.ST_W / 2 + C.SW)}), q = p.xz - vec2(${f(C.aveX(0))}, ${f(C.stZ(0))}), l = mod(q + P * 0.5, P) - P * 0.5, r = R.xz; r += vec2(lessThan(abs(r), vec2(1e-4))) * 2e-4; vec2 first = (sign(r) * hw - l) / r, step1 = P / abs(r); float best = 1e5, side = 0.0;
+  vec3 sky = mix(uSkyLo, uSkyHi, smoothstep(0.1, 0.7, R.y));${WAR ? ' return sky;' : ''} vec2 P = vec2(${f(C.PX)}, ${f(C.PZ)}), hw = vec2(${f(C.AVE_W / 2 + C.SW)}, ${f(C.ST_W / 2 + C.SW)}), q = p.xz - vec2(${f(C.aveX(0))}, ${f(C.stZ(0))}), l = mod(q + P * 0.5, P) - P * 0.5, r = R.xz; r += vec2(lessThan(abs(r), vec2(1e-4))) * 2e-4; vec2 first = (sign(r) * hw - l) / r, step1 = P / abs(r); float best = 1e5, side = 0.0;
   for (int k = 0; k < 3; k++) { float a = first.x + float(k) * step1.x, b = first.y + float(k) * step1.y; if (a > 0.0 && a < best && abs(mod(q.y + r.y * a + P.y * 0.5, P.y) - P.y * 0.5) > hw.y) { best = a; side = 0.0; } if (b > 0.0 && b < best && abs(mod(q.x + r.x * b + P.x * 0.5, P.x) - P.x * 0.5) > hw.x) { best = b; side = 1.0; } }
   if (best > 400.0) return sky; vec3 h = p + R * best; vec4 m = textureLod(uCity, (h.xz + normalize(r) * 1.6) / ${f(CS)} + 0.5, 0.0); if (h.y > m.a * 170.0) return sky;
   float u = (side > 0.5 ? h.x : h.z) + 200.0; vec2 g = vec2(u / 2.7, (h.y - 4.6) / 3.3), c = fract(g); vec3 wall = m.rgb * (uSkyHi * 0.5 + uSkyLo + uDay * 0.35 + SODIUM * 0.55 * exp(-h.y * 0.13)); float win = step(0.22, c.x) * step(c.x, 0.78) * step(0.22, c.y) * step(c.y, 0.84), n = h21(floor(g) + floor(h.xz * 0.02));
@@ -109,8 +111,9 @@ vec3 mirror(vec3 p, vec3 R) {
     for (int i = 0; i < 4; i++) { lampAt(vWP, i, L); float d = length(L); L /= d; float az = dot(L, S), el = L.y - R.y, k = step(0.0, dot(L.xz, R.xz)) * (1.0 - smoothstep(9.0, 16.0, d)); soft += SODIUM * 2.2 * (0.6 + 0.8 * n4) * exp(-az * az * 90.0 - el * el * 7.0) * k; sharp += SODIUM * 7.0 * exp(-az * az * 900.0 - el * el * 260.0) * k + SODIUM * 1.2 * exp(-az * az * 160.0 - el * el * 14.0) * k; }
     for (int i = 0; i < 4; i++) { L = uNeonP[i].xyz - vWP; float d = length(L); L /= d; float az = dot(L, S), el = L.y - R.y, k = (0.3 + 0.7 * uLamps) * step(0.0, dot(L.xz, R.xz)) * (1.0 - smoothstep(14.0, 34.0, d)); vec3 g = uNeonC[i] * k; soft += g * 2.0 * exp(-az * az * 26.0 - el * el * 9.0); sharp += g * 4.0 * exp(-az * az * 14.0 - el * el * 60.0); }
     outgoingLight *= mix(vec3(1.0), vec3(0.48, 0.5, 0.53), soak) * (1.0 - 0.25 * rim); outgoingLight = mix(outgoingLight, soft, film * (0.05 + 0.4 * fres)); outgoingLight = mix(outgoingLight, sharp, pond * (0.34 + 0.52 * fres)); outgoingLight += pond * max(0.0, ring.x * 0.3 + ring.y * 0.13) * (0.15 + uSkyHi);
-  }`, wetMat = (mat, o, hollow) => lit(mat, { ...o, fpars: RAINED, uniforms: { uCity: { value: cityMap } }, out: WET.replace('HOLLOW', hollow) });
-{
+  }`, wetOf = (mat, o, hollow) => lit(mat, { ...o, fpars: RAINED + (o.fpars ? '\n' + o.fpars : ''), uniforms: { uCity: { value: cityMap }, ...o.uniforms }, out: WET.replace('HOLLOW', hollow) });
+export const wetMat = (...a) => wetOf(...a);
+if (!WAR) {
   const g = new THREE.PlaneGeometry(1010, 1010).rotateX(-Math.PI / 2), uv = g.attributes.uv, ps = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) - C.aveX(0)) / C.PX, (ps.getZ(i) - C.stZ(0)) / C.PZ);
   const gnd = new THREE.Mesh(g, wetMat(new THREE.MeshLambertMaterial({ map: road }), { key: 'road', color: ROAD }, `0.47 + 0.07 * smoothstep(5.6, 7.8, abs(mod(vWP.x - (${f(C.aveX(0))}) + ${f(C.PX / 2)}, ${f(C.PX)}) - ${f(C.PX / 2)}))`)); gnd.receiveShadow = true; scene.add(gnd);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0d1524 })); water.position.y = -1.2; scene.add(water);
@@ -129,7 +132,7 @@ export const wallMat = lit(new THREE.MeshLambertMaterial(), {
 });
 // pieces of outside wall: like instances(), with the number of the building each belongs to, so that all of one building is the same brick or stone
 export function walls(list, shadow = true) { const g = new THREE.BoxGeometry(1, 1, 1); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(list.map((v) => v[8])), 1)); return instances(g, wallMat, list, shadow); }
-{
+if (!WAR) {
   const cube = new THREE.BoxGeometry(1, 1, 1), B = [], T = [], trim = [], tanks = [], esc = [], ac = [];
   for (const b of C.buildings) {
     if (!b.gone) B.push([b.x, (b.h + b.y0) / 2, b.z, b.w, b.h - b.y0, b.d, 0, b.color, seedOf(b)]); if (b.top) B.push([b.x, b.h + b.top.h / 2, b.z, b.top.w, b.top.h, b.top.d, 0, b.color, seedOf(b)]);
@@ -150,7 +153,7 @@ export function walls(list, shadow = true) { const g = new THREE.BoxGeometry(1, 
 // ---- neon on the side streets: sixteen signs in one texture -----------------
 // a sign hangs at one corner of the front; the fire escape and the air conditioners keep to the rest of it
 const SIGNS = ['HOTEL', 'BAR', '24 HR', 'LOANS', 'NAILS', 'RAMEN', 'LIVE', 'XXX', 'GYM', 'KEYS', 'TAXI', 'PHO', 'CIGARS', 'ROOMS', 'TAROT', 'DINER'], NEONS = ['#ff3d6e', '#35d6ff', '#ffb02e', '#9d6bff', '#54ff9f', '#ff6a2b'];
-{
+if (!WAR) {
   const atlas = canvasTex(1024, 1024, (g) => { g.fillStyle = '#08090c'; g.fillRect(0, 0, 1024, 1024); g.textAlign = 'center'; g.textBaseline = 'middle'; SIGNS.forEach((s, i) => { const x = (i % 4) * 256, y = (i >> 2) * 256, c = NEONS[i % 6]; g.save(); g.beginPath(); g.rect(x, y, 256, 256); g.clip(); g.strokeStyle = c; g.lineWidth = 7; g.shadowColor = c; g.shadowBlur = 22; g.strokeRect(x + 18, y + 66, 220, 124); g.fillStyle = '#fff4ee'; g.font = `700 ${s.length > 5 ? 50 : 62}px Bahnschrift, "Arial Narrow", Arial`; g.fillText(s, x + 128, y + 131); g.fillStyle = c; g.globalAlpha = 0.45; g.fillText(s, x + 128, y + 131); g.restore(); }); });
   const L = C.buildings.filter((b) => b.sign >= 0), geo = new THREE.PlaneGeometry(1, 1), off = new Float32Array(L.length * 2 * 2), list = [];
   L.forEach((b, i) => { const x = signX(b), z = b.z + b.face * (b.d / 2 + 0.75); for (const k of [0, 1]) { list.push([x + (k ? 0.03 : -0.03), 5.2 + b.seed * 2, z, 1.35, 1.35 * 1.9, 1, k ? Math.PI / 2 : -Math.PI / 2]); off[(i * 2 + k) * 2] = (b.sign % 4) / 4; off[(i * 2 + k) * 2 + 1] = 0.75 - (b.sign >> 2) / 4; } });
@@ -158,7 +161,7 @@ const SIGNS = ['HOTEL', 'BAR', '24 HR', 'LOANS', 'NAILS', 'RAMEN', 'LIVE', 'XXX'
 }
 // ---- street furniture ------------------------------------------------------
 export const lampHeads = [], lampMat = new THREE.MeshBasicMaterial();
-{
+if (!WAR) {
   const poles = [], heads = lampHeads, tl = [], tlr = [], iron = 0x23272d; const lamp = (x, z, ry) => { poles.push([x, 0, z, 1, 1, 1, ry]); heads.push([x + Math.cos(ry) * 1.25, 5.7, z - Math.sin(ry) * 1.25, 0.62, 0.07, 0.3, ry, 0xffffff]); };
   for (let i = 0; i <= C.NX; i++) for (let j = 0; j < C.NZ; j++) for (const k of [0.25, 0.75]) for (const s of [-1, 1]) { const x = C.aveX(i) + s * 8.55; if (Math.abs(x) < 503) lamp(x, C.stZ(j) + C.PZ * k, s > 0 ? Math.PI : 0); }
   for (let j = 0; j <= C.NZ; j++) for (let i = 0; i < C.NX; i++) for (const s of [-1, 1]) { const z = C.stZ(j) + s * 6.55; if (Math.abs(z) < 503) lamp(C.aveX(i) + C.PX / 2, z, s > 0 ? Math.PI / 2 : -Math.PI / 2); }
@@ -173,7 +176,7 @@ export const lampHeads = [], lampMat = new THREE.MeshBasicMaterial();
 const holders = () => (holders.L ||= Object.fromEntries(['', 'A', 'B'].map((f) => [f, canvasTex(512, 128, (c, w, h) => { const k = f ? css(FAC[f].color) : '#8d8f8b'; c.fillStyle = '#17181b'; c.fillRect(0, 0, w, h); c.fillStyle = k; c.fillRect(0, 0, w, 10); c.fillRect(0, h - 10, w, 10); c.font = '800 66px Bahnschrift, "Arial Narrow", Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(f ? FAC[f].name : 'UNCLAIMED', w / 2, h / 2 + 4, w - 40); })])));
 const css = (n) => '#' + n.toString(16).padStart(6, '0'); export const shops = [];
 export const glowTex = canvasTex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 2, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.85)'); r.addColorStop(0.4, 'rgba(255,255,255,.28)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
-{
+if (!WAR) {
   const awn = merge([box(15.6, 0.08, 1.7, 0, 0, 0, 0xffffff, 0.32), box(15.6, 0.34, 0.05, 0, -0.42, 0.8, 0xe0e0e0)]), ban = merge([box(1.5, 4.6, 0.06, 0, 0, 0, 0xffffff), box(1.7, 0.1, 0.12, 0, 2.35, 0, 0x202226)]);
   const flag = merge([cyl(0.035, 0.045, 5.6, 0, 2.8, 0.9, 0x55585c, 0, 0, 0, 8), ...Array.from({ length: 7 }, (_, i) => box(0.02, 1.15 - i * 0.02, 0.27, Math.sin(i * 0.9) * 0.05 * i / 3, 4.9 - i * 0.025, 1.06 + i * 0.26, i % 2 ? 0xffffff : 0xe4e4e4, 0, Math.cos(i * 0.9) * 0.16))]);
   for (const t of C.TILES) {
@@ -199,7 +202,7 @@ export const RN = 2600, rain = (() => { const p = new Float32Array(RN * 6), k = 
 let near = [], nt = 0; const looks = C.lookouts.map((t) => ({ t, neon: new THREE.Color(t.neon).multiplyScalar(0.35) }));
 export function updateWorld(dt, pos) {
   cullPlots(camera.position); U.uTime.value += dt; nt -= dt; { const w = 0.5 + 0.5 * Math.sin(U.uTime.value * 6.5); for (const s of shops) s.beam.material.uniforms.k.value = s.pulse ? 0.03 + 0.42 * w * w : s.base ?? 0.045; }
-  const s = 150 / 2048; moon.target.position.set(Math.round(pos.x / s) * s, 0, Math.round(pos.z / s) * s); moon.position.copy(moon.target.position).addScaledVector(U.uDir.value, 300); // snapped, so shadows do not swim
+  const s = 150 / 2048; moon.target.position.set(Math.round(pos.x / s) * s, groundY(pos.x, pos.z), Math.round(pos.z / s) * s); moon.position.copy(moon.target.position).addScaledVector(U.uDir.value, 300); // snapped, so shadows do not swim
   if (nt <= 0) { nt = 0.25; near = [...shops, ...looks].sort((a, b) => Math.hypot(a.t.faceX - pos.x, a.t.shopZ - pos.z) - Math.hypot(b.t.faceX - pos.x, b.t.shopZ - pos.z)).slice(0, 4); near.forEach((n, i) => { U.uNeonP.value[i].set(n.t.faceX + n.t.side * 1.6, 5, n.t.shopZ, 24); U.uRoom.value[i].set(n.t.faceX, n.t.shopZ, n.t.side, n.t.wide ? 4 : n.t.tall ? 3 : 1); }); }
   near.forEach((n, i) => { const fl = n.t.i % 5 === 2 && Math.sin(U.uTime.value * 23) * Math.sin(U.uTime.value * 7.3) > 0.72 ? 0.35 : 1; U.uNeonC.value[i].copy(n.neon).multiplyScalar(0.5 * fl); });
 }

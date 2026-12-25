@@ -4,15 +4,16 @@ import '../client/husk.js'; // the shapes of the burnt-out cars
 import { Matrix4, Vector3 } from 'three';
 import { PARTS, PART_NAMES, partIdx, ORGANS, WEAPONS, FAC, REWIND_MAX_MS, clamp } from '../shared/config.js';
 import { buildSkeleton, pose } from '../shared/rig.js';
-import { overNow, STOMP_T } from '../shared/move.js';
-import { cast3D, cars as PARKED, tall, labSpot, faceOf } from '../shared/city.js';
+import { overNow, STOMP_T, gunHeight } from '../shared/move.js';
+import { land, shift, cast3D, cars as PARKED, tall, labSpot, faceOf } from '../shared/city.js';
 import { labHit } from './labs.js';
-import { seatGun } from '../shared/carshape.js';
+import { HELM_HP } from '../shared/frontgame.js';
+import { seatGun, shapeOf } from '../shared/carshape.js';
 import { rand, pick, r2, r3, d2 } from './util.js';
 import { addBleed, damagePart, organHit, knockdown, rock, dropGun, bodyState, rollK } from './actor.js';
 
 const rig = buildSkeleton(), _inv = new Matrix4(), _o = new Vector3(), _d = new Vector3(), STATE = ['ok', 'broken', 'gone'];
-export function snapshotPose(a) { const going = a.cap === 'floored' && a.t - a.fellT < 0.3 && !a.vy, s = { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: going ? 'stand' : a.cap, speed: a.speed, ph: a.ph, crouch: going || a.crouch, /* on his way down he is still there to be hit */ floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: -1, air: a.vy !== 0, seat: a.seat, carYaw: a.car ? a.car.yaw : 0 }; if (s.mk) { overNow(a, s); s.ch = a.mh; } return s; }
+export function snapshotPose(a) { const going = a.cap === 'floored' && a.t - a.fellT < 0.3 && !a.vy, s = { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: going ? 'stand' : a.cap, speed: a.speed, ph: a.ph, crouch: going || a.crouch, /* on his way down he is still there to be hit */ floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: -1, air: a.vy !== 0, seat: a.seat, mod: a.car ? a.car.mod : 'car', carYaw: a.car ? a.car.yaw : 0 }; if (s.mk) { overNow(a, s); s.ch = a.mh; } return s; }
 // where somebody was at a given moment on the server clock
 export function poseAt(a, ms) {
   const H = a.hist; if (!ms || !H.length || ms >= H[H.length - 1].ms) return snapshotPose(a);
@@ -23,7 +24,7 @@ export function poseAt(a, ms) {
 export function poseRig(a, s) {
   if (s === a) s = snapshotPose(a);
   for (const n of PART_NAMES) rig.parts[n].state = STATE[a.parts[n].state];
-  pose({ y: s.y, md: s.md, cov: s.cov, ca: s.ca, ch: s.ch, blind: s.blind, tps: !!a.human, sd: s.sd, rollK: s.rollK, x3: s.x3, hd: s.hd, dragging: s.dragging, stompK: s.stompK, mk: s.mk, mant: s.mant, na: s.na, fa: s.fa, g0: s.g0, air: s.air, seat: s.seat, carYaw: s.carYaw, x: s.x, z: s.z, yaw: s.yaw, pitch: s.pitch, cap: s.cap, speed: s.speed, ph: s.ph, t: a.t, crouch: s.crouch, floorDir: s.floorDir, gut: !!(a.w.gut || a.w.heart), dazed: a.dazed > 0, weak: a.blood < 70, lungs: a.w.lungs, legsDead: !!(a.w.spine || a.pelvisBroken), panic: a.panic,
+  pose({ y: s.y, md: s.md, cov: s.cov, ca: s.ca, ch: s.ch, blind: s.blind, tps: !!a.human, sd: s.sd, rollK: s.rollK, x3: s.x3, hd: s.hd, dragging: s.dragging, stompK: s.stompK, mk: s.mk, mant: s.mant, na: s.na, fa: s.fa, g0: s.g0, air: s.air, seat: s.seat, mod: s.mod, carYaw: s.carYaw, x: s.x, z: s.z, yaw: s.yaw, pitch: s.pitch, cap: s.cap, speed: s.speed, ph: s.ph, t: a.t, crouch: s.crouch, floorDir: s.floorDir, gut: !!(a.w.gut || a.w.heart), dazed: a.dazed > 0, weak: a.blood < 70, lungs: a.w.lungs, legsDead: !!(a.w.spine || a.pelvisBroken), panic: a.panic,
     weapon: a.weapon, ready: s.ready, reloadK: a.reloadK, recoil: 0, pumpK: 0, leftOK: a.leftOK, rightOK: a.rightOK, clutch: null, busy: a.busy }, rig, 0.03, true);
   rig.root.updateMatrixWorld(true); return rig;
 }
@@ -43,7 +44,7 @@ export function bodiesOnRay(g, shooter, o, d, reach, ms, filter) {
   const dl = Math.hypot(d.x, d.z) || 1, ux = d.x / dl, uz = d.z / dl, out = [];
   for (const m of g.actors) {
     if (m === shooter || !filter(m) || (m.car && m.car === shooter.car)) continue; const s = ms ? poseAt(m, ms) : m, dx = s.x - o.x, dz = s.z - o.z, al = dx * ux + dz * uz;
-    if (al < -2 || al > reach * dl + 2 || Math.abs(dx * uz - dz * ux) > 2) continue; for (const h of rayBody(m, s, o, d, reach)) out.push(h);
+    if (al < -2 || al > reach * dl + 2 || Math.abs(dx * uz - dz * ux) > 2) continue; const from = land.on ? { x: o.x, y: o.y + shift(o.x, o.z, s.x, s.z), z: o.z } : o; for (const h of rayBody(m, s, from, d, reach)) out.push(h);
   }
   return out.sort((x, y) => x.t - y.t);
 }
@@ -60,9 +61,9 @@ function trace(g, shooter, o, d, W, k, ms) {
   for (const h of bodiesOnRay(g, shooter, o, d, reach, ms, (m) => (m.dead ? m.fac !== shooter.fac : canHurt(shooter, m)))) {
     if (h.t > wh.t && !aboard(h.a, wh)) continue; if (!through && h.t > wh.t) { through = true; k *= 0.7; } if (seen.has(h.part + h.a.id)) continue; seen.add(h.part + h.a.id); flesh = true; hitPart(g, h, d, W, k, shooter); if (--pen <= 0) { t = h.t; kind = 4; break; } k *= 0.75;
   }
-  if (S && t > wh.t - 0.01) { if (S.wheel >= 0) { const c = wh.car || g.cars.wake(wh.ci); if (c) g.cars.shoot(c, S.wheel, W.dmg * k); } else if (wh.car && (wh.car.scuff = true) && !S.glass) g.cars.hurt(wh.car, W.dmg * k * 0.5, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.wheel >= 0 ? 2 : S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
+  if (S && t > wh.t - 0.01) { if (S.wheel >= 0) { const c = wh.car || g.cars.wake(wh.ci); if (c) g.cars.shoot(c, S.wheel, W.dmg * k); } else if (wh.car && (wh.car.scuff = true) && !S.glass) g.cars.hurt(wh.car, W.dmg * k * 0.5, shooter); if (mark.n++ < 4) { const c = wh.car ? carsAt(ms)(wh.car) : PARKED[wh.ci], s = Math.sin(c.yaw), q = Math.cos(c.yaw), x = o.x + d.x * wh.t - c.x, z = o.z + d.z * wh.t - c.z; g.near(shooter, ['vh', wh.ci, S.wheel >= 0 ? 2 : S.glass ? 1 : 0, r2(x * q - z * s), r2(o.y + d.y * wh.t + shift(o.x, o.z, c.x, c.z)), r2(x * s + z * q), r2(S.n[0]), r2(S.n[1]), r2(S.n[2])], 120); } }
   const n = kind && kind < 4 ? faceOf(wh) : 0;
-  return { flesh, end: [r2(o.x + d.x * t), r2(o.y + d.y * t), r2(o.z + d.z * t), kind, n] };
+  return { flesh, end: [r2(o.x + d.x * t), r2(o.y + d.y * t + shift(o.x, o.z, o.x + d.x * t, o.z + d.z * t)), r2(o.z + d.z * t), kind, n] };
 }
 // fires one round (or one shell) from o toward dir
 export function fire(g, shooter, o, dir, spread, k, ms) {
@@ -78,12 +79,14 @@ export function fire(g, shooter, o, dir, spread, k, ms) {
 }
 const ROCK = { chest: 1, abdomen: 1.1, pelvis: 1.4, head: 2, neck: 1.2, jaw: 1.2 };
 export function hitPart(g, h, dir, W, k, shooter) {
-  const { a, part, lp, ld } = h; let dmg = W.dmg * k * (a.human && !a.dead ? a.human.takes() : 1);
+  const { a, part, lp, ld } = h; let dmg = W.dmg * k * (a.human && !a.dead ? a.human.takes() : a.boss?.human?.fx.has('drill') ? 0.8 : 1) * (shooter?.human?.fx.has('far') && Math.hypot(shooter.x - a.x, shooter.z - a.z) > 40 ? 1.2 : 1);
   if (a.riot && !a.dead && a.cap === 'stand' && !WEAPONS[a.weapon]?.long && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) < -0.45 && part !== 'legLL' && part !== 'legRL') { g.near(a, ['rs', a.id]); return; } // it lands on the shield
   if (!a.dead) a.hitWith = W.name; const P = PARTS[part];
   g.near(a, ['ht', a.id, partIdx[part], r3(lp.x), r3(lp.y), r3(lp.z), r2(ld.x), r2(ld.y), r2(ld.z), W.hole, r2(clamp(1 - (a.parts[part].hp - dmg) / a.parts[part].max, 0, 1)), W.pellets > 1 ? 1 : 0]);
   if (a.dead) { damagePart(g, a, part, dmg, dir); return; }
   g.onHit(shooter, a);
+  // A helmet covers the skull and nothing below it. What it stops depends on the state it is in, and every hit makes that worse
+  if (a.helm > 0 && part === 'head' && lp.y > (ld.z < -0.5 ? 0.035 : 0)) { const k2 = a.helm / HELM_HP, stop = 0.35 + 0.6 * k2; a.helm = Math.max(0, a.helm - dmg * 0.7); g.near(a, ['hm', a.id, a.helm > 0 ? 1 : 0]); if (a.human) a.human.dirty = true; if (Math.random() < stop) { a.dazed = Math.max(a.dazed, a.human ? 0.8 : 2); a.stun = Math.max(a.stun, 0.3); rock(g, a, dmg * 0.8, dir); return; } dmg *= 1 - 0.5 * k2; }
   const armoured = a.vest > 0 && (part === 'chest' || part === 'abdomen'); if (armoured) { a.vest = Math.max(0, a.vest - dmg); dmg *= 0.3; if (a.human) a.human.dirty = true; }
   if (W.taser) { knockdown(a, 1, dir); a.onFloor = true; a.downT = a.human ? 3.2 : 6; a.stun = 1; if (a.human) a.human.dirty = true; g.near(a, ['zp', a.id]); return; }
   a.stun = Math.max(a.stun, a.human ? 0.12 : 0.35); a.shock += dmg; a.kx += dir.x * W.knock * 1.6; a.kz += dir.z * W.knock * 1.6;
@@ -97,12 +100,12 @@ export function hitPart(g, h, dir, W, k, shooter) {
   }
   damagePart(g, a, part, dmg, dir); rock(g, a, dmg * (W.melee && !W.stab ? 1.25 * Math.max(0.8, ROCK[part] || 1) : (W.stab ? 0.7 : 1) * (P.limb ? (P.limb.startsWith('leg') ? 1.3 : 0.35) : ROCK[part] || 1)), dir);
 }
-const _g = {}; export function seatMuzzle(a) { seatGun(a.seat, a.yaw - a.car.yaw, WEAPONS[a.weapon].long, _g); const s = Math.sin(a.car.yaw), c = Math.cos(a.car.yaw); return new Vector3(a.x + _g.x * c + _g.z * s, _g.y, a.z - _g.x * s + _g.z * c); }
+const _g = {}; export function seatMuzzle(a) { const M = shapeOf(a.car); if (M.SEATS[a.seat][6]) return new Vector3(a.x, M.BED + gunHeight('stand', true, { y: 0, roll: 0, cov: 0, aim: 1 }), a.z); seatGun(a.seat, a.yaw - a.car.yaw, WEAPONS[a.weapon].long, _g, M); const s = Math.sin(a.car.yaw), c = Math.cos(a.car.yaw); return new Vector3(a.x + _g.x * c + _g.z * s, _g.y, a.z - _g.x * s + _g.z * c); }
 const AIM_AT = ['chest', 'chest', 'chest', 'abdomen', 'abdomen', 'head', 'pelvis', 'legLU', 'legRU', 'armLU'], _p = new Vector3();
 export function aiShoot(g, n, t) {
-  const W = WEAPONS[n.weapon], o = n.car ? seatMuzzle(n) : new Vector3(n.x + Math.sin(n.yaw) * 0.4, n.cap === 'groundfire' ? 0.4 : 1.4, n.z + Math.cos(n.yaw) * 0.4);
+  const W = WEAPONS[n.weapon], o = n.car ? seatMuzzle(n) : new Vector3(n.x + Math.sin(n.yaw) * 0.4, (n.cap === 'groundfire' ? 0.4 : 1.4) + (n.y || 0), n.z + Math.cos(n.yaw) * 0.4);
   let part = pick(t.car ? ['head', 'chest', 'chest'] : AIM_AT); if (t.parts[part].state === 2) part = 'chest'; poseRig(t, t).parts[part].node.getWorldPosition(_p);
   const s = FAC[n.fac].spread + (n.leftOK ? 0 : 0.05) + (n.stun > 0 ? 0.06 : 0) + (100 - n.blood) * 0.0007 + (n.cap === 'hop' ? 0.04 : 0) + (n.cap === 'groundfire' ? 0.03 : 0) + (n.dazed > 0 ? 0.08 : 0) + n.speed * 0.008 + W.spread + (t.human ? 0.012 + t.speed * 0.004 : 0);
-  const dir = _p.clone().sub(o).normalize(); n.pitch = Math.asin(clamp(dir.y, -1, 1)); fire(g, n, o, dir, s, t.human ? 0.6 : 1, 0);
+  _p.y += shift(_p.x, _p.z, o.x, o.z); const dir = _p.clone().sub(o).normalize(); n.pitch = Math.asin(clamp(dir.y, -1, 1)); fire(g, n, o, dir, s, t.human ? 0.6 : 1, 0);
 }
 export { bodyState, d2, addBleed };

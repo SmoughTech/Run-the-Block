@@ -17,9 +17,10 @@ writeFileSync(at('shared/config.js'), read('shared/config.js').replace(/VERSION 
 const MAP = (p) => (p.startsWith('/three/addons/') ? 'node_modules/three/examples/jsm/' + p.slice(14) : p.startsWith('/three/') ? 'node_modules/three/build/' + p.slice(7) : p.startsWith('/shared/') ? p.slice(1) : 'client' + p);
 const PACK = (p) => (p.startsWith('/three/') || p.startsWith('/shared/') ? p.slice(1) : 'client' + p), text = /\.(js|cjs|json|html|css|svg)$/;
 const files = new Map(), add = (name, path) => files.set(name, text.test(name) ? Buffer.from(readFileSync(at(path), 'utf8').replace(/\r\n/g, '\n')) : readFileSync(at(path)));
-const seen = new Set(), queue = ['/main.js'];
+const seen = new Set(), queue = ['/boot.js'];
 while (queue.length) {
   const p = queue.pop(); if (seen.has(p)) continue; seen.add(p); add(PACK(p), MAP(p));
+  for (const [, s] of files.get(PACK(p)).toString().matchAll(/\bimport\(\s*'(\.[^']+)'\s*\)/g)) queue.push(posix.join(posix.dirname(p), s)); // loaded only for the game being played
   for (const [, , s] of files.get(PACK(p)).toString().matchAll(/^\s*(import|export|\})[^'"\n;]*?(?:from\s*)?['"]([^'"\n]+)['"]\s*;/gm)) { if (s === 'three') queue.push('/three/three.module.js'); else if (s.startsWith('three/addons/')) queue.push('/' + s); else if (s.startsWith('.')) queue.push(posix.join(posix.dirname(p), s)); }
 }
 for (const f of readdirSync(at('client'), { withFileTypes: true })) if (f.isFile() && !f.name.endsWith('.js')) add('client/' + f.name, 'client/' + f.name);

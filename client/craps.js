@@ -1,6 +1,7 @@
 // The bubble craps machine: the cabinet in each hideout, the dice in its dome, and the felt you bet on.
 import * as THREE from 'three';
 import { TILES, machine } from '../shared/city.js';
+import { WAR } from '../shared/mode.js';
 import { BETS, PTS, REPEAT, room, stuck, isOff, total } from '../shared/craps.js';
 import { FAC } from '../shared/config.js';
 import { scene, vcMat } from './world.js';
@@ -14,7 +15,7 @@ const face = (n) => new THREE.MeshStandardMaterial({ roughness: 0.25, emissive: 
 const dieMat = [2, 5, 1, 6, 3, 4].map(face); // +x -x +y -y +z -z, the same way round as FACES in server/dice.js
 const dieGeo = new THREE.BoxGeometry(H * 2, H * 2, H * 2), glass = new THREE.MeshStandardMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0.13, roughness: 0.05, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });
 const M = {}; let pot = 0;
-for (const t of TILES) if (t.kind === 'hq' && t.fac !== 'P') {
+for (const t of TILES) if (t.kind === 'hq' && t.fac !== 'P' && !WAR) {
   const at = machine(t), g = [], DARK = 0x15171d, GOLD = 0xc9a24a, root = new THREE.Group(); root.position.set(at.x, 0, at.z);
   g.push(cyl(0.6, 0.68, 0.12, 0, 0.06, 0, 0x0c0d11), cyl(0.5, 0.56, 0.72, 0, 0.46, 0, DARK), cyl(0.68, 0.52, 0.12, 0, 0.84, 0, 0x22252e), cyl(0.5, 0.68, 0.09, 0, 0.945, 0, DARK), cyl(R + 0.045, R + 0.06, 0.035, 0, FLOOR - 0.005, 0, GOLD, 0, 0, 0, 32), cyl(R + 0.005, R + 0.005, 0.01, 0, FLOOR + 0.0095, 0, 0x14603c, 0, 0, 0, 32));
   for (let i = 0; i < 8; i++) { const p = box(0.32, 0.012, 0.13, 0, 0, 0, i % 2 ? 0x2f78c8 : 0x2aa070); p.rotateX(0.46).translate(0, 0.957, 0.555).rotateY((i + 0.5) * Math.PI / 4); g.push(p); } // a screen for each seat

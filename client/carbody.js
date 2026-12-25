@@ -1,7 +1,7 @@
 // The bodywork of a car: five looks over one shape. What bullets hit and where people sit is in shared/carshape.js, so whatever
 // is drawn here stays within a few centimetres of it. Pure white is paint, and takes the car's colour; every other colour stays as it is.
 import * as THREE from 'three';
-import { BELT, ROOF, XB, XR, F0, F1, B0, B1, MID, WHEEL } from '../shared/carshape.js';
+import { BELT, ROOF, XB, XR, F0, F1, B0, B1, MID, WHEEL, MODELS } from '../shared/carshape.js';
 import { box, cyl, merge, paint } from './geo.js';
 import { arc, lip } from './wheelgeo.js';
 const W = 0xffffff, K = 0x0b0b0d, TRIM = 0x16171a, CH = 0x92979e, SEAT = 0x35302c, LENS = 0xe9eef2, AMBER = 0xd98a1c, RED = 0xa3140f, V = (x, y, z) => new THREE.Vector3(x, y, z), cl = (v) => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { const t = cl((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -34,10 +34,11 @@ export function smooth(g, soft) {
   g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g;
 }
 // ---- parts -----------------------------------------------------------------
-function shell(pts, w, bz = 0.07, bs = 0.05, seg = 2) { const s = new THREE.Shape(); pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y))); const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: true, bevelThickness: bz, bevelSize: bs, bevelSegments: seg }); return g.translate(0, 0, -w / 2).rotateY(-Math.PI / 2); }
+export function shell(pts, w, bz = 0.07, bs = 0.05, seg = 2) { const s = new THREE.Shape(); pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y))); const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: true, bevelThickness: bz, bevelSize: bs, bevelSegments: seg }); return g.translate(0, 0, -w / 2).rotateY(-Math.PI / 2); }
 // a slab with its edges rounded off, w across, h high, d long
-const slab = (w, h, d, x, y, z, c, r = 0.02, rx = 0, ry = 0) => { const k = Math.min(r, w * 0.45, h * 0.45, d * 0.45), g = shell([[-d / 2 + k, -h / 2 + k], [d / 2 - k, -h / 2 + k], [d / 2 - k, h / 2 - k], [-d / 2 + k, h / 2 - k]], w - 2 * k, k, k, 2); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); return paint(g.translate(x, y, z), c); };
-const lamp = (r, x, y, z, c, dir = 1) => cyl(r, r, 0.012, x, y, z, c, dir * Math.PI / 2, 0, 0, 14), tubeTo = (a, b, r, c) => { const A = V(...a), D = V(...b).sub(A), g = new THREE.CylinderGeometry(r, r, D.length(), 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), D.clone().normalize())).translate(...A.addScaledVector(D, 0.5).toArray()); return paint(g, c); };
+export const slab = (w, h, d, x, y, z, c, r = 0.02, rx = 0, ry = 0) => { const k = Math.min(r, w * 0.45, h * 0.45, d * 0.45), g = shell([[-d / 2 + k, -h / 2 + k], [d / 2 - k, -h / 2 + k], [d / 2 - k, h / 2 - k], [-d / 2 + k, h / 2 - k]], w - 2 * k, k, k, 2); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); return paint(g.translate(x, y, z), c); };
+export const lamp = (r, x, y, z, c, dir = 1) => cyl(r, r, 0.012, x, y, z, c, dir * Math.PI / 2, 0, 0, 14);
+export const tubeTo = (a, b, r, c) => { const A = V(...a), D = V(...b).sub(A), g = new THREE.CylinderGeometry(r, r, D.length(), 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), D.clone().normalize())).translate(...A.addScaledVector(D, 0.5).toArray()); return paint(g, c); };
 // letters on a door, out of strokes on a grid three wide and five high
 const GLYPH = { P: '111101111100100', O: '111101101101111', L: '100100100100111', I: '111010010010111', C: '111100100100111', E: '111100111100111', T: '111010010010010', A: '111101111101101', X: '101101010101101', N: '101111111101101', Y: '101101010010010' };
 const write = (out, s, text, z, y, h, c) => { const u = h / 5, L = text.length * u * 4 - u; [...text].forEach((ch, i) => { const g = GLYPH[ch]; for (let r = 0; r < 5; r++) for (let q = 0; q < 3; q++) if (g[r * 3 + q] === '1') { let w = 1; while (q + w < 3 && g[r * 3 + q + w] === '1') w++; const at = L / 2 - (i * 4 + q + w / 2) * u; out.push(box(0.004, u * 1.02, u * w * 1.02, s * 0.8885, y + h / 2 - (r + 0.5) * u, z + s * -at * -1, c)); q += w - 1; } }); };
@@ -101,8 +102,8 @@ export function bodyParts(look, parked, lite = false) {
   if (pol) { l.push(slab(1.06, 0.05, 0.22, 0, 1.535, -0.25, 0x15171b, 0.02), slab(0.2, 0.1, 0.2, 0, 1.6, -0.25, 0x1b1d21, 0.03)); if (!lite) { for (const s of [-1, 1]) l.push(box(0.05, 0.05, 0.16, s * 0.5, 1.505, -0.25, 0x15171b)); l.push(cyl(0.045, 0.05, 0.05, -0.8, 1.05, 0.83, 0x15171b, Math.PI / 2, 0, 0, 12), lamp(0.04, -0.8, 1.05, 0.858, LENS)); } } return P;
 }
 // glass, a little curved, cut from flat panes
-export function pane(L, max = 0.16) {
+export function pane(L, max = 0.16, { BELT, ROOF, XB, XR, F0, B0 } = MODELS.car) {
   const P = [], todo = L.flatMap(([a, b, c, d]) => [[a, b, c], [a, c, d]]); while (todo.length) { const [a, b, c] = todo.pop(), D = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), e = [D(a, b), D(b, c), D(c, a)], k = e.indexOf(Math.max(...e)); if (e[k] > max) { const t = [a, b, c], p = t[k], q = t[(k + 1) % 3], o = t[(k + 2) % 3], m = p.map((v, i) => (v + q[i]) / 2); todo.push([p, m, o], [m, q, o]); continue; } P.push(...a, ...b, ...c); }
-  for (let i = 0; i < P.length; i += 3) { const u = cl((P[i + 1] - BELT) / (ROOF - BELT)), end = P[i + 2] > MID + 0.4 ? 1 : -1; const half = XB + (XR - XB) * u, k = Math.max(0, 1 - (P[i] / half) ** 2); P[i + 2] += end * 0.045 * k; P[i + 1] += 0.024 * k * u; }
+  for (let i = 0; i < P.length; i += 3) { const u = cl((P[i + 1] - BELT) / (ROOF - BELT)), end = P[i + 2] > (F0 + B0) / 2 ? 1 : -1; const half = XB + (XR - XB) * u, k = Math.max(0, 1 - (P[i] / half) ** 2); P[i + 2] += end * 0.045 * k; P[i + 1] += 0.024 * k * u; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.length), 3)); smooth(g, 0.8); g.deleteAttribute('color'); return g;
 }

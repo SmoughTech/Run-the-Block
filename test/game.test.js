@@ -2,6 +2,7 @@ import { HANGERS, places, hangStart, hangTick } from '../server/hang.js';
 import { beamOf } from '../shared/config.js';
 import { stomp } from '../server/drag.js';
 import test from 'node:test';
+import { beside } from './as.js';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { Game } from '../server/game.js';
@@ -68,9 +69,9 @@ test('a bag is dropped by the dead and can be stolen; police seize it', () => {
   const g = new Game(), h = player(g, 'A'), e = player(g, 'B'), c = player(g, 'P'); quiet(g); h.actor.bag = 300; h.actor.x = 0; h.actor.z = 60; g.step(); damagePart(g, h.actor, 'head', 999, { x: 0, y: 0, z: 1 }); const p = g.pickups.find((q) => q.type === 'cash'); assert.equal(p.v, 300); Object.assign(e.actor, { x: p.x, z: p.z }); e.take(); assert.equal(e.actor.bag, 300); g.dropBag(e.actor); const q = g.pickups.find((k) => k.type === 'cash'); Object.assign(c.actor, { x: q.x, z: q.z }); const was = c.cash; c.take(); assert.equal(c.actor.bag, 0); assert.equal(c.cash - was, 90);
 });
 test('upgrades cost your own money and do what they say', () => { const g = new Game(), h = player(g, 'A'); quiet(g); h.cash = 1000; h.buy('mags'); assert.equal(h.cash, 550); h.buy('mags'); assert.equal(h.cash, 550); assert.equal(h.mag('pistol'), 18); const s = h.slow(); h.buy('shoes'); assert.ok(h.slow() > s); g.newWar(); assert.deepEqual(h.up, {}); });
-const carFor = (g, h) => { const c = cars.find((k) => k.kind === 'wild' && !k.box.off); h.actor.x = c.x + 2; h.actor.z = c.z; h.carAt = -9; h.car(); const L = g.cars.live.get(c.i); L.eng = L.hot = L.used = 1; h.job = null; return L; };
+const carFor = (g, h) => { const c = cars.find((k) => k.kind === 'wild' && !k.box.off); Object.assign(h.actor, beside(c)); h.carAt = -9; h.car(); const L = g.cars.live.get(c.i); L.eng = L.hot = L.used = 1; h.job = null; return L; };
 test('cars: get in, drive, take friends, get out', () => {
-  const g = new Game(), h = player(g, 'A'), m = player(g, 'A'); quiet(g); const c = carFor(g, h); assert.ok(c); assert.equal(h.actor.seat, 0); assert.equal(c.box ?? 0, 0); assert.ok(cars[c.i].box.off); m.actor.x = c.x + 1.9; m.actor.z = c.z; m.car(); assert.equal(m.actor.seat, 1);
+  const g = new Game(), h = player(g, 'A'), m = player(g, 'A'); quiet(g); const c = carFor(g, h); assert.ok(c); assert.equal(h.actor.seat, 0); assert.equal(c.box ?? 0, 0); assert.ok(cars[c.i].box.off); Object.assign(m.actor, beside(c, -1)); m.car(); assert.equal(m.actor.seat, 1);
   c.x = 0; c.z = 60; c.yaw = 0; press(h, BTN.FWD, 0, 0, 90); assert.ok(c.z > 72 && c.z < 100, `${c.z}`); assert.ok(Math.hypot(m.actor.x - c.x, m.actor.z - c.z) < 1); const v = c.vz; press(h, BTN.BACK, 0, 0, 20); assert.ok(c.vz < v - 7, 'brakes'); press(h, 0, 0, 0, 60); h.carAt = -9; h.car(); assert.equal(h.actor.car, null); assert.ok(Math.hypot(h.actor.x - c.x, h.actor.z - c.z) > 1.2); assert.equal(m.actor.car, c);
 });
 test('cars stop at buildings, stay out of shops, and hurt enemies but not friends', () => {
@@ -87,7 +88,7 @@ test('car hitboxes: glass stops nothing, doors stop pistols but not rifles, and 
 });
 test('parked cars have the same shape', () => { const c = cars.find((k) => !k.police && Math.abs(k.x) < 300), o = (y, z) => cast3D({ x: c.x + 3, y, z: c.z + z }, { x: -1, y: 0, z: 0 }, 5.5); assert.ok(o(1.2, 0).shell.glass); assert.ok(!o(0.7, 0).shell.glass); assert.ok(!o(1.3, 1.6).shell, 'over the bonnet'); assert.ok(!o(0.34, 1.3).shell.soft || Math.abs(c.yaw) > 1, 'a tyre'); });
 test('you can shoot from a car with one hand on the wheel, but not a rifle; passengers can use anything', () => {
-  const g = new Game(), h = player(g, 'A'), m = player(g, 'A'); quiet(g); const c = carFor(g, h); m.actor.x = c.x + 1.9; m.actor.z = c.z; m.car(); assert.equal(m.actor.seat, 1); Object.assign(c, { x: 0, z: 60, yaw: 0 }); for (const p of [h, m]) { p.owned.ak47 = { mag: 30, res: 30 }; p.equip('ak47'); } for (const p of [h, m]) press(p, BTN.AIM, 1.4, 0, 20); press(h, BTN.FIRE, 1.4, 0, 5); press(m, BTN.FIRE, -1.4, 0, 5); assert.equal(h.owned.ak47.mag, 30); assert.ok(m.owned.ak47.mag < 30); h.equip('pistol'); press(h, 0, 1.4, 0, 14); press(h, BTN.FIRE, 1.4, 0, 1); assert.equal(h.owned.pistol.mag, 11);
+  const g = new Game(), h = player(g, 'A'), m = player(g, 'A'); quiet(g); const c = carFor(g, h); Object.assign(m.actor, beside(c, -1)); m.car(); assert.equal(m.actor.seat, 1); Object.assign(c, { x: 0, z: 60, yaw: 0 }); for (const p of [h, m]) { p.owned.ak47 = { mag: 30, res: 30 }; p.equip('ak47'); } for (const p of [h, m]) press(p, BTN.AIM, 1.4, 0, 20); press(h, BTN.FIRE, 1.4, 0, 5); press(m, BTN.FIRE, -1.4, 0, 5); assert.equal(h.owned.ak47.mag, 30); assert.ok(m.owned.ak47.mag < 30); h.equip('pistol'); press(h, 0, 1.4, 0, 14); press(h, BTN.FIRE, 1.4, 0, 1); assert.equal(h.owned.pistol.mag, 11);
 });
 test('in cover your whole body is below or behind it, blind fire included; only hands and gun show', () => {
   const g = new Game(), h = player(g, 'A'); quiet(g); const a = h.actor, v = new Vector3(); Object.assign(a, { x: 0, z: 0, y: 0, ca: 0, yaw: Math.PI, sd: 1, speed: 0, ready: 0.5, weapon: 'ak47' });

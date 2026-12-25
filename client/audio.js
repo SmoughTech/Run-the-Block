@@ -40,9 +40,9 @@ export function setVolume(v) { volume = v; if (out) out.master.gain.value = v; }
 // Your ears are the camera. The browser's own listener never moves: every sound is held where its source is,
 // seen from the camera, and keeps up with both of them for as long as it plays.
 let eye = null, placed = []; const LOOSE = { x: 0, y: 0, z: 0 };
-const spotOf = (at) => { LOOSE.x = at.x; LOOSE.z = at.z; LOOSE.y = at.rig ? (at.y || 0) + (at.cap === 'stand' ? 1.25 : 0.4) : at.y ?? 1; return LOOSE; }; // people are measured from their feet
+const spotOf = (at) => { LOOSE.x = at.x; LOOSE.z = at.z; LOOSE.y = (at.rig ? (at.y || 0) + (at.cap === 'stand' ? 1.25 : 0.4) : at.y ?? 1) + under(at.x, at.z); return LOOSE; }; // people are measured from their feet
 function place(q) { const o = spotOf(q.at), e = eye; if (!e) return; const x = e[0] * o.x + e[4] * o.y + e[8] * o.z + e[12], y = e[1] * o.x + e[5] * o.y + e[9] * o.z + e[13], z = e[2] * o.x + e[6] * o.y + e[10] * o.z + e[14]; q.p.positionX.value = x; q.p.positionY.value = y; q.p.positionZ.value = z; q.f.frequency.value = Math.max(500, (q.dull || 16000) * Math.exp(-Math.hypot(x, y, z) / 45)); }
-export function listen(camera) { camera.updateMatrixWorld(); eye = camera.matrixWorldInverse.elements; pos.x = camera.position.x; pos.z = camera.position.z; const m = camera.matrixWorld.elements, l = Math.hypot(m[8], m[10]) || 1; pos.fx = -m[8] / l; pos.fz = -m[10] / l; if (!placed.length) return; const t = performance.now(); placed = placed.filter((q) => q.until > t); placed.forEach(place); }
+let under = () => 0; export function listen(camera, g) { if (g) under = g; camera.updateMatrixWorld(); eye = camera.matrixWorldInverse.elements; pos.x = camera.position.x; pos.z = camera.position.z; const m = camera.matrixWorld.elements, l = Math.hypot(m[8], m[10]) || 1; pos.fx = -m[8] / l; pos.fz = -m[10] / l; if (!placed.length) return; const t = performance.now(); placed = placed.filter((q) => q.until > t); placed.forEach(place); }
 let bag = []; const keep = (n) => { bag.push(n); return n; }; // every part of the sound being built, so it can be taken apart afterwards
 function dest(at, ref, wet, lasts, close) { // at: null only for what is not in the world, such as a button or your own heartbeat
   const g = keep(ac.createGain()); if (!at) { g.connect(out); if (wet) g.connect(wetBus); return g; }

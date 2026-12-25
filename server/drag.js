@@ -1,6 +1,6 @@
 // Pulling somebody along the ground by the back of the collar with the left hand, and what can happen at a kerb.
 import { DT } from '../shared/config.js';
-import { collide, curbNear } from '../shared/city.js';
+import { collide, curbNear, groundAt, land } from '../shared/city.js';
 import { HAND, HAUL, STOMP_T, STOMP_HIT } from '../shared/move.js';
 import { leaveSquad } from './ai.js';
 import { fighting, stompHead } from './actor.js';
@@ -23,7 +23,7 @@ export function grab(g, a) {
 // the friend you are dragging goes into the car, in the back if there is room. Returns what went wrong, or null; undefined if there is nobody to load.
 export function load(g, a) {
   const m = a.drag; if (!m || m.dead || m.fac !== a.fac) return undefined; const i = g.cars.near(a); if (i === null) return undefined; const c = g.cars.wake(i); if (!c) return 'No car can be moved right now'; if (c.hp <= 0) return 'That one is wrecked';
-  if (c.seats.some((p) => p && p.fac !== a.fac)) return 'Somebody else is in that car'; if (Math.hypot(c.vx, c.vz) > 2) return null; const s = [2, 3, 1].find((k) => !c.seats[k]); if (s === undefined) return 'That car is full'; release(a); m.loaded = true; m.loadT = 25; g.cars.sit(m, c, s); return null;
+  if (c.seats.some((p) => p && p.fac !== a.fac)) return 'Somebody else is in that car'; if (Math.hypot(c.vx, c.vz) > 2) return null; const s = [2, 3, 1, 4, 5, 6, 7].find((k) => c.seats[k] === null); if (s === undefined) return 'That car is full'; release(a); m.loaded = true; m.loadT = 25; g.cars.sit(m, c, s); return null;
 }
 export function stomp(g, a) {
   const m = a.drag; if (!able(a) || !canStomp(a, m)) return; const k0 = curbNear(m.x, m.z); if (!k0 || k0.d > 1.5) return;
@@ -44,7 +44,7 @@ export function dragTick(g) {
     const m = a.drag; if (!m) continue; if (!able(a) || m.gone || m.car || !DOWN.has(m.cap)) { release(a); continue; }
     // the collar is in his hand and the rest of the body trails after it, like a weight on a rope
     const h = hand(a, _h); let dx = m.x - h.x, dz = m.z - h.z, l = Math.hypot(dx, dz); if (l > 3) { release(a); continue; } if (l < 0.05) { dx = Math.sin(m.hd); dz = Math.cos(m.hd); l = 1; }
-    const k = l > HAUL ? HAUL + (l - HAUL) * (l > HAUL + 0.4 ? 0.7 : 0) : HAUL; m.x = h.x + dx / l * k; m.z = h.z + dz / l * k; m.y = a.y > 0.5 ? a.y : 0; const bx = m.x, bz = m.z; collide(m, 0.24); if (Math.hypot(m.x - bx, m.z - bz) > 0.9) { release(a); continue; }
+    const k = l > HAUL ? HAUL + (l - HAUL) * (l > HAUL + 0.4 ? 0.7 : 0) : HAUL; m.x = h.x + dx / l * k; m.z = h.z + dz / l * k; m.y = land.on ? groundAt(m.x, m.z, a.y) : a.y > 0.5 ? a.y : 0; const bx = m.x, bz = m.z; collide(m, 0.24); if (Math.hypot(m.x - bx, m.z - bz) > 0.9) { release(a); continue; }
     m.hd = Math.atan2(m.x - h.x, m.z - h.z); m.floorDir = -1; m.vx = m.vz = m.speed = 0; if (!m.human || m.dead) m.yaw = m.human ? m.yaw : m.cap === 'groundfire' ? m.yaw : m.hd;
   }
 }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { vcMat } from './world.js';
 import { cars as PARKED } from '../shared/city.js';
+import { groundY } from './lift.js';
 import { WEAPON_BY_ID } from '../shared/config.js';
 import { ITEM_BY_N, BOLT, CASH, toss } from '../shared/items.js';
 import { layout, overTrunk, isBig } from '../shared/car.js';
@@ -19,16 +20,16 @@ function thing(w, k) {
   g.add(m); if (w !== 'cash' && w !== 'bolt' && w[1] !== ':') { const b = new THREE.Box3().setFromObject(g), c = b.getCenter(_w), s = b.max.x - b.min.x; m.position.sub(c); if (s > 1.1) g.scale.setScalar(1.1 / s); g.wide = s > 0.5; } return g; // on its side, about its middle
 }
 export function gotTrunk([, i, open, hold]) {
-  const L = take(i); if (!L) return; split(L);
+  const L = take(i); if (!L) return; if (!L.body) { split(L); L.whole2 = true; } /* one piece again once it is shut */
   if (!!open !== !!L.open) snd.play('door', L); else if (hold.length !== (L.hold?.length || 0)) snd.play('thunk', L, 0.6);
   for (const o of L.load || []) o.removeFromParent();
-  L.open = !!open; L.hold = hold.map(([w, v]) => ({ w: nameCode(w), code: w, v })); const at = layout(L.hold.map((q) => q.w));
-  L.load = L.hold.map((q, k) => { const o = thing(q.w, k); q.at = at[k]; if (o.wide) at[k] = [0, at[k][1] + 0.02 * k, at[k][2]]; q.at = at[k]; o.position.set(...at[k]); L.tilt.add(o); return o; });
+  L.open = !!open; L.hold = hold.map(([w, v]) => ({ w: nameCode(w), code: w, v })); const at = layout(L.hold.map((q) => q.w), L.mod);
+  let guns = 0; L.load = L.hold.map((q, k) => { const o = thing(q.w, k); q.at = at[k]; if (o.wide) at[k] = L.mod === 'car' || L.mod === 'muscle' ? [0, at[k][1] + 0.02 * k, at[k][2]] : [0, at[k][1] + 0.05 * (guns % 4), at[k][2]]; if (!isBig(q.w)) guns++; q.at = at[k]; o.position.set(...at[k]); L.tilt.add(o); return o; });
 }
 // the thing in an open trunk under the mouse, or failing that the closest to it, or -1
 const ray = new THREE.Raycaster();
 export function pointed(L, x, y, camera) {
-  if (!L?.open || !L.load?.length) return -1; ray.setFromCamera(_m.set(x, y), camera); const h = ray.intersectObjects(L.load, true)[0]; if (h) for (let o = h.object; o; o = o.parent) { const k = L.load.indexOf(o); if (k >= 0) return k; }
+  if (!L?.open || !L.load?.length) return -1; ray.setFromCamera(_m.set(x, y), camera); ray.ray.origin.y -= groundY(L.m.x, L.m.z); const h = ray.intersectObjects(L.load, true)[0]; if (h) for (let o = h.object; o; o = o.parent) { const k = L.load.indexOf(o); if (k >= 0) return k; }
   const o = ray.ray.origin, d = ray.ray.direction; return aimed(L, { x: o.x, y: o.y, z: o.z, dx: d.x, dy: d.y, dz: d.z });
 }
 function aimed(L, cam) {

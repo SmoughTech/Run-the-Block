@@ -1,17 +1,18 @@
 // A person: player, gang member, officer or bystander. Same body, same wounds.
 import { PARTS, PART_NAMES, partIdx, WEAPONS, FAC, DT, clamp } from '../shared/config.js';
 import { F } from '../shared/protocol.js';
-import { newLane, collide, groundAt } from '../shared/city.js';
+import { newLane, collide, groundAt, land } from '../shared/city.js';
 import { newMove, ROLL_T } from '../shared/move.js';
 import { dressed } from './progress.js';
 import { rand, pick, r2, r3 } from './util.js';
+import { WAR } from '../shared/mode.js';
 
 const freshParts = () => Object.fromEntries(PART_NAMES.map((n) => [n, { name: n, hp: PARTS[n].hp, max: PARTS[n].hp, state: 0 }])); // 0 ok, 1 broken, 2 gone
 export function makeActor(g, fac, pos, weapon, human = null) {
   const a = {
     ...newMove(pos.x, pos.z), id: g.nextId(), fac, human, yaw: rand(0, 6.28), pitch: 0, speed: 0, md: 0, car: null, seat: -1, bag: 0, guard: null, ph: rand(0, 6), t: rand(0, 10), cap: 'stand', crouch: false,
     seed: (Math.random() * 1e6) | 0, parts: freshParts(), blood: 100, bleed: 0, internal: 0, w: { lungs: 0 }, emit: [], pelvisBroken: false, dazed: 0, stun: 0, shock: 0, downT: 0, onFloor: false, floorMode: null, floorDir: 1, riseT: 0, riseDur: 1, decT: 0,
-    dead: false, deadT: 0, gone: false, weapon: null, ready: 0, reloadT: 0, reloadK: -1, vest: 0, shield: 0, busy: false, drag: null, dragger: null, hd: 0, stomp: 0, stomped: 0, victim: null, loaded: false, leftOK: true, rightOK: true, kx: 0, kz: 0, hist: [],
+    dead: false, deadT: 0, gone: false, weapon: null, ready: 0, reloadT: 0, reloadK: -1, vest: 0, helm: 0, crate: 0, ride: null, shield: 0, busy: false, drag: null, dragger: null, hd: 0, stomp: 0, stomped: 0, victim: null, loaded: false, leftOK: true, rightOK: true, kx: 0, kz: 0, hist: [],
     hotT: 0, crimT: 0, wantedT: 0, shotFac: null, lastHitBy: null, lastHitT: -99, assists: new Map(), tgt: null, copHitT: 0,
     // AI only
     boss: null, order: null, dest: { x: pos.x, z: pos.z }, arrived: false, holdT: 0, waitT: 0, lane: newLane(), scanT: rand(0, 0.4), react: 0, seenT: 99, lastPos: null, strafe: 0, strafeT: 0, fireT: 0.4, burst: 1, mag: 0,
@@ -55,24 +56,24 @@ export function addBleed(g, a, rate, part, lp, ld, spurt, internal) {
   const e = [partIdx[part], r3(lp.x), r3(lp.y), r3(lp.z), r2(-ld.x), r2(-ld.y), r2(-ld.z), r2(rate), spurt ? 1 : 0]; if (a.emit.length < 10) { a.emit.push(e); g.near(a, ['em', a.id, e]); }
 }
 export function dropGun(g, a) { if (!a.weapon) return; g.addPickup(a.weapon, a.x, a.z, a.human && a.human.owned[a.weapon] ? a.human.owned[a.weapon].mag + 1 : 0, -1, a.y); if (a.human) a.human.lostGun(a.weapon); a.weapon = null; a.reloadT = 0; }
-export const xfOf = (a) => (a.riot ? 1 : 0) | (a.human && a.human.inv.some((s) => s.i === 'mask') ? 2 : 0) | (a.human && a.human.inv.some((s) => s.i === 'pack') ? 4 : 0) | (a.human && a.human.buff.sick ? 8 : 0);
+export const xfOf = (a) => WAR ? (a.helm > 0 && a.parts.head.state < 2 ? 2 : 0) | (a.human && a.human.inv.some((s) => s.i === 'pack') ? 4 : 0) : (a.riot ? 1 : 0) | (a.human && a.human.inv.some((s) => s.i === 'mask') ? 2 : 0) | (a.human && a.human.inv.some((s) => s.i === 'pack') ? 4 : 0) | (a.human && a.human.buff.sick ? 8 : 0);
 export const rollK = (a) => (a.roll > 0 ? 1 - a.roll / ROLL_T : -1);
 // Thrown through the air: a player's own movement carries him, everybody else and every body is carried here
 export function launch(a, vx, vy, vz) {
-  if (a.car || a.dragger || a.stomped > 0 || a.held > 0) return; a.y = Math.max(a.y || 0, 0.08); a.vy = vy; a.cov = a.pk = a.mt = 0; a.roll = Math.min(0, a.roll || 0); if (a.human && !a.dead) { a.vx = vx; a.vz = vz; } else { a.fl = true; a.fx = vx; a.fz = vz; }
+  if (a.car || a.dragger || a.stomped > 0 || a.held > 0) return; a.y = land.on ? Math.max(a.y, groundAt(a.x, a.z, a.y) + 0.08) : Math.max(a.y || 0, 0.08); a.vy = vy; a.cov = a.pk = a.mt = 0; a.roll = Math.min(0, a.roll || 0); if (a.human && !a.dead) { a.vx = vx; a.vz = vz; } else { a.fl = true; a.fx = vx; a.fz = vz; }
 }
 export function flingTick(g) {
   for (const a of g.actors) {
     if (!a.fl) continue; if (a.car || a.dragger) { a.fl = false; a.vy = 0; continue; } const ox = a.x, oz = a.z; a.x += a.fx * DT; a.z += a.fz * DT; collide(a, 0.3); const ax = (a.x - ox) / DT, az = (a.z - oz) / DT; if (Math.hypot(ax - a.fx, az - a.fz) > 1.5) { a.fx = ax * 0.4; a.fz = az * 0.4; } // into a wall
     a.vy -= 15 * DT; a.y += a.vy * DT; const f = groundAt(a.x, a.z, a.y); if (a.y > f + 0.02 || a.vy > 0) continue; a.y = f; a.vy = a.vy < -5 ? -a.vy * 0.22 : 0; // one bounce, then he slides to a stop
-    const v = Math.hypot(a.fx, a.fz), k = v > 0.3 ? Math.max(0, 1 - 10 * DT / v) : 0; a.fx *= k; a.fz *= k; if (!k && !a.vy) { a.fl = false; a.vx = a.vz = 0; if (!a.dead) a.y = f > 0.3 ? f : 0; }
+    const v = Math.hypot(a.fx, a.fz), k = v > 0.3 ? Math.max(0, 1 - 10 * DT / v) : 0; a.fx *= k; a.fz *= k; if (!k && !a.vy) { a.fl = false; a.vx = a.vz = 0; if (!a.dead) a.y = f > 0.3 || land.on ? f : 0; }
   }
 }
 // How hard a hit rocks somebody. Blows add up for as long as they keep coming and wear off within a couple of seconds: a graze is
 // nothing, a solid hit makes him stumble but leaves him his feet and his gun, and only a real beating puts him on the ground.
 export function rock(g, a, n, dir) {
   if (a.dead || a.car || a.onFloor || (a.cap !== 'stand' && a.cap !== 'hop')) return; a.poise = (a.poise || 0) + n;
-  const limit = (a.human ? 95 : 65) * (a.speed > 4.6 ? 0.8 : 1) * (a.crouch || a.cov ? 1.35 : 1) * (a.blood < 40 ? 0.75 : 1) * (a.cap === 'hop' ? 0.75 : 1);
+  const limit = (a.human ? 95 * (1 + a.human.st('poise')) : 65) * (a.speed > 4.6 ? 0.8 : 1) * (a.crouch || a.cov ? 1.35 : 1) * (a.blood < 40 ? 0.75 : 1) * (a.cap === 'hop' ? 0.75 : 1);
   if (a.poise >= limit) { const t = Math.min(2.6, 1.3 + (a.poise - limit) * 0.012); a.poise = 0; knockdown(a, t, dir); if (a.onFloor) return; a.poise = limit * 0.5; }
   if (a.poise >= limit * 0.47 && a.t > (a.stagT || 0)) { a.stagT = a.t + 0.6; a.stun = Math.max(a.stun, 0.4); if (dir) { a.kx += dir.x * 1.6; a.kz += dir.z * 1.6; } g.near(a, ['sg', a.id, r2(dir ? dir.x : 0), r2(dir ? dir.z : 0), r2(Math.min(1.4, a.poise / limit + 0.3))]); }
 }
@@ -85,7 +86,7 @@ export function knockdown(a, t, dir) {
 }
 export function kill(g, a, dir, why) {
   if (a.how) why = a.how; // a blade or a bat, wherever it landed
-  if (a.dead) return; if (a.car) g.cars.leave(a); a.dead = true; if (!a.fl) { if (a.y > 0.05 || a.vy) { a.fl = true; a.fx = a.vx || 0; a.fz = a.vz || 0; } else a.y = 0; } a.cov = a.roll = a.mt = 0; dropGun(g, a); g.dropBag(a);
+  if (a.dead) return; if (a.car) g.cars.leave(a); a.dead = true; if (!a.fl) { const f = land.on ? groundAt(a.x, a.z, a.y) : 0; if (a.y > f + 0.05 || a.vy) { a.fl = true; a.fx = a.vx || 0; a.fz = a.vz || 0; } else a.y = f; } a.cov = a.roll = a.mt = 0; dropGun(g, a); g.dropBag(a);
   if (a.cap === 'stand' || a.cap === 'hop' || a.cap === 'kneel' || a.cap === 'rising') a.floorDir = dir && dir.x * Math.sin(a.yaw) + dir.z * Math.cos(a.yaw) > 0 ? 1 : -1;
   a.cap = 'dead'; a.tgt = null; g.near(a, ['die', a.id]); g.onDeath(a, why);
 }

@@ -6,13 +6,14 @@ import { put, count, use, boom } from '../server/items.js';
 import { setUp, useLab, deal, labsTick } from '../server/labs.js';
 import { fire } from '../server/combat.js';
 import { tileTick } from '../server/turf.js';
-import { xpFor, chain } from '../shared/classes.js';
+import { xpFor } from '../shared/classes.js';
+import { as } from './as.js';
 import { BTN, DT } from '../shared/config.js';
 import { ITEMS, LABS } from '../shared/items.js';
 import { tall, high, lookouts, TILES, cast3D, homeOf, BASEFURN, LOOKFURN, OPEN, FH, RUN, spot, groundAt, labSpot, castBoxes, los2D, boxes, roomOf, collide, FURN, ROOM, WING, inside, ledge, pieces } from '../shared/city.js';
 import { newMove, stepMove, cameraAt } from '../shared/move.js';
 const conn = () => ({ ping: 0, sent: [], json(m) { this.sent.push(m); }, ws: { readyState: 3 } }), store = () => ({ profiles: {}, touch() {} });
-function player(g, fac, o = '') { const key = 'k' + Math.random(), h = new Human(g, conn(), 'T' + key.slice(-4), { xp: xpFor(150), seed: 5, u: o ? chain(o) : [], o }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); h.actor.shield = 0; return h; }
+function player(g, fac, o = '') { const key = 'k' + Math.random(), h = new Human(g, conn(), 'T' + key.slice(-4), { xp: xpFor(150), seed: 5, ...as(o) }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); h.actor.shield = 0; return h; }
 const alone = (g) => { g.actors = g.actors.filter((a) => a.human); g.cmdT = g.civT = 1e9; }, body = { cap: 'stand', slow: 1, armed: true, busy: false };
 const walk = (s, to, sprint = false, max = 12) => { let n = 0; for (; n < max / DT && Math.hypot(to.x - s.x, to.z - s.z) > 0.35; n++) stepMove(s, { b: BTN.FWD | (sprint ? BTN.SPRINT : 0), yaw: Math.atan2(to.x - s.x, to.z - s.z) }, body, DT); return Math.hypot(to.x - s.x, to.z - s.z) < 0.4; };
 const up = (g, h, t, y = FH) => { const p = labSpot(t); Object.assign(h.actor, { x: p.x, z: p.z + 1.3, y, vy: 0, cov: 0, mt: 0 }); collide(h.actor, 0.36); };

@@ -7,8 +7,9 @@ import { gunModel } from './guns.js';
 import { take, putBack, live, carHit } from './cars.js';
 import { WEAPONS, SPEED, PART_NAMES, angDiff, clamp } from '../shared/config.js';
 import { TILES, cars, collide, castBoxes, cast3D, paved, faceOf, CAR_COVER } from '../shared/city.js';
+import { WAR } from '../shared/mode.js';
 import { LOOK } from '../shared/classes.js';
-import { CAR } from '../shared/car.js';
+import { shapeOf } from '../shared/car.js';
 import { phaseStep } from '../shared/rig.js';
 import { F } from '../shared/protocol.js';
 import { scene } from './world.js';
@@ -16,9 +17,9 @@ import { flash, tracer, impact, rand, V } from './fx.js';
 import { shotAt } from './glass.js';
 import { play } from './audio.js';
 
-const SHOP = TILES.find((t) => t.name === 'LIQUOR'), OUT = SHOP.side, EDGE = 23.5; // where they come from: just past the edges of the picture
+const SHOP = WAR ? { faceX: -8.5, side: 1, shopZ: 50 } : TILES.find((t) => t.name === 'LIQUOR'), OUT = SHOP.side, EDGE = 23.5; // where they come from: just past the edges of the picture
 const at = (d, l) => [SHOP.faceX + OUT * d, SHOP.shopZ + l], part = (n) => PART_NAMES.indexOf(n), pick = (L) => L[Math.random() * L.length | 0];
-const ARMS = ['ak47', 'ak47', 'smg', 'pistol', 'shotgun', 'mpistol', 'revolver'], KIND = { brick: 2, metal: 3 };
+const ARMS = WAR ? ['hunting', 'hunting', 'hunting', 'smg', 'shotgun', 'ak47', 'pistol'] : ['ak47', 'ak47', 'smg', 'pistol', 'shotgun', 'mpistol', 'revolver'], KIND = { brick: 2, metal: 3 };
 const SPOTS = ['chest', 'chest', 'chest', 'pelvis', 'legLU', 'legRU', 'armLU', 'armRU', 'head', 'head'].filter((n) => part(n) >= 0), VITAL = { head: 4, chest: 1.3 };
 const men = [], guns = [], crew = {}, _a = V(), _b = V(), _c = V(), _d = V(), _q = new THREE.Quaternion(), _flat = new THREE.Quaternion(), _e = new THREE.Euler(); let due = [], loud = 1, begun = false;
 
@@ -26,7 +27,7 @@ const men = [], guns = [], crew = {}, _a = V(), _b = V(), _c = V(), _d = V(), _q
 const STOP = 5.7, LANE = 8.6, DRIVE = 2.3, SLEW = 1.15, PAINT = { 1: 0x5a1512, '-1': 0x17402a }, SEAT = [0, 2, 1]; // SEAT: two get out behind the car, the third on the wrong side of it
 const BEHIND = [1.5, -1.8, -0.35]; // over the hood, over the trunk, and through the windows
 function arrive(side) {
-  const free = cars.filter((c) => c.kind === 'buy' && !c.there && !live.has(c.i)), L = free.length ? take(free[side > 0 ? 0 : free.length - 1].i) : null; if (!L) return;
+  const free = cars.filter((c) => c.kind === 'buy' && c.mod === (WAR ? 'jeep' : 'muscle') && !c.there && !live.has(c.i)), L = free.length ? take(free[side > 0 ? 0 : free.length - 1].i) : null; if (!L) return;
   L.mat.color.set(PAINT[side]); crew[side] = { L, side, t: side > 0 ? 0 : -0.3, k: 0, h: side > 0 ? Math.PI : 0 }; steer(crew[side], 0);
 }
 function steer(C, dt) { // straight in along the street, then the tail comes round until the car stands across it
@@ -42,8 +43,8 @@ function join(side, n, riding) {
   p.x = x; p.z = z; p.yaw = side > 0 ? Math.PI : 0; p.wid = WEAPONS[w].id; p.f = { side, n, w, hp: 100, mag: WEAPONS[w].mag, cool: 0, left: 0, stuck: 0, up: false, t: rand(0.1, 0.9), load: 0, path: [], seat: -1, foe: null }; men.push(p);
   if (riding) { p.f.seat = SEAT[n]; p.f.wait = 0.12 + n * 0.2 + rand(0, 0.12); } else p.f.path = [post(C, n)];
 }
-const post = (C, n) => beside(C, CAR.hw + 0.5, BEHIND[n] + rand(-0.12, 0.12));
-function getOut(p, C) { const s = p.f.seat, wrong = s === 1; Object.assign(p, { car: 0, seat: -1, tilt: null }, beside(C, (wrong ? -1 : 1) * (CAR.hw + 0.45), s === 2 ? -0.7 : 0.15)); p.f.seat = -1; p.f.path = wrong ? [beside(C, -CAR.hw - 0.6, -CAR.hl - 0.6), beside(C, CAR.hw + 0.5, -CAR.hl - 0.6), post(C, p.f.n)] : [post(C, p.f.n)]; play('door', p, loud * 0.5); }
+const post = (C, n) => beside(C, shapeOf(C.L).hw + 0.5, BEHIND[n] + rand(-0.12, 0.12));
+function getOut(p, C) { const s = p.f.seat, wrong = s === 1; Object.assign(p, { car: 0, seat: -1, tilt: null }, beside(C, (wrong ? -1 : 1) * (shapeOf(C.L).hw + 0.45), s === 2 ? -0.7 : 0.15)); p.f.seat = -1; p.f.path = wrong ? [beside(C, -shapeOf(C.L).hw - 0.6, -shapeOf(C.L).hl - 0.6), beside(C, shapeOf(C.L).hw + 0.5, -shapeOf(C.L).hl - 0.6), post(C, p.f.n)] : [post(C, p.f.n)]; play('door', p, loud * 0.5); }
 // the gun leaves his hands where they were, and falls
 function letGo(p, dx, dz) {
   if (!p.gun) return; const o = gunModel(p.weapon); p.rig.holder.updateWorldMatrix(true, false); p.rig.holder.matrixWorld.decompose(o.position, o.quaternion, _c); o.children[0].castShadow = true; scene.add(o); p.wid = 0; p.setGun(null);

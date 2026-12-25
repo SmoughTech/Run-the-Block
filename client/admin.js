@@ -2,6 +2,7 @@
 import { $, esc, big } from './hud.js';
 import { FAC, rankName } from '../shared/config.js';
 import { XP_SPEEDS } from '../shared/classes.js';
+import { MODES } from '../shared/mode.js';
 let send, S, on = false, data = null, sure = '', sureT = 0, held = false, timer = 0; const ago = (s) => (s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.floor(s / 60) % 60 + ' min');
 export function setup(s, state) {
   send = s; S = state; $('adin').addEventListener('submit', (e) => { e.preventDefault(); send({ t: 'ad', a: 'in', p: $('adpw').value }); $('adpw').value = ''; });
@@ -20,7 +21,7 @@ function draw() {
   $('adbans').innerHTML = b.length ? '<tr><th>Banned</th><th>Since</th><th></th></tr>' + b.map((q) => `<tr><td>${esc(q.n)}</td><td>${new Date(q.d).toLocaleDateString()}</td><td>${btn('unban', q.i, 'Lift ban')}</td></tr>`).join('') : ''; $('adnote').textContent = data.note || '';
   $('adxp').innerHTML = 'Experience speed' + XP_SPEEDS.map((v, i) => `<button data-a="xp" data-i="${i}" class="${v === s.xp ? 'on' : 'ghost'}">${v}×</button>`).join('');
   $('adme').innerHTML = 'You' + btn('max', 0, 'Max level and $9,999') + btn('mine', 0, 'Reset my character', 'Back to level 1. Reset?'); $('adsp').innerHTML = 'Spawn near you' + btn('spawn', 0, 'Mamba') + btn('spawn', 1, 'Cinder') + btn('spawn', 2, 'Police');
-  $('adre').innerHTML = s.going ? '<button disabled>Restarting…</button>' : btn('war', 0, 'Start a new war', 'This wipes businesses and money. Start?') + btn('wipe', 0, 'Wipe all progress', 'Everyone goes back to level 1. Wipe?') + btn('restart', 0, 'Restart server', 'Everyone is dropped. Restart?');
+  $('adre').innerHTML = s.going ? '<button disabled>Restarting…</button>' : Object.entries(MODES).map(([k, name], i) => (k === s.mode ? `<button class="on" disabled>Playing ${name}</button>` : btn('mode', i, `Switch to ${name}`, 'The server restarts. Switch?'))).join('') + btn('war', 0, 'Start a new war', 'This wipes businesses and money. Start?') + btn('wipe', 0, 'Wipe all progress', 'Everyone goes back to level 1. Wipe?') + btn('restart', 0, 'Restart server', 'Everyone is dropped. Restart?');
   const c = $('admap'), g = c.getContext('2d'); if (!S.world) return; big({ world: S.world, blips: [], bags: [], fac: null, alive: false }, c); g.textAlign = 'center'; g.font = '700 30px Bahnschrift, Arial'; g.lineWidth = 7; g.strokeStyle = '#05070c';
   for (const q of p) if (q.x !== null) { const x = (500 - q.x) * 1.4, y = (500 - q.z) * 1.4; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fillStyle = FAC[q.f].css; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 7; g.strokeStyle = '#05070c'; g.strokeText(q.n, x, y - 20); g.fillStyle = '#fff'; g.fillText(q.n, x, y - 20); }
 }

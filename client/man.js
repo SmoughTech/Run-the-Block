@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PART_NAMES } from '../shared/config.js';
 import { buildSkeleton, giveHands } from '../shared/rig.js';
 import { wearing } from './wardrobe.js';
+import { WAR } from '../shared/mode.js';
 const raw = await (await fetch('/people.bin')).arrayBuffer(), view = new DataView(raw), hl = view.getUint32(0, true), HEAD = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, hl))), N = HEAD.n; let at = 4 + hl;
 const u8 = (n) => { const a = new Uint8Array(raw, at, n); at += n; return a; }, POS = new Int16Array(raw, at, N * 9); at += N * 18; const WT = u8(N * 12), BONE = u8(N * 12), COL = u8(N * 3), SLOT = u8(N), OWN = u8(N);
 // the ankles and the toes come after the hands in the list of bones
@@ -12,7 +13,7 @@ const lin = (hex, k = 1, m = 1) => { const c = new THREE.Color(hex), l = c.r * 0
 const A = (g, k, a, s, n) => g.setAttribute(k, new THREE.BufferAttribute(a, s, n));
 function build(L, W) { // L: which triangles. W: whose colours
   const S = lin(W.skin, 0.85), H = lin(W.hair, 0.85), T = lin(W.top, 0.85, 0.74), D = T.map((v) => v * 0.52), P = lin(W.pants, 0.8).map((v) => 0.012 + v * 1.15), M = lin(W.trim, 0.9, 0.85), stub = W.stubble ? mix(S.map((v) => v * 0.55), H, 0.3) : S, glove = [0.03, 0.031, 0.034];
-  const C = [S, W.bald ? S : W.buzz ? mix(S.map((v) => v * 0.6), H, 0.55) : H.map((v) => v * 0.8), stub, W.bald ? stub : mix(S, H, 0.22), stub, stub, H, T, P, M, [0.58, 0.565, 0.52], D, W.gloves ? glove : S, lin(W.shoe, 0.9), null, [1, 1, 1], lin(W.mark || 0xd9b04a)];
+  const C = [S, W.bald ? S : W.buzz ? mix(S.map((v) => v * 0.6), H, 0.55) : H.map((v) => v * 0.8), stub, W.bald ? stub : mix(S, H, 0.22), stub, stub, H, T, P, M, W.collar || [0.58, 0.565, 0.52], D, W.gloves ? glove : S, lin(W.shoe, 0.9), null, [1, 1, 1], lin(W.mark || 0xd9b04a)];
   const n = L.length, pos = new Float32Array(n * 9), wt = new Uint8Array(n * 12), bone = new Uint8Array(n * 12), col = new Float32Array(n * 9), own = new Uint8Array(n), more = PART_NAMES.map(() => []);
   L.forEach((i, o) => {
     for (let k = 0; k < 9; k++) pos[o * 9 + k] = POS[i * 9 + k] / 16000; wt.set(WT.subarray(i * 12, i * 12 + 12), o * 12); bone.set(BONE.subarray(i * 12, i * 12 + 12), o * 12); own[o] = OWN[i]; const c = C[SLOT[i]], skin = SLOT[i] < 6 && (SLOT[i] !== 1 || W.bald); let r = [0, 1, 2].map((k) => (COL[i * 3 + k] / 127.5) ** 2);
@@ -28,7 +29,7 @@ function build(L, W) { // L: which triangles. W: whose colours
 function part(X, L, q) { const p = new Float32Array(L.length * 9), c = new Float32Array(L.length * 9); L.forEach((i, o) => { p.set(X.pos.subarray(i * 9, i * 9 + 9), o * 9); c.set(X.col.subarray(i * 9, i * 9 + 9), o * 9); }); const g = new THREE.BufferGeometry(); A(g, 'position', p, 3); A(g, 'color', c, 3); g.applyMatrix4(INV[q]); g.computeVertexNormals(); return g; }
 const tris = (names, keep) => { const L = []; for (const n of names) { const s = HEAD.p[n]; if (!s) { console.warn('no piece', n); continue; } for (let i = s[0]; i < s[0] + s[1]; i++) if (!keep || keep(i, n)) L.push(i); } return L; };
 // the same man from far off: a few flat colours
-function far(W) { const c = (a) => new THREE.Color(...a), T = lin(W.top, 0.85, 0.74), hat = W.head.find((n) => ['cap', 'beanie', 'scarf', 'scrub', 'peaked', 'helmet', 'fedora', 'hood'].includes(n)), S = lin(W.skin, 0.85, 0.62); return { top: c(T), arm: c(W.body.includes('arms') ? S : T), pants: c(lin(W.pants, 0.8).map((v) => 0.012 + v * 1.15)), skin: c(W.head.includes('bandana') ? lin(W.trim, 0.9, 0.7) : S), vest: W.vested, cap: c(!hat ? (W.bald ? S : lin(W.hair, 0.85, 0.8)) : hat === 'helmet' ? [0.06, 0.065, 0.07] : hat === 'peaked' ? [0.012, 0.018, 0.045] : hat === 'hood' || hat === 'scrub' || hat === 'fedora' ? T : lin(W.trim, 0.9, 0.85)) }; }
+function far(W) { const c = (a) => new THREE.Color(...a), T = lin(W.top, 0.85, 0.74), hat = W.head.find((n) => ['cap', 'beanie', 'scarf', 'scrub', 'peaked', 'helmet', 'fedora', 'hood'].includes(n)), S = lin(W.skin, 0.85, 0.62); return { top: c(T), arm: c(W.body.includes('arms') ? S : T), pants: c(lin(W.pants, 0.8).map((v) => 0.012 + v * 1.15)), skin: c(W.head.includes('bandana') ? lin(W.trim, 0.9, 0.7) : S), vest: W.vested, cap: W.helm ? c(W.helm) : c(!hat ? (W.bald ? S : lin(W.hair, 0.85, 0.8)) : hat === 'helmet' ? [0.06, 0.065, 0.07] : hat === 'peaked' ? [0.012, 0.018, 0.045] : hat === 'hood' || hat === 'scrub' || hat === 'fedora' ? T : lin(W.trim, 0.9, 0.85)) }; }
 const men = new Map();
 export function man(d) { // d: what the server says about somebody
   const K = d.l ? d : null, v = d.s % 28, key = K ? d.f + JSON.stringify([d.o, d.l, d.w, d.m]) : d.f + (d.h || '') + v; let m = men.get(key); if (m) return m;

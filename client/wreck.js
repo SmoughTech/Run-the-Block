@@ -2,13 +2,14 @@
 // same metal the same way, so everyone sees the same wreck, however late they arrive.
 import * as THREE from 'three';
 import { clamp } from '../shared/config.js';
-import { F0, MID } from '../shared/carshape.js';
+import { F0, MID, shapeOf } from '../shared/carshape.js';
+import { LID } from './bodies.js';
 import { bendWheels } from '../shared/car.js';
 import { particle, puff, V, rand } from './fx.js';
 import { scene, glowTex, lit } from './world.js';
 import * as snd from './audio.js';
 import { dent } from './husk.js';
-function bend(mesh, d) { if (!mesh.userData.own) { mesh.userData.rest = mesh.geometry.attributes.position.array; mesh.geometry = mesh.geometry.clone(); mesh.userData.own = true; } dent(mesh.geometry, mesh.userData.rest, mesh.userData.at || { x: 0, y: 0, z: 0 }, d); }
+function bend(mesh, d, M) { if (!mesh.userData.own) { mesh.userData.rest = mesh.geometry.attributes.position.array; mesh.geometry = mesh.geometry.clone(); mesh.userData.own = true; } dent(mesh.geometry, mesh.userData.rest, mesh.userData.at || { x: 0, y: 0, z: 0 }, d, M.name === 'car' ? null : M); }
 // ---- parts on the road -----------------------------------------------------
 const junk = [];
 function drop(L, m, kick, quiet) { // it comes off, tumbles and lies there for a while
@@ -27,23 +28,23 @@ export function updateJunk(dt) {
 }
 // ---- damage adds up: loose first, then gone --------------------------------
 export function shatter(L, k, quiet) { // k: which pane, in the order carshape.js uses
-  const m = L.panes[k]; if (!m || m.userData.gone) return; m.userData.gone = true; m.removeFromParent(); if (quiet) return; const s = Math.sin(L.yaw), c = Math.cos(L.yaw), lx = k < 2 ? 0 : k < 4 ? 0.75 : -0.75, lz = [0.6, -1.1, 0.25, -0.8, 0.25, -0.8][k], x = L.x + lx * c + lz * s, z = L.z - lx * s + lz * c;
-  for (let i = 0; i < 26; i++) { const a = rand(-0.5, 0.5), b = k < 2 ? rand(-0.6, 0.6) : 0; particle(_p.set(x + b * c + (k < 2 ? 0 : a * s), rand(0.95, 1.4), z - b * s + (k < 2 ? 0 : a * c)), s * L.v * 0.5 + rand(-1.6, 1.6), rand(0, 2), c * L.v * 0.5 + rand(-1.6, 1.6), rand(0.015, 0.04), 0xb9d8dc, rand(5, 9)); } snd.play('glass', { x, z });
+  const m = L.panes[k]; if (!m || m.userData.gone) return; m.userData.gone = true; m.removeFromParent(); if (quiet) return; const s = Math.sin(L.yaw), c = Math.cos(L.yaw), M = shapeOf(L), up = M.BELT - 0.96, lx = k < 2 ? 0 : k < 4 ? M.XB : -M.XB, lz = k === 0 ? (M.F0 + M.F1) / 2 : k === 1 ? (M.B0 + M.B1) / 2 : k % 2 ? (M.MID + M.B1) / 2 : (M.MID + M.F1) / 2, x = L.x + lx * c + lz * s, z = L.z - lx * s + lz * c;
+  for (let i = 0; i < 26; i++) { const a = rand(-0.5, 0.5), b = k < 2 ? rand(-0.6, 0.6) : 0; particle(_p.set(x + b * c + (k < 2 ? 0 : a * s), up + rand(0.95, 1.4), z - b * s + (k < 2 ? 0 : a * c)), s * L.v * 0.5 + rand(-1.6, 1.6), rand(0, 2), c * L.v * 0.5 + rand(-1.6, 1.6), rand(0.015, 0.04), 0xb9d8dc, rand(5, 9)); } snd.play('glass', { x, z });
 }
 function harm(L, name, n, loose, off, quiet) { const m = L.parts[name]; if (!m || m.userData.gone) return; const u = m.userData; u.harm = (u.harm || 0) + n; if (u.harm > off) drop(L, m, 2 + n * 2, quiet); else if (u.harm > loose) u.loose = true; }
 export function crash(L, d, quiet = false) {
-  const [u, v, nu, nv, hard] = d; for (const m of [L.body, ...Object.values(L.parts)]) if (!m.userData.gone) bend(m, d); const n = Math.max(0, hard - 3) / 10, end = Math.abs(nv) > Math.abs(nu), S = u > 0 ? 'L' : 'R';
+  const [u, v0, nu, nv, hard] = d, M = shapeOf(L), v = v0 * 2.15 / M.hl; for (const m of [L.body, ...Object.values(L.parts)]) if (!m.userData.gone) bend(m, d, M); const n = Math.max(0, hard - 3) / 10, end = Math.abs(nv) > Math.abs(nu), S = u > 0 ? 'L' : 'R';
   if (end && nv < 0) { harm(L, 'bumperF', n, 0.4, 1.1, quiet); harm(L, 'hood', n, 0.8, 2.4, quiet); if (hard > 9) L.dark[u < -0.25 ? 'R' : u > 0.25 ? 'L' : hard > 13 ? 'both' : S] = true; if (hard > 13) shatter(L, 0, quiet); }
   else if (end) { harm(L, 'bumperB', n, 0.4, 1.1, quiet); harm(L, 'trunk', n, 0.6, 2.2, quiet); if (hard > 13) shatter(L, 1, quiet); }
   else { const f = v > MID; if (v > 1 && v < 2.2) { harm(L, 'bumperF', n * 0.7, 0.4, 1.1, quiet); if (hard > 9) L.dark[S] = true; } if (v < -1.4) harm(L, 'bumperB', n * 0.7, 0.4, 1.1, quiet); harm(L, 'door' + S + (f ? 'F' : 'B'), v < F0 + 0.4 && v > -1.7 ? n : n * 0.3, 0.55, 1.6, quiet); if (hard > 7) shatter(L, (S === 'L' ? 2 : 4) + (f ? 0 : 1), quiet); if (hard > 13) shatter(L, (S === 'L' ? 2 : 4) + (f ? 1 : 0), quiet); }
-  const lean = L.wheels.map((w) => w[2]); bendWheels(lean, u, v, hard); lean.forEach((k, i) => { L.wheels[i][2] = k; });
+  const lean = L.wheels.map((w) => w[2]); bendWheels(lean, u, v0, hard, L.mod); lean.forEach((k, i) => { L.wheels[i][2] = k; });
 }
 // loose things flap about. acc: speeding up; turn: which way it is swinging
 export function flap(L, dt, acc, turn) {
   const h = Math.min(dt, 0.033), sp = Math.abs(L.v); for (const [name, m] of Object.entries(L.parts)) {
     const u = m.userData; const lid = name === 'trunk' && !L.dead; if (u.gone || (!u.loose && !(lid && (L.open || u.a > 0.004)))) continue; u.a ??= 0; u.av ??= 0; const jolt = Math.sin(L.spin * 1.7 + m.id) * Math.min(1, sp / 8); let to, max = 1.1;
-    if (name === 'hood') { to = 0.16 + clamp(L.v, 0, 25) * 0.012 + jolt * 0.05; max = 1; } else if (lid && (L.open || !u.loose)) { to = L.open ? 1.25 : -0.3; max = 1.3; } else if (name === 'trunk') { to = 0.45 + jolt * 0.12 + acc * 0.012; } else if (name[0] === 'd') { const s = name[4] === 'L' ? 1 : -1; to = 0.42 - clamp(L.v, -5, 20) * 0.014 + turn * s * -0.16 - acc * 0.02 + jolt * 0.05; } else { to = 0.16 + jolt * 0.03; max = 0.3; }
-    u.av += ((clamp(to, u.loose ? 0.03 : -0.3, max) - u.a) * 60 - u.av * 5) * h; u.a = clamp(u.a + u.av * h, 0, max + 0.1); if (name === 'hood') m.rotation.x = -u.a; else if (name === 'trunk') m.rotation.x = u.a; else if (name[0] === 'd') m.rotation.y = name[4] === 'L' ? -u.a : u.a; else { m.rotation.z = u.a * (m.id % 2 ? 1 : -1); m.position.y = u.at.y - u.a * 0.5; }
+    if (name === 'hood') { to = 0.16 + clamp(L.v, 0, 25) * 0.012 + jolt * 0.05; max = 1; } else if (lid && (L.open || !u.loose)) { max = Math.abs(LID[L.mod]) + 0.05; to = L.open ? max - 0.05 : -0.3; } else if (name === 'trunk') { to = 0.45 + jolt * 0.12 + acc * 0.012; } else if (name[0] === 'd') { const s = name[4] === 'L' ? 1 : -1; to = 0.42 - clamp(L.v, -5, 20) * 0.014 + turn * s * -0.16 - acc * 0.02 + jolt * 0.05; } else { to = 0.16 + jolt * 0.03; max = 0.3; }
+    u.av += ((clamp(to, u.loose ? 0.03 : -0.3, max) - u.a) * 60 - u.av * 5) * h; u.a = clamp(u.a + u.av * h, 0, max + 0.1); if (name === 'hood') m.rotation.x = -u.a; else if (name === 'trunk') m.rotation.x = u.a * Math.sign(LID[L.mod]); else if (name[0] === 'd') m.rotation.y = name[4] === 'L' ? -u.a : u.a; else { m.rotation.z = u.a * (m.id % 2 ? 1 : -1); m.position.y = u.at.y - u.a * 0.5; }
     if (name[0] === 'b' && sp > 6 && Math.random() < dt * 14) { const s = Math.sin(L.yaw), k = Math.cos(L.yaw), z = u.at.z; particle(_p.set(L.x + s * z, 0.12, L.z + k * z), -s * 2 + rand(-1, 1), rand(1, 3), -k * 2 + rand(-1, 1), 0.02, 0xffc860, 0.4); }
   }
 }
@@ -51,7 +52,7 @@ export function flap(L, dt, acc, turn) {
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8a20, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), coreMat = flameMat.clone(); flameMat.color.setRGB(3.2, 0.9, 0.12); coreMat.color.setRGB(5, 3, 0.8);
 const flameGeo = new THREE.ConeGeometry(0.3, 1, 7, 1, true).translate(0, 0.5, 0);
 export function burn(L, dt, on) {
-  if (!on) { if (L.flames) L.flames.visible = false; return; } if (!L.flames) { L.flames = new THREE.Group(); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(flameGeo, i % 3 ? flameMat : coreMat); m.position.set(rand(-0.6, 0.6), 0.82, i < 7 ? rand(1, 1.8) : rand(0.2, 0.7)); m.userData.p = rand(0, 6); L.flames.add(m); } const g = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xff7a20, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); g.position.set(0, 0.13, 1.2); L.flames.add(g); L.g.add(L.flames); }
+  if (!on) { if (L.flames) L.flames.visible = false; return; } if (!L.flames) { L.flames = new THREE.Group(); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(flameGeo, i % 3 ? flameMat : coreMat); m.position.set(rand(-0.6, 0.6), 0.82, i < 7 ? rand(1, 1.8) : rand(0.2, 0.7)); m.userData.p = rand(0, 6); L.flames.add(m); } const g = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xff7a20, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); g.position.set(0, 0.13, 1.2); L.flames.add(g); const M = shapeOf(L); L.flames.position.set(0, M.hood[1] - 0.97, (M.hl - 2.15) * 0.85); L.g.add(L.flames); }
   L.flames.visible = true; L.burnT = (L.burnT || 0) + dt; const grow = Math.min(1, 0.35 + L.burnT * 0.2); L.flames.children.forEach((m, i) => { if (i === 9) { m.material.opacity = 0.4 + Math.random() * 0.15; return; } const f = 0.7 + 0.3 * Math.sin(L.burnT * (11 + i) + m.userData.p) + rand(-0.12, 0.12); m.scale.set(grow * (0.7 + f * 0.4), grow * (0.5 + f * (i % 3 ? 1.1 : 0.7)), grow * (0.7 + f * 0.4)); m.rotation.z = Math.sin(L.burnT * 7 + i) * 0.12; });
 }
 const blast = { t: 0, m: new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), l: new THREE.PointLight(0xff9040, 0, 45, 1.5) }, marks = []; blast.m.material.color.setRGB(7, 3.4, 0.9); blast.m.visible = false; scene.add(blast.m, blast.l);

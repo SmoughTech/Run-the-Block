@@ -2,7 +2,7 @@
 // own browser, so moving feels instant and the two agree afterwards. Everything
 // that decides the next step lives in the state s, which the server sends back.
 import { BTN, SPEED, WEAPONS, clamp } from './config.js';
-import { collide, castBoxes, castCover, cast3D, groundAt, roomOf, inside, ledge, storey, depthIn, FH, ROOM } from './city.js';
+import { land, shift, collide, castBoxes, castCover, cast3D, groundAt, roomOf, inside, ledge, storey, depthIn, FH, ROOM } from './city.js';
 import { ROOF } from './carshape.js';
 
 export const GRAVITY = 16, JUMP_V = 5.7, ROLL_T = 0.86, ROLL_REST = 0.25, DIR_TAP = 0.26, DOUBLE_TAP = 0.32, HUG = 0.43, PEEK = 0.8;
@@ -53,6 +53,15 @@ function overIt(s, dt) {
 // for drawing him: how far through it he is, and how far ahead of him the near and the far edge are now
 export function overNow(s, out, late = 0) { const D = Math.hypot(s.tx - s.ox, s.tz - s.oz), d = Math.hypot(s.x - s.ox, s.z - s.oz); out.mant = clamp(1 - (s.mt - late) / mantleT(s.mk, s.mh - s.oy), 0, 0.99); out.na = s.nt - d; out.fa = s.mk === 2 ? s.nt - d + 1.2 : D - PAST - d; out.g0 = s.oy; return out; }
 
+// Somebody finding his own way about: his feet follow the ground, and if a trench wall stops him he goes over the top.
+// got: how far he came, of the v * dt he was trying for
+export function footing(n, got, v, dt) {
+  const f = groundAt(n.x, n.z, n.y); if (n.y < -0.6 && v > 0.3 && got < v * dt * 0.4) n.held2 = (n.held2 || 0) + dt; else if (!(n.over > 0)) n.held2 = 0;
+  if (n.held2 > 0.3) { n.over = 1; n.held2 = 0; } if (n.over > 0) { n.over -= dt; if (f < -0.3 && n.y < 0.05) { n.y = Math.min(0.05, n.y + 2.4 * dt); return; } if (f > -0.3) n.over = 0; }
+  n.y = f > n.y ? Math.min(f, n.y + 4 * dt) : Math.max(f, n.y - 6 * dt);
+}
+// how fast the ground lets anybody go: slower uphill, and slower through water
+export const going = (x, z, dx, dz) => { const up = land.at(x + dx * 1.2, z + dz * 1.2) - land.at(x, z), w = land.wet(x, z); return (up > 0 ? 1 / (1 + up * 0.75) : 1) * (1 - 0.5 * clamp(w / 0.8, 0, 1)); };
 // c: { b, yaw }  body: { cap, slow, armed, busy }
 export function stepMove(s, c, body, dt) {
   const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), cap = body.cap, stand = cap === 'stand', pressed = c.b & ~s.pb; let b = c.b; s.pb = b;
@@ -89,7 +98,7 @@ export function stepMove(s, c, body, dt) {
   let top = 0;
   if (stand) top = (b & BTN.CROUCH) ? SPEED.crouch : aiming ? SPEED.aim : isSprint(b) ? SPEED.sprint : (b & BTN.SPRINT) && (b & BTN.FWD) && (b & BTN.FIRE) ? SPEED.gun : SPEED.run; // only aiming down the sights slows you; firing from the hip does not
   else if (cap === 'hop') top = SPEED.hop; else if (cap === 'crawl') top = SPEED.crawl;
-  top *= body.slow;
+  top *= body.slow; if (land.on) top *= going(s.x, s.z, mx, mz);
   if (s.roll > 0) {
     s.roll = s.roll - dt; const v = (4.4 + 3.6 * Math.min(1, Math.max(0, s.roll / ROLL_T * 2.2 - 0.5))) * Math.max(0.6, body.slow); s.vx = Math.sin(s.ra) * v; s.vz = Math.cos(s.ra) * v; if (s.roll <= 0) s.roll = -ROLL_REST;
   } else if (s.cov) hug(s, mx, mz, l > 0, aiming, body.slow, dt);
@@ -127,7 +136,7 @@ export function cameraAt(x, z, yaw, pitch, aim, eye, out, sh = 1, far = 3.1, fy 
   const back = castBoxes(px, pz, -fx, -fz, d * cp + 0.25, top, true, fy); d = Math.max(0.35, Math.min(d, (back - 0.25) / Math.max(cp, 0.2)));
   if (room && sp < -0.01) d = Math.max(0.35, Math.min(d, (base + 2.85 - eye) / -sp)); // under the ceiling, and under the top of the door
   out.dx = fx * cp; out.dy = sp; out.dz = fz * cp; out.px = px; out.py = eye; out.pz = pz; out.dist = d;
-  out.x = px - out.dx * d; out.floor = (fy > 1.5 && fy < 3 ? fy : base) + 0.25; out.y = Math.max(out.floor, eye - out.dy * d); out.z = pz - out.dz * d;
+  out.x = px - out.dx * d; out.z = pz - out.dz * d; out.floor = (fy > 1.5 && fy < 3 ? fy : base) + 0.25; if (land.on) { if (fy <= 1.5) out.floor = 0.42 - land.dig(out.x, out.z); out.py += shift(x, z, px, pz); } out.y = Math.max(out.floor, eye - out.dy * d + shift(x, z, out.x, out.z));
   return out;
 }
 const up = (cap) => cap === 'stand' || cap === 'hop';

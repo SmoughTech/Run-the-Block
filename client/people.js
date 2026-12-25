@@ -3,21 +3,24 @@
 import * as THREE from 'three';
 import { PARTS, PART_NAMES, FAC, WEAPONS, WEAPON_BY_ID, stowRead, clamp, angDiff, rankName } from '../shared/config.js';
 import { MOVES } from '../shared/fight.js';
-import { buildSkeleton, pose, limbOK, giveFeet, giveHands, GUN } from '../shared/rig.js';
-import { ROLL_T, mantleT, STOMP_T, cameraAt, eyeHeight, CAR_EYE, CAR_FAR } from '../shared/move.js';
-import { cast3D, paved, ledge } from '../shared/city.js';
-import { seatPos } from '../shared/car.js';
+import { buildSkeleton, pose, boardAt, limbOK, giveFeet, giveHands, GUN } from '../shared/rig.js';
+import { ROLL_T, mantleT, STOMP_T, cameraAt, eyeHeight } from '../shared/move.js';
+import { cast3D, paved, ledge, shift } from '../shared/city.js';
+import { seatPos, shapeOf, MODELS } from '../shared/car.js';
 import { live } from './cars.js';
 import { F } from '../shared/protocol.js';
+import { LOOK } from '../shared/classes.js';
 import { scene, lit, vcMat } from './world.js';
 import { supplyGeo, propMat } from './props.js';
 import { loft, box, cyl, merge, rng, canvasTex, paint } from './geo.js';
 import { fitName, chain } from '../shared/classes.js';
-import { rand, V, particle, spray, chunks, splat, gib, flash, COL } from './fx.js';
+import { rand, V, particle, spray, chunks, splat, gib, flash, COL, warmFX } from './fx.js';
 import { play } from './audio.js';
 import { man, without, INV, FEET, HAND_OF, vestGeo } from './man.js';
 import { woundMat, wound, closeUp, gibMat, rawMat, STUMP, MOUTH, SKULL, NECK, SPIKE } from './gore.js';
 import { gunModel } from './guns.js';
+import { WAR } from '../shared/mode.js';
+import { helmet, knock, dent } from './helmets.js';
 import { Ragdoll } from './ragdoll.js';
 export { gunModel };
 
@@ -40,16 +43,19 @@ function nameplate(p) { const t = canvasTex(256, 64, (g) => { g.textAlign = 'cen
 
 const carry = (z, y, p) => ({ z: z.normalize(), p, m: new THREE.Matrix4().makeBasis(y.clone().cross(z).normalize(), y, z) }), SLING = carry(V(0.62, 0.78, 0), V(-0.78, 0.62, 0).normalize(), V(0, 0.1, -0.2)), HOLSTER = carry(V(0, -1, 0), V(0, 0, 1), V(-0.205, 0.02, 0.02));
 const NOTHING = new THREE.BufferGeometry(); // the parts are only cut out for somebody who gets hurt
+const _b = {}, smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, rigFree = (p) => { p.rig.gait = null; };
+// which door that seat has, on the side he is on
+const open = (L, E) => { const S = MODELS[E.mod].SEATS[E.seat]; if (S[6]) return; const n = 'door' + (E.side > 0 ? 'L' : 'R') + (E.seat > 1 && E.mod !== 'muscle' ? 'B' : 'F'); (L.dw ||= {})[n] = 1; };
 const LIMP = { floored: 1, dead: 1, out: 1, crawl: 1, helpless: 1 }, NOWHERE = [], _cam = {}, _dir = V(), seatX = (s) => (s % 2 ? -1 : 1);
 export class Person {
   constructor(d, isMe, myFac) {
-    Object.assign(this, { id: d.i, fac: d.f, name: d.n, rank: d.r, fit: d.o || '', title: d.y || '', boss: d.b, me: isMe, buf: [], rig: buildSkeleton(), x: 0, z: 0, yaw: 0, pitch: 0, speed: 0, ph: 0, t: rand(0, 9), cap: d.d ? 'dead' : 'stand', flags: 0, wid: 0, weapon: null, ready: 0, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, clutch: null, hurtPart: null, emit: d.e.map(emitter), hb: 0, pool: 0, poolT: 0, stepPh: 0, stumps: [], shown: false, aimT: 0, y: 0, md: 0, cov: 0, ca: 0, sd: 1, rollK: -1, mk: 0, mant: -1, x3: false, hd: 0, dragging: false, stompK: -1, rolling: false, air: false, car: 0, seat: -1, carYaw: 0, wheel: 0, tilt: null, ch: 0, blind: false, aimAt: null, tps: !!d.n, eyeP: null, eyeT: 0, vx: 0, vz: 0, was: null });
+    Object.assign(this, { id: d.i, fac: d.f, name: d.n, rank: d.r, fit: d.o || '', title: d.y || '', boss: d.b, me: isMe, buf: [], rig: buildSkeleton(), x: 0, z: 0, yaw: 0, pitch: 0, speed: 0, ph: 0, t: rand(0, 9), cap: d.d ? 'dead' : 'stand', flags: 0, wid: 0, weapon: null, ready: 0, reloadK: -1, recoil: 0, pumpK: 0, leftOK: true, rightOK: true, clutch: null, hurtPart: null, emit: d.e.map(emitter), hb: 0, pool: 0, poolT: 0, stepPh: 0, stumps: [], shown: false, aimT: 0, y: 0, md: 0, cov: 0, ca: 0, sd: 1, rollK: -1, mk: 0, mant: -1, x3: false, hd: 0, dragging: false, stompK: -1, rolling: false, air: false, car: 0, seat: -1, mod: 'car', carYaw: 0, wheel: 0, tilt: null, ch: 0, blind: false, aimAt: null, tps: !!d.n, eyeP: null, eyeT: 0, vx: 0, vz: 0, was: null });
     const O = (this.look = man(d)), rig = this.rig; for (const n of PART_NAMES) { const m = new THREE.Mesh(NOTHING, cleanMat); m.castShadow = true; Object.defineProperty(m.userData, 'person', { value: this }); /* hidden from clone(), which copies userData as JSON */ m.userData.part = n; m.visible = false; rig.parts[n].node.add(m); rig.parts[n].mesh = m; }
     this.quiet = !!d.o && chain(d.o).includes('scout'); this.bones = PART_NAMES.map((n) => rig.parts[n].node); this.body = new THREE.SkinnedMesh(O.body, cleanMat); this.body.boundingSphere = BOUNDS; this.body.castShadow = true; this.body.bind(new THREE.Skeleton([...this.bones, ...giveHands(rig), ...FEET(rig)], INV), new THREE.Matrix4()); rig.root.add(this.body);
     if (O.tag) rig.parts.chest.node.add(new THREE.Mesh(tagGeo, policeTag)); this.vest = new THREE.Mesh(vestGeo(O.fat), vcMat); this.vest.visible = false; rig.parts.chest.node.add(this.vest);
     this.sack = new THREE.Mesh(bagGeo, vcMat); this.sack.visible = false; this.sack.castShadow = true; this.sack.position.set(0, -0.06, -0.24); this.sack.rotation.z = 0.7; rig.parts.chest.node.add(this.sack);
     this.box = new THREE.Mesh(supplyGeo, propMat); this.box.visible = false; this.box.castShadow = true; this.box.position.set(0, -0.02, 0.36); rig.j.chest.g.add(this.box); this.sl = 0; this.worn = {};
-    this.ring = new THREE.Mesh(ringGeo, ringMat[d.f]); this.ring.position.y = 0.1; this.ring.renderOrder = 3; this.ring.visible = d.f !== 'C'; rig.root.add(this.ring); if (d.n && !isMe && d.f === myFac) { this.plate = nameplate(this); rig.root.add(this.plate); }
+    this.ring = new THREE.Mesh(ringGeo, ringMat[d.f]); this.ring.position.y = 0.1; this.ring.renderOrder = 3; this.ring.visible = !WAR && d.f !== 'C'; rig.root.add(this.ring); if (d.n && !isMe && d.f === myFac) { this.plate = nameplate(this); rig.root.add(this.plate); }
     [...d.p].forEach((s, i) => { if (s !== '0') this.setPart(i, +s, 0, 0, true); }); if (d.d) { rig.height.p = 0.13; rig.pitch.p = Math.PI / 2; }
   }
   cut(i) { const n = PART_NAMES[i], m = this.rig.parts[n].mesh; if (m.geometry === NOTHING) m.geometry = this.look.geo[n]; return m; }
@@ -63,16 +69,32 @@ export class Person {
     this.x = A.x + (B.x - A.x) * k; this.z = A.z + (B.z - A.z) * k; if (Math.hypot(B.x - A.x, B.z - A.z) > 6) { this.x = B.x; this.z = B.z; } this.yaw = A.yaw + angDiff(B.yaw, A.yaw) * k; this.pitch = A.pitch + (B.pitch - A.pitch) * k; this.speed = A.speed + (B.speed - A.speed) * k; this.ph = A.ph + angDiff(B.ph, A.ph) * k; this.y = A.y + (B.y - A.y) * k; this.md = A.md + angDiff(B.md, A.md) * k; this.ca = A.ca + angDiff(B.ca, A.ca) * k; this.apply(N); this.hd = this.ca; return true;
   }
   // into the seat of whatever they are riding in
-  ride() { const L = this.car ? live.get(this.car - 1) : null; if (!L) { this.seat = -1; return; } seatPos(L, this.seat, _s); this.x = _s.x; this.z = _s.z; this.y = 0; this.carYaw = L.yaw; this.wheel = L.st; this.tilt = L; /* its dip and roll */ this.speed = 0; if (this.weapon && this.ready > 0.3) { const u = seatX(this.seat), o = angDiff(this.yaw, L.yaw) * u; L.want[(u > 0 ? 0 : 2) + (this.seat > 1 ? 1 : 0)] = o > -0.35 || o < -2.9 ? 1 : 0; if (o <= -0.35 && o >= -2.9) L.want[(u > 0 ? 2 : 0) + (this.seat > 1 ? 1 : 0)] = 1; } }
+  ride() { const L = this.car ? live.get(this.car - 1) : null; if (!L) { this.seat = -1; return; } this.mod = L.mod; seatPos(L, this.seat, _s); this.x = _s.x; this.z = _s.z; this.y = 0; this.carYaw = L.yaw; this.wheel = L.st; this.tilt = L; /* its dip and roll */ this.speed = 0; if (this.weapon && this.ready > 0.3 && this.seat < 4) { const u = seatX(this.seat), o = angDiff(this.yaw, L.yaw) * u; L.want[(u > 0 ? 0 : 2) + (this.seat > 1 ? 1 : 0)] = o > -0.35 || o < -2.9 ? 1 : 0; if (o <= -0.35 && o >= -2.9) L.want[(u > 0 ? 2 : 0) + (this.seat > 1 ? 1 : 0)] = 1; } }
+  // getting in and out: he was beside the car a moment ago and now he is in it, so for a moment he is drawn on the way
+  board(dt, near) {
+    const s = this.seat, c = s >= 0 ? this.car : 0, was = this.sat; if (was && was.s >= 0 && s < 0 && (was.t = (was.t || 0) + dt) < 0.3) { const L = live.get(was.c - 1); if (L) { const k = Math.cos(L.yaw), n = Math.sin(L.yaw), dx = this.x - L.x, dz = this.z - L.z, M = shapeOf(L); if (Math.abs(dx * k - dz * n) < M.hw + 0.05 && Math.abs(dx * n + dz * k) < M.hl) { const o = Object.create(this); o.ent = null; o.seat = was.s; o.weapon = null; o.ready = 0; o.x = was.x; o.z = was.z; return o; } } } /* out, but nobody has said where yet */ this.sat = { s, c, x: this.x, z: this.z, yaw: this.yaw }; const up = this.cap === 'stand' ;
+    if (was && (was.s !== s || was.c !== c)) {
+      this.ent = null; const L = live.get((c || was.c) - 1); if (L && up && near < 45 && this.shown && L.hp > 0 && Math.abs(L.v) < 4 && Math.abs(L.ro || 0) < 0.4) { const M = shapeOf(L), i = s >= 0 ? s : was.s, from = s >= 0 ? was : this, k = Math.cos(L.yaw), n = Math.sin(L.yaw), dx = from.x - L.x, dz = from.z - L.z, u = dx * k - dz * n, v = dx * n + dz * k, S = M.SEATS[i];
+        if (S && Math.hypot(u, v) < 6) { if (s >= 0 && was.s >= 0) this.ent = { in: 1, over: 1, k: 0, T: 0.55, seat: i, mod: L.mod, car: c, side: Math.sign(u) || 1, du: u, dv: v }; else if (s >= 0) { const side = Math.sign(u) || 1, d = { u: side * (M.hw + 0.4), v: S[1] }; this.ent = { in: 1, k: 0, T: S[6] ? 1.05 : 0.85, seat: i, mod: L.mod, car: c, side, du: d.u, dv: d.v, fu: u, fv: v, w: 0, W: Math.min(0.9, Math.max(0, Math.hypot(u - d.u, v - d.v) - 0.2) / 4.4) }; } else if (Math.abs(u) > M.hw && Math.abs(v) < M.hl) this.ent = { k: 1, T: S[6] ? 0.8 : 0.62, seat: i, mod: L.mod, car: was.c, side: Math.sign(u) || 1, du: u, dv: v }; } }
+    }
+    const E = this.ent; if (!E) return null; const L = live.get(E.car - 1), stop = () => { this.ent = null; rigFree(this); return null; }; if (!L || !up || L.hp <= 0 || Math.abs(L.v) > 7) return stop(); const k = Math.cos(L.yaw), n = Math.sin(L.yaw), at = (u, v) => [L.x + u * k + v * n, L.z - u * n + v * k];
+    const o = Object.create(this); o.ent = null; o.seat = -1; o.carYaw = L.yaw; o.speed = 0; o.y = 0; o.cov = o.mk = 0; o.mant = o.rollK = o.stompK = -1; o.air = o.x3 = o.crate = o.dragging = o.crouch = false; o.weapon = null; o.ready = 0; o.fk = null; o.guardT = 0; o.busy = false; o.clutch = null; o.aimAt = null;
+    if (E.in && !E.over && E.w < E.W) { // over to the door first
+      E.w += dt; const q = Math.min(1, E.w / E.W), [x, z] = at(E.fu + (E.du - E.fu) * q, E.fv + (E.dv - E.fv) * q); const go = Math.atan2((E.du - E.fu) * k + (E.dv - E.fv) * n, -(E.du - E.fu) * n + (E.dv - E.fv) * k); o.x = x; o.z = z; o.yaw = go; o.md = 0; o.speed = 4.2; o.pitch = 0; this.ph += dt * 9; o.ph = this.ph; if (q > 0.5) open(L, E); return o;
+    }
+    E.k = clamp(E.k + (E.in ? dt : -dt) / E.T, 0, 1); if (E.in ? E.k >= 1 : E.k <= 0) return stop(); if (!E.over && (E.in ? E.k < 0.72 : E.k > 0.22)) open(L, E); boardAt(E, _b); if (E.over) { _b.u = E.du + (MODELS[E.mod].SEATS[E.seat][0] - E.du) * E.k; }
+    let [x, z] = at(_b.u, _b.v); if (!E.in) { const [ex, ez] = at(E.du, E.dv), off = Math.hypot(this.x - ex, this.z - ez), w = Math.max(1 - smooth(0, 0.3, E.k), smooth(0.35, 1.3, off)); if (off > 1.3) return stop(); x += (this.x - x) * w; z += (this.z - z) * w; } o.x = x; o.z = z; if (E.over) { o.ent = null; o.seat = E.seat; o.tilt = { dip: 0, roll: 0, up: L.up || 0, ro: 0, hop: 0, x: 0, z: 0 }; } else o.ent = E; return o;
+  }
   // what they are aiming at: down the same line of sight that they have, to the first thing in the way
   lookAlong(dt) {
     if (this.me || !this.tps || !this.weapon || !this.shown || (this.ready < 0.4 && !this.blind)) { if (!this.me) this.aimAt = null; return; } const L = this.car ? live.get(this.car - 1) : null, x = L ? L.x : this.x, z = L ? L.z : this.z; this.eyeT -= dt;
-    if (this.eyeT <= 0 || !this.eyeP) { this.eyeT = 0.1; const c = L ? cameraAt(x, z, this.yaw, this.pitch, 1, CAR_EYE, _cam, 0.02, CAR_FAR) : cameraAt(x, z, this.yaw, this.pitch, 1, eyeHeight(this.cap, this.crouch, { y: 0, roll: 0, cov: this.cov, aim: 1 }) + this.y, _cam, this.cov && this.sd < 0 ? -1 : 1, undefined, this.y); this.eyeP = { x: c.px - x, y: c.py, z: c.pz - z, d: Math.max(1.4, Math.min(120, cast3D(c, _dir.set(c.dx, c.dy, c.dz), 120, L && L.m).t - c.dist)) }; }
-    const E = this.eyeP, c = Math.cos(this.pitch) * E.d; (this.aimAt ||= V()).set(x + E.x + Math.sin(this.yaw) * c, E.y + Math.sin(this.pitch) * E.d, z + E.z + Math.cos(this.yaw) * c);
+    if (this.eyeT <= 0 || !this.eyeP) { this.eyeT = 0.1; const c = L ? cameraAt(x, z, this.yaw, this.pitch, 1, shapeOf(L).eye, _cam, 0.02, shapeOf(L).far) : cameraAt(x, z, this.yaw, this.pitch, 1, eyeHeight(this.cap, this.crouch, { y: 0, roll: 0, cov: this.cov, aim: 1 }) + this.y, _cam, this.cov && this.sd < 0 ? -1 : 1, undefined, this.y); this.eyeP = { x: c.px - x, y: c.py, z: c.pz - z, d: Math.max(1.4, Math.min(120, cast3D(c, _dir.set(c.dx, c.dy, c.dz), 120, L && L.m).t - c.dist)) }; }
+    const E = this.eyeP, c = Math.cos(this.pitch) * E.d; (this.aimAt ||= V()).set(x + E.x + Math.sin(this.yaw) * c, E.y + Math.sin(this.pitch) * E.d, z + E.z + Math.cos(this.yaw) * c); this.aimAt.y += shift(x + E.x, z + E.z, this.aimAt.x, this.aimAt.z);
   }
   apply(N) { this.xf = N.xf; this.cov = N.cov; this.sd = N.sd; this.air = N.air; this.ch = N.ch; this.blind = N.blind; this.rolling = N.rolling; this.mk = N.mk; this.x3 = N.x3; this.hd = N.ca; this.car = N.car; this.seat = N.car ? N.seat : -1; this.cap = N.cap; this.flags = N.flags; this.wid = N.wid; this.sl = N.sl || 0; if (this.reloadK < 0 && N.reloadK >= 0 && !this.me && this.shown) play('reload', this, 1, WEAPON_BY_ID[N.wid]); this.reloadK = N.reloadK; }
   // a riot shield on the left arm, a pack on the back
-  gear() { const x = this.xf & 5; if (x === this.xfWas) return; this.xfWas = x; for (const o of this.kit || []) o.removeFromParent(); this.kit = []; const P = this.rig.parts; if (x & 1) { const m = new THREE.Mesh(shieldGeo, vcMat), g = new THREE.Mesh(shieldWin, shieldMat); m.castShadow = true; for (const o of [m, g]) { P.chest.node.add(o); this.kit.push(o); } } if (x & 4) { const m = new THREE.Mesh(packGeo, vcMat); m.castShadow = true; P.chest.node.add(m); this.kit.push(m); } }
+  helmHit(on) { const h = this.rig.parts.head.node; if (!this.shown) return; h.getWorldPosition(_w); _w.y += 0.12; dent(_w); if (!on) knock(h, this.fac); }
+  gear() { const x = this.xf & (WAR ? 7 : 5); if (x === this.xfWas) return; this.xfWas = x; for (const o of this.kit || []) o.removeFromParent(); this.kit = []; const P = this.rig.parts; if (WAR && x & 2) { const m = helmet(this.fac); P.head.node.add(m); this.kit.push(m); } if (x & 1) { const m = new THREE.Mesh(shieldGeo, vcMat), g = new THREE.Mesh(shieldWin, shieldMat); m.castShadow = true; for (const o of [m, g]) { P.chest.node.add(o); this.kit.push(o); } } if (x & 4) { const m = new THREE.Mesh(packGeo, vcMat); m.castShadow = true; P.chest.node.add(m); this.kit.push(m); } }
   // the gun he is not using: a long one slung across his back, a sidearm on his right hip
   hang() {
     const s = stowRead(this.sl), H = { long: this.weapon === s.long ? null : s.long, side: this.weapon === s.side ? null : s.side }; this.crate = s.crate; this.box.visible = s.crate && this.cap === 'stand';
@@ -96,14 +118,14 @@ export class Person {
     this.crouch = !!(f & F.CROUCH); this.gut = !!(f & F.GUT); this.dazed = !!(f & F.DAZED); this.weak = !!(f & F.WEAK); this.lungs = f & F.LUNGS ? 1 : 0; this.panic = !!(f & F.PANIC); this.legsDead = !!(f & F.LEGSDEAD); this.floorDir = f & F.FACEDOWN ? 1 : -1; this.busy = !!(f & F.BUSY); this.leftOK = limbOK(rig.limbs.armL); this.rightOK = limbOK(rig.limbs.armR); this.vest.visible = !!(f & F.VEST) && !this.look.vested; this.sack.visible = !!(f & F.CARRY);
     if (this.hurtPart && !this.weapon) { this.clutch = this.clutch || V(); this.clutch.copy(this.hurtPart.lp); this.hurtPart.node.localToWorld(this.clutch); rig.j.chest.g.worldToLocal(this.clutch); this.clutch.z += 0.03; } else this.clutch = null;
     if (this.guardT > 0) this.guardT -= dt; if (this.fk) { const M = MOVES[this.fk], at = Math.max(0.001, M.hit - 0.2), was = this.fT; this.fT += dt; if (!M.grab && was < at && this.fT >= at && dist < 36) play(/K|low|run/.test(M.how) ? 'kick' : 'swing', this); if (this.fT >= MOVES[this.fk].T || this.cap !== 'stand') { this.fk = null; this.fh = null; this.fdone = false; } }
-    this.lookAlong(dt); pose(this, rig, Math.min(dt, 1 / 30), false); this.fall(dt); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
-    this.ring.visible = this.fac !== 'C' && this.cap !== 'dead' && !this.me && this.seat < 0; this.ring.position.y = 0.1 - this.y - (rig.lift || 0); if (rig.gait.tap) { rig.gait.tap = false; if (dist < 12) play('step', this, 0.16); }
+    this.lookAlong(dt); const on = this.board(dt, dist); if (!rig.gait) giveFeet(rig, this.x, this.z, this.yaw); pose(on || this, rig, Math.min(dt, 1 / 30), false); this.fall(dt); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && !this.ent && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
+    this.ring.visible = !WAR && this.fac !== 'C' && this.cap !== 'dead' && !this.me && this.seat < 0; this.ring.position.y = 0.1 - this.y - (rig.lift || 0); if (rig.gait.tap) { rig.gait.tap = false; if (dist < 12) play('step', this, 0.16); }
     if (this.plate) { this.plate.visible = this.cap !== 'dead'; this.plate.position.y = rig.height.p + 1.18; }
     if (this.cap === 'stand' && this.speed > 1.2 && !this.air && this.seat < 0 && this.rollK < 0 && this.mant < 0) { const s = Math.floor(this.ph / Math.PI); if (s !== this.stepPh) { this.stepPh = s; if (dist < 26) play('step', this, (this.crouch ? 0.25 : 1) * (this.quiet ? 0.2 : 1) * Math.min(1.2, this.speed / 5)); } } this.bleed(dt, dist);
   }
   crowd() {
     if (cN >= CROWD) return; const L = this.look.far, down = this.cap !== 'stand' && this.cap !== 'hop' && this.cap !== 'rising', A = clamp(this.speed / 4.8, 0, 1), put = (i, m, c) => { cIM[i].setMatrixAt(cN, m); cIM[i].setColorAt(cN, c); };
-    _o.position.set(this.x, (down ? 0.14 : this.seat >= 0 ? 0.42 : this.flags & F.CROUCH || this.cov === 2 ? 0.6 : 0.9) + this.y + (this.seat < 0 ? paved(this.x, this.z) : 0), this.z); _o.rotation.set(down ? Math.PI / 2 : 0.08 * A, this.yaw, 0); _o.updateMatrixWorld(true); const M = _o.matrixWorld; put(0, M, L.top); put(1, M, L.skin); put(2, M, L.cap); put(3, L.vest || this.flags & F.VEST ? M : NONE, GEAR);
+    _o.position.set(this.x, (down ? 0.14 : this.seat >= 0 ? (shapeOf(this).SEATS[this.seat]?.[4] ?? 0.5) - 0.08 : this.flags & F.CROUCH || this.cov === 2 ? 0.6 : 0.9) + this.y + (this.seat < 0 ? paved(this.x, this.z) : 0), this.z); _o.rotation.set(down ? Math.PI / 2 : 0.08 * A, this.yaw, 0); _o.updateMatrixWorld(true); const M = _o.matrixWorld; put(0, M, L.top); put(1, M, L.skin); put(2, M, L.cap); put(3, L.vest || this.flags & F.VEST ? M : NONE, GEAR);
     const part = (i, x, y, z, rx, rz, c, on = true) => { _l.position.set(x, y, z); _l.rotation.set(rx, 0, rz); _l.updateMatrixWorld(true); put(i, on ? _l.matrixWorld : NONE, c); }, gun = !!this.wid && !down && this.seat < 0, up = gun && this.ready > 0.3, sw = Math.sin(this.ph) * 0.6 * A;
     part(4, 0.205, 0.55, 0, gun ? (up ? -1.45 : -0.75) : sw, gun ? -0.35 : 0.06, L.arm); part(5, -0.205, 0.55, 0, gun ? (up ? -1.4 : -0.6) : -sw, gun ? 0.2 : -0.06, L.arm); part(6, -0.03, up ? 0.62 : 0.24, up ? 0.5 : 0.36, up ? Math.PI / 2 : 1.95, 0, GEAR, gun);
     for (const s of [0, 1]) part(7 + s, s ? -0.095 : 0.095, 0.05, 0, this.seat >= 0 ? -1.4 : -Math.sin(this.ph + s * Math.PI) * 0.7 * A, 0, L.pants); cN++;
@@ -150,5 +172,16 @@ export class Person {
   strike(k, h = null, done = false) { this.fk = k; this.fT = 0; this.fh = h; this.fdone = done; this.guardT = done ? 0 : 4; this.rig.fw = 0; if (MOVES[k].grab && !done) play('grab', this); }
   shot(type) { if (WEAPONS[type].melee) { this.swing(); return; } this.recoil = Math.min(0.5, this.recoil + WEAPONS[type].recoil * 7); if (type === 'shotgun') this.pumpK = 0.001; }
   dispose() { scene.remove(this.rig.root); this.body.skeleton.dispose(); if (this.body.material !== cleanMat) this.body.material.dispose(); this.gore?.geometry.dispose(); if (this.body.geometry !== this.look.body) this.body.geometry.dispose(); if (this.plate) { this.plate.material.map.dispose(); this.plate.material.dispose(); } }
+}
+// Somebody hurt in every way there is, drawn once out of sight before the game starts. The graphics card takes up to a second over
+// each new kind of surface, and it should spend that here and not in the middle of a fight. Their materials are never let go of.
+const ready = []; export function warm(draw) {
+  const G = new THREE.Group(), all = []; for (const f of WAR ? ['A', 'B'] : ['A', 'B', 'P', 'C']) {
+    const desc = { i: -9, f, s: 3, n: '', r: 0, p: '0'.repeat(14), e: [], d: 0, b: 0, h: 0, o: '', l: LOOK.map(() => 0), w: 0, m: 0 }, whole = new Person(desc, false, null), torn = new Person(desc, false, null); all.push(whole, torn);
+    for (const p of [whole, torn]) { p.xf = 7; p.gear(); p.vest.visible = p.sack.visible = p.box.visible = true; } for (const n of ['armRU', 'legLL', 'jaw']) if (PART_NAMES.includes(n)) torn.setPart(PART_NAMES.indexOf(n), 2, 0, 0, true);
+    PART_NAMES.forEach((n, i) => { if (PARTS[n].limb && torn.rig.parts[n].state === 'ok' && !torn.stumps.some((b) => b.geometry === SPIKE)) torn.setPart(i, 1, 0, 0, true); }); torn.setPart(PART_NAMES.findIndex((n) => PARTS[n].limb && torn.rig.parts[n].state === 'ok'), 2, 0, 0, true);
+    const bit = new THREE.Mesh(whole.look.geo.chest, gibMat); bit.castShadow = true; whole.rig.root.add(bit); for (const w in WEAPONS) { if (WEAPONS[w].id === undefined) continue; const m = gunModel(w); if (m) whole.rig.root.add(m); }
+  }
+  const was = []; for (const p of all) { G.add(p.rig.root); p.rig.root.traverse((o) => { if (o.isMesh) { was.push([o, o.frustumCulled]); o.frustumCulled = false; } }); } G.position.set(0, -60, 0); scene.add(G); const cool = warmFX(); draw(); draw(); draw(); cool(); scene.remove(G); for (const [o, c] of was) o.frustumCulled = c; for (const im of cIM) im.count = 0; /* nobody is far away yet */ ready.push(...all); // three frames: shadows are drawn in every other one, and in the very first they do not know about the lights yet
 }
 const emitter = (e) => ({ part: PART_NAMES[e[0]], lp: V(e[1], e[2], e[3]), n: V(e[4], e[5], e[6]), rate: e[7], sp: e[8] });

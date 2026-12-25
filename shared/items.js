@@ -1,7 +1,9 @@
 // What people carry besides guns. lvl: the level that unlocks it, as with guns. make: what a chemist turns one box of supplies into.
-import { cast3D } from './city.js';
+import { cast3D, shift } from './city.js';
+import { WAR } from './mode.js';
+import { MODELS, FLEET } from './carshape.js';
 export const SLOTS = 8, PACK = 14, NEAR = 3.4, PARTY_MAX = 4;
-const I = (name, group, lvl, price, stack, about, more = {}) => ({ name, group, lvl, price, stack, about, ...more });
+const CRATE_ITEMS = [], I = (name, group, lvl, price, stack, about, more = {}) => ({ name, group, lvl, price, stack, about, ...more });
 export const ITEMS = {
   frag:     I('Frag grenade', 'Explosives', 6, 120, 3, 'Goes off after three seconds', { make: 'bombs', thrown: 1, fuse: 3, r: 6.5, power: 1 }),
   molotov:  I('Molotov', 'Explosives', 4, 80, 3, 'Sets the ground on fire where it lands', { make: 'bombs', thrown: 1, breaks: 1 }),
@@ -34,7 +36,7 @@ export const ITEMS = {
   cuffs:    I('Handcuffs', 'Tools', 3, 40, 3, 'Takes a downed enemy out of the fight alive'),
   disguise: I('Disguise', 'Tools', 13, 240, 1, 'You look like a civilian until you attack'),
   spikes:   I('Spike strip', 'Tools', 5, 110, 2, 'Bursts the tires of any car that crosses it', { laid: 1 }),
-  repair:   I('Repair tools', 'Car', 1, 150, 1, 'Use beside a car with the right part. Takes a Driver\'s outfit. Never runs out', { keep: 1 }),
+  repair:   I('Repair tools', 'Car', 1, 150, 1, 'Use beside a car with the right part. Only for Drivers. Never runs out', { keep: 1 }),
   nitrous:  I('Nitrous', 'Car', 9, 140, 3, 'Use at the wheel for a five second burst'),
   plates:   I('Car armor plates', 'Car', 12, 320, 1, 'Use beside a car: it takes half damage'),
   heavy:    I('Heavy vest', 'Gear', 10, 600, 1, 'Half as strong again as body armor, and heavier'),
@@ -52,10 +54,20 @@ export const ITEMS = {
   tire:     I('Spare tire', 'Car', 1, 60, 1, 'Replaces one bad tire. Keep it in the trunk'),
   parts:    I('Engine parts', 'Car', 1, 90, 2, 'Mends the engine. Keep them in the trunk'),
 };
+for (const [k, name] of [['shells', 'Crate of artillery shells'], ['crifle', 'Crate of storm rifles'], ['cmg', 'Crate of machine guns'], ['ctube', 'Crate of rocket tubes']]) CRATE_ITEMS.push([k, name]);
 // a key fits one car, the one in the same place in the list of cars for sale: eight for each gang
 export const KEY_COLORS = ['black', 'red', 'green', 'blue', 'white', 'grey', 'purple', 'orange'];
-for (let i = 0; i < 16; i++) ITEMS['key' + (i + 1)] = I(`Key to a ${KEY_COLORS[i % 8]} car`, 'Goods', 1, 0, 1, 'Starts that one car. Whoever holds it can drive it');
+for (let i = 0; i < 16; i++) ITEMS['key' + (i + 1)] = I(`Key to a ${KEY_COLORS[i % 8]} ${MODELS[FLEET[i % 8]].name}`, 'Goods', 1, 0, 1, 'Starts that one car. Whoever holds it can drive it');
+for (const [k, name] of CRATE_ITEMS) ITEMS[k] = I(name, 'Goods', 1, 0, 1, 'Carry it in both hands, or in the back of a truck, to a flag of yours');
 Object.keys(ITEMS).forEach((k, i) => { ITEMS[k].n = 100 + i; });
+// at the front: what a quartermaster has, at his prices. Everything else stays in the city
+if (WAR) {
+  for (const k in ITEMS) { ITEMS[k].no = 1; ITEMS[k].price = 0; } const F = (k, lvl, price, o) => Object.assign(ITEMS[k], { no: 0, lvl, price }, o);
+  F('frag', 1, 5); F('smoke', 2, 3); F('gas', 5, 6, { name: 'Gas grenade' }); F('sticky', 8, 10, { about: 'Sticks to what it hits, vehicles too' }); F('mine', 6, 8); F('remote', 9, 10, { name: 'Satchel charge' });
+  F('tourniquet', 1, 2); F('splint', 1, 2); F('blood', 3, 4); F('pain', 2, 2, { name: 'Morphine' }); F('adrenaline', 5, 8, { name: 'Smelling salts' }); F('surgery', 8, 12, { about: 'Heals everything, lost limbs too. Medics of level 10 only' });
+  F('binos', 1, 3); F('phone', 7, 15, { name: 'Field telephone', about: 'Calls two soldiers to where you are' }); F('repair', 1, 5, { group: 'Tools', about: 'Use beside a vehicle. Never runs out' });
+  F('heavy', 9, 40, { name: 'Steel breastplate' }); F('pack', 3, 10); F('mask', 4, 5); F('a9', 1, 1, { about: 'For the pistol and the submachine gun' }); F('ashell', 1, 1, { about: 'For the trench gun' }); F('arifle', 1, 1, { about: 'For every rifle, and the machine gun' }); F('supplies', 1, 0);
+}
 export const ITEM_BY_N = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v.n, k])), BOLT = 98, CASH = 99;
 // what can be set up on the second floor of a business with stairs. n: units from each box of supplies, every T seconds
 export const LABS = {
@@ -68,7 +80,7 @@ const _d = { x: 0, y: 0, z: 0 };
 // one step of anything flying: the server's word goes, and the client draws the same path. Returns what it hit
 export function fly(p, dt, skip) {
   if (p.still) return null; if (p.k !== 'rocket') p.vy -= GRAV * dt; const v = Math.hypot(p.vx, p.vy, p.vz); if (v < 0.01) return null; const l = v * dt; _d.x = p.vx / v; _d.y = p.vy / v; _d.z = p.vz / v;
-  const h = cast3D(p, _d, l + 0.06, skip), t = Math.min(l, Math.max(0, h.t - 0.05)); p.x += _d.x * t; p.y += _d.y * t; p.z += _d.z * t; let hit = null;
+  const h = cast3D(p, _d, l + 0.06, skip), t = Math.min(l, Math.max(0, h.t - 0.05)); p.y += _d.y * t + shift(p.x, p.z, p.x + _d.x * t, p.z + _d.z * t); p.x += _d.x * t; p.z += _d.z * t; let hit = null;
   if (h.t < l + 0.05) { hit = h; const n = [h.nx, h.ny, h.nz], dot = p.vx * n[0] + p.vy * n[1] + p.vz * n[2]; if (dot < 0) { p.vx -= n[0] * dot * 1.4; p.vy -= n[1] * dot * 1.4; p.vz -= n[2] * dot * 1.4; } p.vx *= 0.62; p.vz *= 0.62; }
   if (hit && !hit.ground && hit.ny > 0.7 && Math.abs(p.vy) < 1.3) { p.vy = 0; if (Math.hypot(p.vx, p.vz) < 0.4) p.still = true; } // upstairs, or on top of something
   if (p.y < 0.07) { p.y = 0.07; hit ||= { ground: 1 }; if (p.vy < 0) p.vy *= -0.35; p.vx *= 0.7; p.vz *= 0.7; if (Math.abs(p.vy) < 0.8) { p.vy = 0; if (Math.hypot(p.vx, p.vz) < 0.4) p.still = true; } } return hit;

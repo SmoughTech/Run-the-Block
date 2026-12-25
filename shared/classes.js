@@ -1,41 +1,52 @@
-// Your character: one level that never resets, a tree of twenty unlocks, and outfits.
-// Everything can be unlocked in time, but only what you are wearing works.
+// Your character: a level that never resets, eight classes that each have a level of their own, and outfits.
+// Every class can be worked all the way up, but only the one you are wearing works.
+import { WAR } from './mode.js';
+import { intoUniform } from './frontperks.js';
+import { PERKS, LEVELS, SPLIT } from './perks.js';
 export const XP_RATE = 0.2, XP_SPEEDS = [0.25, 0.5, 1, 2, 5]; // everything that earns XP is multiplied by the first; an admin picks one of the others on top of it
 export const xpFor = (l) => 100 * (l - 1) + 10 * (l - 1) * (l - 2); // XP it takes to reach level l
 export const levelOf = (xp) => { let l = Math.max(1, Math.floor((-80 + Math.sqrt(6400 + 40 * Math.max(0, xp))) / 20) + 1); while (xpFor(l + 1) <= xp) l++; while (l > 1 && xpFor(l) > xp) l--; return l; };
 
-// pol: what the police call it. fx: what wearing it, or anything further along its branch, does.
-const N = (id, need, name, pol, about, fx) => ({ id, need, name, pol, about, fx, tier: need ? 2 : 1, cost: need ? 5 : 2 });
+// ---- classes: everybody can work in any of them, one at a time, and each keeps its own level.
+// A class has an outfit to start in, and two for each of the paths it splits into at level 10: one there and one at level 20.
+const N = (id, need, name, pol) => ({ id, need, name, pol });
 export const NODES = [
-  N('runner', null, 'Runner', 'Detective', 'Moves 5% faster', ['fast']),
-  N('scout', 'runner', 'Scout', 'Undercover', 'Aim at enemies to show them on your side\'s map. Quiet footsteps', ['spot', 'quiet']),
-  N('ghost', 'scout', 'Ghost', 'Deep Cover', 'Never shows on the enemy map, even after shooting', ['ghost']),
-  N('bagman', 'runner', 'Bagman', 'Bailiff', 'Money bags do not slow you down. Keeps 40% of what you bring in', ['haul']),
-  N('courier', 'bagman', "Kingpin's Courier", 'Asset Recovery', 'Carries two bags at once and keeps half', ['twobags']),
-  N('medic', null, 'Medic', 'Paramedic', 'Bandages and patches up twice as fast. Carries 8 bandages', ['aid']),
-  N('doctor', 'medic', 'Gang Doctor', 'Police Surgeon', 'Patching someone up also mends their limbs', ['limbs']),
-  N('surgeon', 'doctor', 'Surgeon', 'Chief Surgeon', 'Brings back teammates who died in the last 25 seconds', ['revive']),
-  N('combat', 'medic', 'Combat Medic', 'Tactical Medic', 'Patches up in under a second. Drags people at full speed', ['rush']),
-  N('guardian', 'combat', 'Guardian', 'Guardian', 'Teammates within 9 metres slowly heal and stop bleeding', ['aura']),
-  N('driver', null, 'Driver', 'Pursuit', 'Cars pull away harder and go faster. Can repair cars with tools and parts', ['tune', 'fix']),
-  N('wheelman', 'driver', 'Wheelman', 'Interceptor', 'Any car you drive slowly mends itself', ['mend']),
-  N('getaway', 'wheelman', 'Getaway King', 'Pursuit Ace', 'Your tires cannot be shot out', ['solid']),
-  N('warrior', 'driver', 'Road Warrior', 'Riot Driver', 'Your car takes half damage. Fire rifles and shotguns from the wheel', ['plate', 'heavy']),
-  N('jugger', 'warrior', 'Juggernaut', 'Armored Unit', 'Your car takes a quarter of the damage, and its glass stops bullets', ['armor']),
-  N('chemist', null, 'Chemist', 'Forensics', 'Makes meds from supplies, and can set up a pill press', ['craft']),
-  N('cook', 'chemist', 'Cook', 'Narcotics', 'Can set up an amphetamine lab. Drugs work longer on you', ['cook']),
-  N('mastermind', 'cook', 'Mastermind', 'Narcotics Chief', 'Facilities you set up make twice as much', ['double']),
-  N('bomber', 'chemist', 'Bomb Maker', 'Bomb Squad', 'Makes explosives from supplies, and disarms them', ['bombs']),
-  N('demo', 'bomber', 'Demolitionist', 'Breacher', 'Carries two bazookas. Explosions hurt you half as much', ['demo']),
+  N('runner', null, 'Runner', 'Detective'), N('scout', 'runner', 'Scout', 'Undercover'), N('ghost', 'scout', 'Ghost', 'Deep Cover'), N('bagman', 'runner', 'Bagman', 'Bailiff'), N('courier', 'bagman', "Kingpin's Courier", 'Asset Recovery'),
+  N('medic', null, 'Medic', 'Paramedic'), N('doctor', 'medic', 'Gang Doctor', 'Police Surgeon'), N('surgeon', 'doctor', 'Surgeon', 'Chief Surgeon'), N('combat', 'medic', 'Combat Medic', 'Tactical Medic'), N('guardian', 'combat', 'Guardian', 'Guardian'),
+  N('driver', null, 'Driver', 'Pursuit'), N('wheelman', 'driver', 'Wheelman', 'Interceptor'), N('getaway', 'wheelman', 'Getaway King', 'Pursuit Ace'), N('warrior', 'driver', 'Road Warrior', 'Riot Driver'), N('jugger', 'warrior', 'Juggernaut', 'Armored Unit'),
+  N('chemist', null, 'Chemist', 'Forensics'), N('cook', 'chemist', 'Cook', 'Narcotics'), N('mastermind', 'cook', 'Mastermind', 'Narcotics Chief'), N('bomber', 'chemist', 'Bomb Maker', 'Bomb Squad'), N('demo', 'bomber', 'Demolitionist', 'Breacher'),
+  N('enforcer', null, 'Enforcer', 'Riot Officer'), N('fighter', 'enforcer', 'Street Fighter', 'Close Combat'), N('master', 'fighter', 'Kung Fu Master', 'Combat Instructor'), N('heavy', 'enforcer', 'Heavy', 'Shield Unit'), N('bulldozer', 'heavy', 'Bulldozer', 'Riot Commander'),
+  N('marksman', null, 'Marksman', 'Spotter'), N('sharp', 'marksman', 'Sharpshooter', 'Marksman'), N('sniper', 'sharp', 'Sniper', 'Police Sniper'), N('gunner', 'marksman', 'Gunner', 'Rapid Response'), N('onearmy', 'gunner', 'One-Man Army', 'Special Tactics'),
+  N('thief', null, 'Thief', 'Repo Officer'), N('carthief', 'thief', 'Car Thief', 'Bait Car Unit'), N('boost', 'carthief', 'Master Thief', 'Auto Theft Chief'), N('burglar', 'thief', 'Burglar', 'Entry Team'), N('phantom', 'burglar', 'Phantom', 'Covert Entry'),
+  N('boss', null, 'Boss', 'Sergeant'), N('captain', 'boss', 'Street Captain', 'Captain'), N('warlord', 'captain', 'Warlord', 'Commander'), N('tycoon', 'boss', 'Money Man', 'Inspector'), N('kingpin', 'tycoon', 'Kingpin', 'Commissioner'),
 ];
-export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
-for (const n of NODES) if (n.need && NODE[n.need].need) { n.tier = 3; n.cost = 10; }
+export { PERKS, LEVELS, SPLIT }; if (WAR) intoUniform(PERKS, NODES);
+export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n])), CLASSES = Object.keys(PERKS);
 export const chain = (id) => { const L = []; for (let n = NODE[id]; n; n = NODE[n.need]) L.unshift(n.id); return L; };
-export const fxOf = (id) => new Set(chain(id).flatMap((k) => NODE[k].fx));
-export const spent = (u) => u.reduce((s, id) => s + (NODE[id]?.cost || 0), 0);
-export const pointsLeft = (p) => levelOf(p.xp) - 1 - spent(p.u || []);
-export const canUnlock = (p, id) => { const n = NODE[id], u = p.u || []; return !!n && !u.includes(id) && (!n.need || u.includes(n.need)) && pointsLeft(p) >= n.cost; };
-export const fitName = (id, fac) => (id ? (fac === 'P' ? NODE[id].pol : NODE[id].name) : fac === 'P' ? 'Patrol uniform' : 'Street clothes');
+const kids = (id) => NODES.filter((n) => n.need === id).map((n) => n.id);
+export const PATHS = Object.fromEntries(CLASSES.map((c) => [c, kids(c)])); // the first outfit of each path
+export const isClass = (c) => typeof c === 'string' && Object.hasOwn(PERKS, c);
+// XP a class takes to reach level l. It earns whatever you earn while you wear it, and twice that for its own work
+export const cxFor = (l) => 80 * (l - 1) + 20 * (l - 1) * (l - 2), CLASS_JOB = 2;
+export const clevel = (x) => { let l = 1; while (l < LEVELS && cxFor(l + 1) <= (x || 0)) l++; return l; };
+export const classOf = (p, c) => { const q = p.cl && p.cl[c]; return { x: q?.x || 0, l: clevel(q?.x), p: q?.p ?? -1 }; };
+// the lines that are in force at a level: [{ l, about, st, fx }]. path: 0, 1 or -1 for not chosen yet
+export const linesAt = (c, l, path) => { const P = PERKS[c]; return P.all[l] ? [P.all[l]] : [...(P.both?.[l] ? [P.both[l]] : []), ...(path >= 0 && P.paths[path][l] ? [P.paths[path][l]] : [])]; };
+const made = new Map(), NONE = { fx: new Set(), st: {} };
+export function perksOf(c, l, path) { // { fx: what is switched on, st: what the numbers add up to }
+  if (!isClass(c)) return NONE; const k = `${c}${l},${path}`; let o = made.get(k); if (o) return o; o = { fx: new Set(), st: {} }; for (let i = 1; i <= l; i++) for (const q of linesAt(c, i, path)) { for (const f of q.fx) o.fx.add(f); for (const s in q.st) o.st[s] = Math.round(((o.st[s] || 0) + q.st[s]) * 1000) / 1000; } made.set(k, o); return o;
+}
+export const outfitOf = (c, l, path) => (!isClass(c) ? '' : l < SPLIT || path < 0 ? c : l < LEVELS ? PATHS[c][path] : kids(PATHS[c][path])[0]);
+// what a character wears: { c, l, p, fit }
+export const worn = (p) => { const c = isClass(p.o) ? p.o : '', q = c ? classOf(p, c) : { l: 0, p: -1 }; return { c, l: q.l, p: q.p, fit: outfitOf(c, q.l, q.p) }; };
+// characters from before classes had levels: each unlock is worth the level where it is now, and points never spent go to the class being worn
+export function upgrade(p) {
+  if (p.cl) return p; p.cl = {}; const u = (p.u || []).filter((id) => Object.hasOwn(NODE, id)); if (typeof p.o === 'string' && Object.hasOwn(NODE, p.o)) for (const id of chain(p.o)) if (!u.includes(id)) u.push(id);
+  for (const id of u) { const C = chain(id), c = C[0], x = cxFor([4, SPLIT, LEVELS][C.length - 1]), q = (p.cl[c] ||= { x: 0, p: -1 }); if (x >= q.x) { q.x = x; if (C.length > 1) q.p = PATHS[c].indexOf(C[1]); } }
+  if (p.o) { const C = Object.hasOwn(NODE, p.o) ? chain(p.o) : []; p.o = C[0] || ''; if (C.length > 1) p.cl[p.o].p = PATHS[p.o].indexOf(C[1]); }
+  const left = levelOf(p.xp || 0) - 1 - u.reduce((s, id) => s + [2, 5, 10][chain(id).length - 1], 0), to = p.o || (u.length ? chain(u[0])[0] : ''); if (left > 0 && to) p.cl[to].x += left * 60; delete p.u; return p;
+}
+export const fitName = (id, fac) => (id ? (fac === 'P' ? NODE[id].pol : NODE[id].name) : fac === 'P' ? 'Patrol uniform' : WAR ? 'Plain uniform' : 'Street clothes');
 
 // ---- how you look: a number for each of these, picked from a list
 export const SKIN = [0xe2ae8a, 0xc08a60, 0x86573b, 0xefc6a2, 0x5e3c29, 0xd49a72], HAIR = [0x17130f, 0x3a2516, 0x6b4a2a, 0xa8834f, 0x5a5a5a, 0x7c2f17];

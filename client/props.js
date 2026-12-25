@@ -8,7 +8,7 @@ import { charred } from './wreck.js';
 import { under } from './cars.js';
 import { FAC } from '../shared/config.js';
 import { years } from './spray.js';
-const PLAIN = 0, WOOD = 1, BURLAP = 2, PAINTED = 3, CONCRETE = 4, CLOTH = 5, STEEL = 6, CARD = 7, HALF = Math.PI / 2, DARK = 0x1d1f23, V2 = (x, y) => new THREE.Vector2(x, y);
+const PLAIN = 0, WOOD = 1, BURLAP = 2, PAINTED = 3, CONCRETE = 4, CLOTH = 5, STEEL = 6, CARD = 7, BRICK = 8, ROCK = 9, EARTH = 10, HALF = Math.PI / 2, DARK = 0x1d1f23, V2 = (x, y) => new THREE.Vector2(x, y);
 export const propMat = lit(new THREE.MeshLambertMaterial({ vertexColors: true }), {
   key: 'prop', vpars: 'attribute vec3 aT; varying vec2 vT; flat varying float vK;', vert: 'vT = aT.xy; vK = aT.z;', fpars: 'varying vec2 vT; flat varying float vK; vec3 bump = vec3(0.0);',
   color: `{ float dist = length(cameraPosition - vWP), near = 1.0 - smoothstep(4.0, 18.0, dist), mid = 1.0 - smoothstep(14.0, 50.0, dist); vec2 t = vT; vec3 w = vWP; vec3 raw = diffuseColor.rgb;
@@ -21,6 +21,9 @@ export const propMat = lit(new THREE.MeshLambertMaterial({ vertexColors: true })
   else if (vK < 4.5) { float n = vnoise(t * 3.0 + w.xz) * 0.5 + vnoise(t * 11.0) * 0.3 + vnoise(t * 47.0) * 0.2; diffuseColor.rgb *= 0.72 + 0.5 * n; float pit = smoothstep(0.80, 0.9, vnoise(t * 38.0 + 7.0)); diffuseColor.rgb *= 1.0 - 0.25 * pit * near; float run = smoothstep(0.55, 0.9, vnoise(vec2(t.x * 7.0, t.y * 0.6))); diffuseColor.rgb *= 1.0 - 0.26 * run - 0.3 * low * n; }
   else if (vK < 5.5) { float weave = sin(t.x * 900.0) * sin(t.y * 900.0), n = vnoise(t * 7.0); diffuseColor.rgb *= 0.86 + 0.26 * n + 0.1 * weave * (1.0 - smoothstep(1.5, 5.0, dist)); }
   else if (vK < 6.5) { float s = vnoise(vec2(t.x * 3.0, t.y * 90.0)), n = vnoise(w.xz * 3.0 + w.y * 4.0); diffuseColor.rgb *= 0.82 + 0.16 * s * mid + 0.22 * n; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.085, 0.05), 0.5 * smoothstep(0.72, 0.86, n * 0.6 + 0.4 * vnoise(vec2(w.x + w.z, w.y) * 14.0))); }
+  else if (vK > 7.5 && vK < 8.5) { float u = w.x + w.z, y = w.y / 0.085; vec2 q = vec2(u / 0.25 + 0.5 * mod(floor(y), 2.0), y), i = floor(q), s = fract(q); float mo = max(step(s.x, 0.05), step(s.y, 0.13)) * near; diffuseColor.rgb *= mix(0.85, 0.62 + 0.55 * h21(i), mid); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.38, 0.33), 0.5 * mo); diffuseColor.rgb *= 0.78 + 0.36 * vnoise(vec2(u, w.y) * 0.9) - 0.25 * low * big; }
+  else if (vK > 8.5 && vK < 9.5) { float st = vnoise(vec2((w.x + w.z) * 0.14, w.y * 1.6 + 2.0 * vnoise(w.xz * 0.12))), n = vnoise(w.xz * 0.8 + w.y * 0.9), c = vnoise(vec2(w.x + w.y, w.z - w.y) * 5.0); diffuseColor.rgb *= 0.6 + 0.4 * st + 0.22 * n + 0.16 * mid * (c - 0.5); vec3 up = inverseTransformDirection(normalize(vNormal), viewMatrix); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.175, 0.07) * (0.6 + 0.7 * c), smoothstep(0.72, 0.95, up.y) * smoothstep(0.3, 0.6, n) * 0.85); }
+  else if (vK > 9.5) { float n = vnoise(w.xz * 0.9 + w.y), c = vnoise(vec2(w.x + w.y, w.z + w.y) * 6.0), d = mix(0.5, vnoise(vec2(w.x - w.y, w.z + w.y) * 21.0), mid); diffuseColor.rgb *= 0.55 + 0.36 * n + 0.3 * c + 0.3 * d; }
   else { diffuseColor.rgb *= 0.88 + 0.16 * vnoise(t * 5.0) + 0.07 * mid * sin(t.x * 620.0); } }`,
   emis: 'normal = normalize(normal + bump);',
 });
@@ -126,7 +129,9 @@ const MAKE = {
   },
   carton(w, d, h) { return join([B(w, h, d, 0, h / 2, 0, 0xffffff, CARD), B(w * 0.12, 0.003, d + 0.002, 0, h, 0, 0xd8c8a4), B(w * 0.12, h * 0.25, d + 0.004, 0, h * 0.88, 0, 0xd8c8a4), B(w * 0.3, h * 0.24, d + 0.003, w * 0.24, h * 0.3, 0, 0xe6e2d6), B(w * 0.2, h * 0.02, d + 0.005, w * 0.24, h * 0.34, 0, 0x2a2a2a), B(w * 0.2, h * 0.02, d + 0.005, w * 0.24, h * 0.27, 0, 0x2a2a2a)]); },
 };
-export const kit = { made, B, C, rod, soft, lathe, join, PLAIN, WOOD, PAINTED, CLOTH, STEEL };
+export const kit = { made, B, C, rod, soft, lathe, join, prism, PLAIN, WOOD, PAINTED, CLOTH, STEEL, CONCRETE, BRICK, ROCK, EARTH };
+// a single row of sandbags along z, for the lip of a trench
+export function bagRow(x, z, len, y, r) { const n = Math.floor(len / BAG.L); for (let i = 0; i < n; i++) sacks[(r.r() * 3) | 0].push([x + r.range(-0.04, 0.04), y + BAG.H / 2, z - len / 2 + (i + 0.5) * len / n, 1, 1, 1, HALF + r.range(-0.1, 0.1), r.pick(HESSIAN)]); }
 // the box of supplies people carry, and hold against their chests
 export const supplyGeo = MAKE.carton(0.42, 0.32, 0.28).translate(0, -0.14, 0); { const a = supplyGeo.attributes.color; for (let i = 0; i < 36; i++) a.setXYZ(i, 0.36, 0.23, 0.115); }
 // ---- putting them out ----------------------------------------------------------

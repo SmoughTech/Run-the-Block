@@ -20,8 +20,16 @@ Open http://localhost:8080. The console also prints the address for other people
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `PORT` | `8080` | Port to listen on |
+| `RTB_MODE` | the last one picked, or `front` | Which game runs: `front` or `turf` (see below) |
 | `DATA_DIR` | `./data` | Where ranks, bans and the current war are saved |
 | `ADMIN_PASSWORD` | none | Password for the admin tool, if it is not in `admin.txt` |
+
+## Two games
+
+One server runs one of two games at a time. Each has its own map and its own saved war. The admin tool switches between them, which restarts the server; players' games follow by themselves.
+
+- **Total Domination** (`front`, the default): two armies, the Kommandant's and the Bloodhounds, fight over a countryside with a town down the middle. See [Total Domination](#total-domination).
+- **Turf Wars** (`turf`): the city, with two gangs and the police. The rest of this page is about it.
 
 ## Admin tool
 
@@ -29,7 +37,7 @@ Press `~` in the game and enter the password. It lists everyone who is connected
 
 - **Set the password:** put it in `admin.txt` in the data folder (`/var/lib/rtb` on a VPS). It takes effect at once. Never put it in this repository, which is public. Without one, nobody can get in.
 - **Experience speed:** 1× is the normal pace. The other settings make levels come slower or faster for everyone, and stay set after a restart. The normal pace itself is `XP_RATE` in `shared/classes.js`.
-- **Wipe all progress** puts every character back to level 1, also those who are not connected: levels, unlocks, outfits, wins and titles. Names and looks stay. The old progress is first saved beside the other files as `profiles-before-wipe-….json`. To bring it back, stop the server and rename that file to `profiles.json`.
+- **Wipe all progress** puts every character back to level 1, also those who are not connected: levels, classes, wins and titles. Names and looks stay. The old progress is first saved beside the other files as `profiles-before-wipe-….json`. To bring it back, stop the server and rename that file to `profiles.json`.
 - Five wrong guesses lock that address out for an hour.
 - **Trying things out:** *Max level and $9,999* gives your own character level 129 with everything unlocked. *Reset my character* puts only yours back to level 1 with $200. *Mamba*, *Cinder* and *Police* each add one armed AI person near you.
 - A ban covers the player's saved identity and their internet address, so others in the same home are kept out too. If an admin is playing from the same address, only the identity is banned.
@@ -57,11 +65,23 @@ The connection is not encrypted. For that you need a domain name and a proxy on 
 
 A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so allow about 8 Mbit/s of upload for 64 players.
 
+## Total Domination
+
+- **Ground.** 27 pieces, each with a flag. Clear the enemy out and stand by the flag: theirs comes down and yours goes up. It has to touch ground you hold. The two headquarters cannot be taken. Take all 25 of the others, or hold 20 for ten minutes, to win.
+- **The land.** Headquarters and guns at the back, then factories and dumps, a line of trenches and bunkers joined from the rear to the front, bluffs and a river, and the town. Every building in it can be entered, with stairs between its floors. Windows are real openings: their panes and frames break piece by piece.
+- **Valor and rank.** Valor buys gear, and rank replaces level. Classes work as in the city, with their own names and unlocks.
+- **Supplies.** Dumps make crates of supplies. The factory turns them into storm rifles, machine guns, rocket tubes and artillery shells. Everything is moved by hand or in a truck, and a flag's stores are what people there rearm, repair and start from.
+- **Artillery.** Stand at one of your guns, open the map and click. It reaches the enemy trenches only.
+- **Helmets** protect the part of the head that they cover, and get weaker with every hit.
+- **Each army has a director** that sends its soldiers to attack, hold, haul, build and man the guns.
+
+The layout is in `shared/frontmap.js`, the land in `shared/land.js` and `shared/trench.js`, buildings in `shared/rooms.js`, the numbers in `shared/frontgame.js`, and the rules and directors in `server/front.js`.
+
 ## How a war works
 
 - There are 36 businesses, and you can walk into all of them. To take one, stand in the ring **inside**, with nobody from another side in there. It must **border turf your gang already holds**, so there is always a front line.
 - Hold **24 of the 36 for 15 minutes** without a break and your gang wins the city. Having $250,000 in the gang's bank first wins too. After a minute, the map resets and the next war starts. Until then the war carries on where it was, through restarts and updates, and it stands still while nobody is online.
-- **Your character is permanent.** Level, skill points, unlocked outfits and looks carry over between wars, and winning a war pays a bonus. Money, guns, items and facilities do not. See [Levels and outfits](#levels-and-outfits).
+- **Your character is permanent.** Levels, classes and looks carry over between wars, and winning a war pays a bonus. Money, guns, items and facilities do not. See [Levels and classes](#levels-and-classes).
 - You can have **one AI recruit** at a time. Gang members pay $100 for theirs each time; police get theirs free.
 - **Cash runs.** Each business also puts a bag of money by the safe in its back room from time to time. Carry it to your headquarters: you keep 30% to spend on weapons and upgrades, and the gang banks 70%. If you die, you drop the bag and anyone can take it.
 - **Pocket and gang money.** Gang members keep 60% of what they are paid for kills, captures and patching people up; the other 40% goes to the gang. Each time a player comes back after dying it costs the gang $50, or whatever it has left.
@@ -73,9 +93,17 @@ A full server sends 11-14 KB/s to each player on average, 16 KB/s at most, so al
 - Call a target on the map. The most-voted district is where your side's AI crews attack.
 - Sides stay within 3 players of each other. There is no friendly fire. Shooting bystanders costs money and rank, and makes you wanted.
 
-### Levels and outfits
+### Levels and classes
 
-Everything you do earns XP. Every level gives a skill point, and weapons and items unlock at set levels; you start with the pistol. Points buy outfits in a tree that grows from the bottom up: four classes (Runner, Medic, Driver, Chemist), two specializations from each, and one ultimate form from each of those. You can unlock all of them in time, but only the outfit you are wearing works. The tree is in `shared/classes.js`.
+Everything you do earns XP. Your overall level opens weapons and items; you start with the pistol. What you earn also goes to the class you are wearing, and a class's own work counts double there.
+
+There are eight classes: Runner, Medic, Driver, Chemist, Enforcer, Marksman, Thief and Boss. Each has 20 levels, every level brings something, and you can work your way up in all of them, but only the one you wear has any effect. At level 10 a class splits into two paths, each with its own outfits at 10 and 20. You can switch paths whenever you like. Changing class or path takes effect at your base.
+
+Press **U** at any time to see your classes, every level and what it brings, and everything else that unlocks. The numbers are in `shared/perks.js`.
+
+**Thieves** start street cars without thieves tools from level 5, gang vehicles from 10 and police cars from 15. Anybody can sell a stolen vehicle at the CHOP SHOP: it pays about a third of what one costs, less for damage and for the same kind again, and double for whatever kind it is after at the moment. The gang that holds the shop gets a share. Owners hear about it when somebody starts breaking in.
+
+**Whose car it is.** A vehicle you buy carries your name, and so does its key. The door you walk up to picks your seat. Gangs with money buy vehicles of their own, and their crews ride in them.
 
 ### Items, trading and parties
 
@@ -98,8 +126,8 @@ If your gang owns one of them, you can set up a facility at the bench on the sec
 | Facility | Price | Who | Each box of supplies makes |
 | --- | --- | --- | --- |
 | Grow house | $600 | Anyone from level 4 | 4 weed, worth $180 |
-| Pill press | $1,800 | Any Chemist outfit, level 8 | 3 downers, worth $240 |
-| Amphetamine lab | $4,000 | Cook or Mastermind outfit, level 12 | 3 amphetamines, worth $420 |
+| Pill press | $1,800 | Any Chemist, level 8 | 3 downers, worth $240 |
+| Amphetamine lab | $4,000 | A Chemist on the Cook path, level 12 | 3 amphetamines, worth $420 |
 
 Supplies come one box at a time and take both hands. Buy one at your base, carry it to the back of a car, load it, drive over, carry it upstairs and put it in. You cannot shoot with a box in your arms: drawing a gun puts it down. Anyone can take boxes out of a trunk. Then wait, and carry the product back to sell. The gang takes 40%. Rivals can rob a facility or shoot it to pieces, an amphetamine lab explodes when they do, and the smell or noise brings the police sooner or later. Police can close one by hand.
 

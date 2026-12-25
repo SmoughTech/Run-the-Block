@@ -1,5 +1,6 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-export const VERSION = '0.5.25'; // written by tools/release.js; the server turns away any other version
+import { WAR } from './mode.js';
+export const VERSION = '0.6.0'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -43,6 +44,13 @@ export const WEAPONS = {
   crowbar: { id: 15, name: 'Crowbar', slot: 5, dmg: 50, pellets: 1, mag: 1, reserve: 0, rate: 0.65, auto: true, spread: 0, bloom: 0, pen: 1, hole: 0.04, recoil: 0, reload: 1, knock: 1.1, long: false, emag: 1, lvl: 3, price: 70, melee: true, pry: true, reach: 1.9, about: 'Also breaks into safes, loudly' },
   bazooka: { id: 16, name: 'Bazooka', slot: 6, dmg: 0, pellets: 1, mag: 1, reserve: 0, rate: 1, auto: false, spread: 0.004, bloom: 0, pen: 1, hole: 0.04, recoil: 0.09, reload: 2.5, knock: 0, long: true, emag: 1, lvl: 20, price: 1800, rocket: true, slow: 0.88, about: 'One shot. Destroys any car' },
 };
+// At the front there are fewer guns, and they are older. no: not to be had in this game. made: only what the factory turns out
+if (WAR) {
+  for (const w in WEAPONS) WEAPONS[w].no = 1; const F = (w, o) => Object.assign(WEAPONS[w], { no: 0, about: '' }, o);
+  F('pistol', { name: 'Service pistol', lvl: 1, price: 0 }); F('hunting', { name: 'Bolt-action rifle', lvl: 1, price: 0, dmg: 88, rate: 1.15, scope: 0, reserve: 30, spread: 0.002, burst: [1, 1], gap: [1.5, 2.6], pref: 32, about: 'One good shot at a time' }); F('knife', { name: 'Trench knife', lvl: 1, price: 5 });
+  F('smg', { lvl: 3, price: 15, name: 'Submachine gun', rate: 0.095, dmg: 20, reload: 1.9, pref: 13 }); F('shotgun', { name: 'Trench gun', lvl: 4, price: 15 }); F('ak47', { name: 'Storm rifle', lvl: 5, price: 35, made: 1, pref: 24, about: 'Automatic, and hits hard' });
+  F('lmg', { name: 'Machine gun', lvl: 7, price: 45, made: 1, burst: [7, 13], gap: [0.9, 1.7], pref: 30 }); F('bazooka', { name: 'Rocket tube', lvl: 8, price: 40, made: 1, about: 'One shot. Destroys any vehicle' });
+}
 // everybody has room for one two-handed weapon (slot 1) and one sidearm (slot 2). ammo: what it is loaded from, out of the pockets
 export const SIDES = ['pistol', 'revolver', 'silenced', 'taser', 'mpistol', 'sawed', 'knife'], LONGS = Object.keys(WEAPONS).filter((w) => !SIDES.includes(w));
 for (const w in WEAPONS) Object.assign(WEAPONS[w], { side: SIDES.includes(w), slot: SIDES.includes(w) ? 2 : 1, ammo: { pistol: 'a9', silenced: 'a9', smg: 'a9', mpistol: 'a9', revolver: 'amag', shotgun: 'ashell', sawed: 'ashell', ak47: 'arifle', hunting: 'arifle', lmg: 'arifle', crossbow: 'abolt', taser: 'adart' }[w] });
@@ -50,7 +58,7 @@ for (const w in WEAPONS) Object.assign(WEAPONS[w], { side: SIDES.includes(w), sl
 export const stowCode = (owned, hand, crate) => { let c = crate ? 128 : 0; for (const w in owned) if (w !== hand) c |= WEAPONS[w].side ? (SIDES.indexOf(w) + 1) << 4 : LONGS.indexOf(w) + 1; return c; };
 export const stowRead = (c) => ({ long: LONGS[(c & 15) - 1] || null, side: SIDES[(c >> 4 & 7) - 1] || null, crate: c > 127 });
 export const WEAPON_BY_ID = [null, ...Object.keys(WEAPONS)];
-export const PRICE = { vest: 300, bandage: 25, patch: 60 };
+export const PRICE = WAR ? { vest: 25, bandage: 2, patch: 5, helm: 5 } : { vest: 300, bandage: 25, patch: 60 };
 // bought once with your own money and yours until the war ends
 export const UPGRADES = {
   shoes:  { name: 'Running shoes', about: 'Move 8% faster', price: 350 },
@@ -67,6 +75,7 @@ export const FAC = {
   P: { name: 'POLICE', one: 'Officer',  color: 0x4d8dff, css: '#86b4ff', spread: 0.042 },
   C: { name: 'CIVILIANS', one: 'Civilian', color: 0xf2f2f2, css: '#e6e6e6', spread: 0.1 },
 };
+if (WAR) { Object.assign(FAC.A, { name: 'KOMMANDANT', one: 'Kommandant\'s soldier', color: 0xc22f2f, css: '#d98a7e', spread: 0.05 }); Object.assign(FAC.B, { name: 'BLOODHOUNDS', one: 'Bloodhound', color: 0x7f9a3c, css: '#b7c17c', spread: 0.05 }); }
 export const rivalOf = (f) => (f === 'A' ? 'B' : f === 'B' ? 'A' : null);
 
 // ---- rank: kept between wars. It is for show: no stronger guns, no bigger crew -----
@@ -75,10 +84,11 @@ export const RANKS = {
   gang: ['Corner Kid', 'Runner', 'Soldier', 'Enforcer', 'Lieutenant', 'Underboss', 'Boss'],
   P: ['Cadet', 'Patrolman', 'Detective', 'Sergeant', 'Lieutenant', 'Captain', 'Commissioner'],
 };
+if (WAR) Object.assign(RANKS, { A: ['Boot Polisher', 'Goose Stepper', 'Shouter', 'Senior Shouter', 'Medal Collector', 'Mustache Inspector', 'Supreme Overdoer'], B: ['Pup', 'Potato Peeler', 'Corporal', 'Sarge', 'Lieutenant', 'The Old Man', 'Brass Hat'] });
 export const rankOf = (xp) => { let r = 0; for (let i = 0; i < RANK_XP.length; i++) if (xp >= RANK_XP[i]) r = i; return r; };
-export const rankName = (fac, r) => (fac === 'P' ? RANKS.P : RANKS.gang)[r];
+export const rankName = (fac, r) => (RANKS[fac] || RANKS.gang)[r];
 // one AI recruit at a time. Gang members pay for theirs; an officer's partner is on the city.
-export const SQUAD_MAX = 1, RECRUIT_COST = { A: 100, B: 100, P: 0 };
+export const SQUAD_MAX = 1, RECRUIT_COST = WAR ? { A: 15, B: 15, P: 0 } : { A: 100, B: 100, P: 0 };
 
 // ---- anatomy ---------------------------------------------------------------
 // size: width, height, depth of the part; at: where the middle of that box is from the part's own middle. Hits are tested against these boxes

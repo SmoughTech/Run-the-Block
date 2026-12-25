@@ -1,5 +1,6 @@
 // The dev tool: who is on and where, kick, ban, restart. Everything is checked here; the client only asks.
 // The password is never in the code: it comes from ADMIN_PASSWORD, or from admin.txt in the data folder.
+import { WAR } from '../shared/mode.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -8,7 +9,8 @@ import { XP_SPEEDS, levelOf } from '../shared/classes.js';
 import { wipe, maxOut, startOver, MAX_LEVEL } from './progress.js';
 import { setOrder } from './ai.js';
 import { streetPoint } from '../shared/city.js';
-const EXTRA = { B: 'Mamba', A: 'Cinder', P: 'police officer' }, CROWD = 260;
+import { MODE, MODES } from '../shared/mode.js';
+const EXTRA = WAR ? { B: 'Bloodhound', A: 'Kommandant\'s soldier' } : { B: 'Mamba', A: 'Cinder', P: 'police officer' }, CROWD = 260;
 const sha = (s) => createHash('sha256').update(s).digest(), TRIES = 5, LOCK = 3600e3;
 const home = (ip) => (ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') : ip) || 'local'; // an IPv6 household holds a whole range
 export class Admin {
@@ -24,7 +26,7 @@ export class Admin {
   }
   list(h, c, note) {
     const g = this.game, P = [...g.humans.values()].map((q) => { q.no ||= ++this.n; const a = q.actor, on = a && !a.dead; return { i: q.no, n: q.name, f: q.fac, r: q.rank, k: q.conn.ping | 0, me: q === h ? 1 : 0, ad: q.conn.admin ? 1 : 0, at: on ? g.tileOf(a).name : '', x: on ? Math.round(a.x) : null, z: on ? Math.round(a.z) : null, c: on && a.car ? 1 : 0 }; });
-    c.json({ t: 'ad', in: 1, p: P, b: this.bans.map((b) => ({ i: b.id, n: b.name, d: b.at })), s: { v: VERSION, up: Math.round(process.uptime()), people: g.actors.length, going: this.going ? 1 : 0, xp: g.xpSpeed, ...this.perf() }, note });
+    c.json({ t: 'ad', in: 1, p: P, b: this.bans.map((b) => ({ i: b.id, n: b.name, d: b.at })), s: { v: VERSION, up: Math.round(process.uptime()), people: g.actors.length, going: this.going ? 1 : 0, xp: g.xpSpeed, mode: MODE, ...this.perf() }, note });
   }
   save() { try { this.store.write('bans.json', this.bans); return true; } catch (e) { console.error('Could not save bans:', e.message); return false; } }
   put(q, why) { q.conn.json({ t: 'no', why }); q.conn.ws.close(); }
@@ -43,9 +45,10 @@ export class Admin {
     if (m.a === 'max') { maxOut(this.game, h); console.log(`Admin: ${h.name} went to level ${MAX_LEVEL}`); return this.list(h, c, `You are level ${levelOf(h.profile.xp)} with everything unlocked and $${Math.floor(h.cash)}.`); }
     if (m.a === 'mine') { startOver(this.game, h); console.log(`Admin: ${h.name} reset their own character`); return this.list(h, c, 'Your character is back at level 1 with $200. Nobody else was changed.'); }
     if (m.a === 'spawn') {
-      const g = this.game, f = Object.keys(EXTRA)[m.i], a = h.actor; if (!f) return this.list(h, c); if (!a || a.dead) return this.list(h, c, 'You have to be in the city: they appear near you.'); if (g.actors.length >= CROWD) return this.list(h, c, 'The city is full. Wait for some of them to go.');
+      const g = this.game, f = Object.keys(EXTRA)[m.i], a = h.actor; if (!f) return this.list(h, c); if (!a || a.dead) return this.list(h, c, WAR ? 'You have to be out there: they appear near you.' : 'You have to be in the city: they appear near you.'); if (g.actors.length >= CROWD) return this.list(h, c, 'The city is full. Wait for some of them to go.');
       const far = (p) => { const d = Math.hypot(p.x - a.x, p.z - a.z); return d < 9 ? 99 : d; }, at = Array.from({ length: 40 }, () => streetPoint(a.x, a.z, 9, 18)).sort((p, q) => far(p) - far(q))[0], w = ['pistol', 'smg', 'shotgun', 'ak47'][Math.random() * 4 | 0]; setOrder(g.spawnAI(f, { x: at.x, z: at.z }, w), 'defend', g.tileOf(a)); console.log(`Admin: ${h.name} spawned a ${EXTRA[f]}`); return this.list(h, c, `A ${EXTRA[f]} is ${Math.round(Math.hypot(at.x - a.x, at.z - a.z))} m from you, carrying: ${WEAPONS[w].name}.`);
     }
+    if (m.a === 'mode') { const to = Object.keys(MODES)[m.i]; if (!to || this.going) return; if (to === MODE) return this.list(h, c, `${MODES[to]} is already being played.`); const was = this.store.settings.mode; this.store.settings.mode = to; try { this.store.write('settings.json', this.store.settings); } catch (e) { this.store.settings.mode = was; console.error('Could not save settings:', e.message); return this.list(h, c, 'That could not be saved, so nothing was changed.'); } console.log(`Admin: ${h.name} switched the game to ${MODES[to]}`); this.game.all(['fd', `The next game is ${MODES[to]}`, 'gone']); m.a = 'restart'; }
     if (m.a === 'restart') { if (this.going) return; if (!this.restart()) return this.list(h, c, 'The war could not be saved, so the server was not restarted.'); this.going = true; console.log(`Admin: ${h.name} restarted the server`); this.game.all(['fd', 'The server restarts in 5 seconds', 'gone']); this.list(h, c, 'Restarting in 5 seconds.'); }
   }
 }

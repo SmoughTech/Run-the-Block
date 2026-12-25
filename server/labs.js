@@ -12,8 +12,8 @@ export function clearLabs(g) { for (const t of g.tiles) t.lab = null; }
 export function setUp(h, k) {
   const g = h.g, a = h.actor, L = Object.hasOwn(LABS, k) && LABS[k]; if (!L || !a || a.dead || a.car) return; const t = nearLab(g, a), no = (s) => h.say(s, 'warn');
   if (!t || t.lab) return; if (t.owner !== h.fac) return no('Your gang has to own the business first'); if (t.lockT > 0) return no('The police have this place shut');
-  if (h.level < L.lvl) return no(`${L.name}: unlocks at level ${L.lvl}`); if (L.fx && !h.fx.has(L.fx)) return no(L.fx === 'cook' ? 'Only somebody in a Cook\'s outfit can set that up' : 'Only somebody in a Chemist\'s outfit can set that up'); if (h.cash < L.cost) return no(`Not enough money: that is $${L.cost}`);
-  h.cash -= L.cost; h.dirty = true; t.lab = { k, sup: 0, out: 0, prog: 0, hp: 500, smell: 0, dbl: h.fx.has('double') ? 2 : 1 }; g.worldDirty = true; g.team(h.fac, ['fd', `${h.name} set up a ${L.name.toLowerCase()} over the ${t.name}`, 'good']); g.award(h, 40, 0, 'Facility set up'); g.saveSoon();
+  if (h.level < L.lvl) return no(`${L.name}: unlocks at level ${L.lvl}`); if (L.fx && !h.fx.has(L.fx)) return no(L.fx === 'cook' ? 'Only a Cook can set that up: a Chemist of level 10' : 'Only a Chemist can set that up'); if (h.cash < L.cost) return no(`Not enough money: that is $${L.cost}`);
+  h.cash -= L.cost; h.dirty = true; t.lab = { k, sup: 0, out: 0, prog: 0, hp: 500, smell: 0, dbl: h.fx.has('double') ? 2 : 1, spd: 1 + h.st('lab') }; g.worldDirty = true; g.team(h.fac, ['fd', `${h.name} set up a ${L.name.toLowerCase()} over the ${t.name}`, 'good']); g.award(h, 40, 0, 'Facility set up'); g.saveSoon();
 }
 // E beside one: supplies in first, then whatever is ready out. True if there was something to do here
 export function useLab(h) {
@@ -41,7 +41,7 @@ const SMELL = { grow: 0.12, press: 0.25, amph: 0.3 };
 export function labsTick(g) { // twice a second
   for (const t of g.biz) {
     const b = t.lab; if (!b) continue; const L = LABS[b.k]; if (t.lockT > 0) { t.lab = null; g.worldDirty = true; if (t.owner) g.team(t.owner, ['fd', `Police closed the ${L.name.toLowerCase()} over the ${t.name}`, 'gone']); continue; }
-    if (!t.owner || b.sup < 1 || b.out >= L.cap) continue; b.prog += 0.5 / L.T; b.smell += SMELL[b.k]; if (b.prog >= 1) { b.prog = 0; b.sup--; b.out = Math.min(L.cap, b.out + L.n * b.dbl); g.team(t.owner, ['fd', `${ITEMS[L.out].name} ready over the ${t.name}: ${b.out}`, 'good']); } g.worldDirty = true;
+    if (!t.owner || b.sup < 1 || b.out >= L.cap) continue; b.prog += 0.5 / L.T * (b.spd || 1); b.smell += SMELL[b.k]; if (b.prog >= 1) { b.prog = 0; b.sup--; b.out = Math.min(L.cap, b.out + L.n * b.dbl); g.team(t.owner, ['fd', `${ITEMS[L.out].name} ready over the ${t.name}: ${b.out}`, 'good']); } g.worldDirty = true;
     if (b.smell >= 100) { b.smell = 0; t.heat = Math.max(t.heat, 14); g.team('P', ['fd', b.k === 'grow' ? `Somebody reported the smell from the ${t.name}` : `Somebody reported the noise from the ${t.name}`, 'warn']); g.team(t.owner, ['fd', `The neighbors called the police on the ${t.name}`, 'warn']); }
   }
 }

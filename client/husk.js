@@ -12,10 +12,10 @@ function flat(g, rest) {
   const p = g.attributes.position.array, n = g.attributes.normal; for (let o = 0; o < p.length; o += 9) { let moved = false; for (let i = o; i < o + 9; i++) if (p[i] !== rest[i]) { moved = true; break; } if (!moved) continue; const ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z) || 1; for (let i = o; i < o + 9; i += 3) { n.array[i] = x / l; n.array[i + 1] = y / l; n.array[i + 2] = z / l; } } n.needsUpdate = true;
 }
 // g: the shape to bend. q: how it was before any dents. O: where it hangs. d: [across, along, which way in (2), how hard]
-export function dent(g, q, O, d) {
+export function dent(g, q, O, d, M = null) {
   const [u, v, nu, nv, hard] = d, at = g.attributes.position, p = at.array, D = Math.min(0.6, (hard - 3) * 0.032) * (Math.abs(nu) > 0.7 ? 0.62 : 1), R = Math.min(1.35, 0.6 + hard * 0.035); if (D <= 0.01) return; let hit = false;
   for (let i = 0; i < p.length; i += 3) {
-    const x = q[i] + O.x, y = q[i + 1] + O.y, z = q[i + 2] + O.z; if (Math.abs(x) < 0.68 && z < 0.8 && z > -1.25 && y < 1.35) continue; // the seats stay put
+    const x = q[i] + O.x, y = q[i + 1] + O.y, z = q[i + 2] + O.z; if (M ? Math.abs(x) < M.HALF - 0.2 && z < M.F0 - 0.08 && z > 0.2 - M.hl && y < M.ROOF - 0.12 : Math.abs(x) < 0.68 && z < 0.8 && z > -1.25 && y < 1.35) continue; // the seats stay put
     const dx = x - u, dz = z - v, in_ = dx * nu + dz * nv, out = dx * -nv + dz * nu, dy = (y - 0.6) * 0.62, r = (in_ * in_ * 0.7 + out * out * 0.75 + dy * dy) / (R * R); if (r >= 1) continue;
     const h = hash(x, y, z), k = D * (1 - r) ** 1.6 * (0.6 + 0.8 * h); let mx = p[i] - q[i] + nu * k, my = p[i + 1] - q[i + 1] + (y > 0.7 ? 0.42 : -0.1) * k * (h - 0.2), mz = p[i + 2] - q[i + 2] + nv * k; const l = Math.hypot(mx, my, mz), cap = Math.abs(nu) > 0.7 ? 0.42 : 0.72; if (l > cap) { mx *= cap / l; my *= cap / l; mz *= cap / l; }
     p[i] = q[i] + mx; p[i + 1] = Math.max(q[i + 1] + my, 0.12 - O.y); p[i + 2] = q[i + 2] + mz; hit = true;

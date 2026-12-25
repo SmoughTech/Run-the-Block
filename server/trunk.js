@@ -1,14 +1,16 @@
 // Trunks and throwing things: the lid, what lies under it, and whatever is on its way through the air.
 import { DT, clamp, WEAPONS } from '../shared/config.js';
 import { SLOTS } from '../shared/items.js';
-import { cars as PARKED } from '../shared/city.js';
-import { TRUNK, SMALLS, isBig, overTrunk, trunkSpot } from '../shared/car.js';
+import { cars as PARKED, groundAt, land } from '../shared/city.js';
+import { shapeOf, isBig, overTrunk, trunkSpot } from '../shared/car.js';
 import { GRAV, toss } from '../shared/items.js';
+import { CRATES } from '../shared/frontgame.js';
+const boxOf = (a) => 'i:' + CRATES[a.crate].item;
 const r2 = (v) => Math.round(v * 100) / 100;
 export const trunkEvent = (g, c) => ['tb', c.i, c.open ? 1 : 0, c.hold.map((q) => [g.codeOf(q.type), q.v])];
 const tell = (g, c) => { c.idle = 0; g.all(trunkEvent(g, c)); };
 export const bigs = (c) => c.hold.filter((q) => isBig(q.type)).length;
-export const roomFor = (c, type) => (isBig(type) ? bigs(c) < TRUNK : c.hold.length - bigs(c) < SMALLS);
+export const roomFor = (c, type) => (isBig(type) ? bigs(c) < shapeOf(c).big : c.hold.length - bigs(c) < shapeOf(c).small);
 export function lid(g, c, on) { if (c.open === on) return; c.open = on; tell(g, c); }
 export function load(g, c, type, v) { if (!roomFor(c, type)) return false; c.hold.push({ type, v }); tell(g, c); return true; }
 // everything in it ends up in the street
@@ -25,7 +27,7 @@ export function useTrunk(h, n, code) {
 // put one thing in by hand: k is gun, bag, box or item
 export function stash(h, k, id, slot) {
   const g = h.g, a = h.actor, c = reach(h); if (!c || !c.open) return; if (!(a.leftOK || a.rightOK)) return; const full = (type) => { if (roomFor(c, type)) return false; h.say(isBig(type) ? 'No room for another bag or box' : 'No room for more guns or items', 'warn'); return true; };
-  if (k === 'box') { if (!a.crate || full('i:supplies')) return; load(g, c, 'i:supplies', 1); h.setDown(false); } else if (k === 'bag') { if (!a.bag || full('cash')) return; load(g, c, 'cash', oneBag(h)); }
+  if (k === 'box') { if (!a.crate || full(boxOf(a))) return; load(g, c, boxOf(a), 1); h.setDown(false); } else if (k === 'bag') { if (!a.bag || full('cash')) return; load(g, c, 'cash', oneBag(h)); }
   else if (k === 'gun') { if (typeof id !== 'string' || !Object.hasOwn(h.owned, id) || full(id)) return; load(g, c, id, giveGun(h, id)); }
   else if (k === 'item') { const s = h.inv[slot]; if (!s || s.i !== id || full('i:' + id)) return; if (id === 'pack' && h.inv.length > SLOTS + 1) { h.say('Empty some pockets first', 'warn'); return; } h.inv.splice(slot, 1); if (id === 'shield') a.riot = false; load(g, c, 'i:' + id, s.n); h.dirty = true; }
 }
@@ -48,14 +50,14 @@ export function hurl(a, type, v, speed) {
 export function tossTick(g) {
   for (const p of [...g.pickups]) {
     if (!p.air) continue; const c = [...g.cars.live.values()].find((k) => k.open && k.hp > 0 && overTrunk(k, p)); if (c && load(g, c, p.type, p.v)) { g.takePickup(p); continue; }
-    toss(p, DT, PARKED); if (p.still || (p.air -= DT) <= 0) { p.air = 0; p.vx = p.vy = p.vz = 0; p.y = p.y < 0.35 ? 0 : r2(p.y - 0.05); p.x = r2(p.x); p.z = r2(p.z); p.t = g.time; g.all(['pm', p.id, p.x, p.y, p.z]); }
+    toss(p, DT, PARKED); if (p.still || (p.air -= DT) <= 0) { p.air = 0; p.vx = p.vy = p.vz = 0; p.y = p.y < 0.35 && !land.on ? 0 : land.on ? r2(groundAt(p.x, p.z, p.y)) : r2(p.y - 0.05); p.x = r2(p.x); p.z = r2(p.z); p.t = g.time; g.all(['pm', p.id, p.x, p.y, p.z]); }
   }
 }
 // ---- the two keys ----
 export function tossKey(h, what, slot, id, drop) {
   const g = h.g, a = h.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop') || a.roll > 0 || a.mt > 0 || a.stomp > 0 || !(a.leftOK || a.rightOK) || g.time - (h.tossAt ?? -9) < 0.3) return; h.tossAt = g.time;
   if (what === 'bag') { if (!a.bag) { h.say('You are not carrying a bag', 'warn'); return; } hurl(a, 'cash', oneBag(h), 6.5); return; }
-  if (a.crate) { h.setDown(false); hurl(a, 'i:supplies', 1, 5); return; }
+  if (a.crate) { const box = boxOf(a); h.setDown(false); hurl(a, box, 1, 5); return; }
   if (a.weapon) { const w = a.weapon; hurl(a, w, giveGun(h, w), 7.5); return; }
   if (h.inv[slot] && h.inv[slot].i === id) drop(h, slot);
 }

@@ -7,12 +7,13 @@ import { kill, describe, knockdown } from '../server/actor.js';
 import { use, put, count, make, drop, crack, smoked, boom } from '../server/items.js';
 import { meet, trade } from '../server/party.js';
 import { ITEMS, SLOTS, PACK } from '../shared/items.js';
-import { xpFor, chain } from '../shared/classes.js';
+import { xpFor } from '../shared/classes.js';
+import { as } from './as.js';
 import { WEAPONS, BTN, DT } from '../shared/config.js';
 import { writeEnt, readEnt, ENT_BYTES } from '../shared/protocol.js';
 import { ROOM, spot } from '../shared/city.js';
 const conn = () => ({ ping: 0, sent: [], json(m) { this.sent.push(m); }, ws: { readyState: 3 } }), store = () => ({ profiles: {}, touch() {} });
-function player(g, fac, o = '', xp = xpFor(150)) { const key = 'k' + Math.random(), h = new Human(g, conn(), 'T' + key.slice(-4), { xp, seed: 5, u: o ? chain(o) : [], o }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); h.actor.shield = 0; return h; }
+function player(g, fac, o = '', xp = xpFor(150)) { const key = 'k' + Math.random(), h = new Human(g, conn(), 'T' + key.slice(-4), { xp, seed: 5, ...as(o) }, key); g.humans.set(key, h); h.join(fac); h.deploy(g.hq[fac].i); h.actor.shield = 0; return h; }
 const alone = (g) => { g.actors = g.actors.filter((a) => a.human); g.cmdT = g.civT = 1e9; }, at = (h, x, z, yaw = 0) => { Object.assign(h.actor, { x, z, yaw, y: 0, cov: 0 }); };
 let seq = 0; const run = (g, s) => { for (let i = 0; i < s / DT; i++) g.step(); }, press = (h, b, n = 1, yaw = 0, pitch = 0) => { for (let i = 0; i < n; i++) { h.cmds.push({ seq: ++seq, b, yaw, pitch, view: 0 }); h.g.step(); } };
 const give = (h, id, n = 1) => { h.inv = []; put(h.inv, id, n); h.useAt = 0; }, go = (h, id) => { h.useAt = 0; use(h, h.inv.findIndex((s) => s.i === id)); };
@@ -81,7 +82,7 @@ test('a disguise lasts until the first shot', () => {
   const g = new Game(store()), h = player(g, 'A'); alone(g); at(h, ...street); give(h, 'disguise'); go(h, 'disguise'); run(g, 3.2); assert.equal(describe(h.actor).f, 'C'); assert.equal(describe(h.actor).n, ''); press(h, BTN.AIM, 10); press(h, BTN.AIM | BTN.FIRE); assert.equal(describe(h.actor).f, 'A');
 });
 test('chemists make things from supplies, others cannot', () => {
-  const g = new Game(store()), h = player(g, 'A', 'bomber'), p = player(g, 'A'); alone(g); make(h, 'pipe'); assert.ok(!h.job); h.lift(); make(h, 'pipe'); run(g, 3.2); assert.equal(count(h, 'pipe'), 2); assert.ok(!h.actor.crate); h.lift(); make(h, 'tourniquet'); run(g, 3.2); assert.equal(count(h, 'tourniquet'), 2); p.lift(); make(p, 'pipe'); make(p, '__proto__'); assert.ok(!p.job);
+  const g = new Game(store()), h = player(g, 'A', 'bomber'), p = player(g, 'A'); alone(g); make(h, 'pipe'); assert.ok(!h.job); h.lift(); make(h, 'pipe'); run(g, 3.2); assert.equal(count(h, 'pipe'), 3); assert.ok(!h.actor.crate); h.lift(); make(h, 'tourniquet'); run(g, 3.2); assert.equal(count(h, 'tourniquet'), 3); p.lift(); make(p, 'pipe'); make(p, '__proto__'); assert.ok(!p.job);
 });
 test('parties split the carrier\'s share and nothing else', () => {
   const g = new Game(store()), a = player(g, 'A'), b = player(g, 'A'), c = player(g, 'B'); alone(g); at(a, ...street); at(b, 1, 60); at(c, 2, 60); meet(a, { k: 'party', i: c.actor.id }); assert.ok(!c.asked); g.time += 2; meet(a, { k: 'party', i: b.actor.id }); meet(b, { k: 'yes' }); assert.equal(a.party.size, 2); a.cash = b.cash = 0; const bank = g.gang.A.money; a.actor.bag = 1000; at(a, g.hq.A.capX, g.hq.A.capZ); press(a, 0); assert.equal(a.cash, 150); assert.equal(b.cash, 150); assert.equal(g.gang.A.money, bank + 700); meet(b, { k: 'leave' }); assert.equal(a.party, null);

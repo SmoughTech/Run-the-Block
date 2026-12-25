@@ -1,4 +1,5 @@
 // Binary messages: the ones that are sent constantly. Everything else is JSON.
+import { WAR } from './mode.js';
 import { CAPS, capIdx, clamp } from './config.js';
 export const M_CMD = 1, M_SNAP = 2, CMD_BYTES = 19, ENT_BYTES = 24, SELF_BYTES = 129, CAR_BYTES = 14;
 const TAU = Math.PI * 2, wrap = (a) => ((a % TAU) + TAU) % TAU, ang8 = (a) => Math.round(wrap(a) / TAU * 256) & 255;
@@ -14,16 +15,17 @@ export function readCmd(d) {
 }
 // F: flag bits describing how somebody looks right now
 export const F = { READY: 1, HALF: 2, CROUCH: 4, DAZED: 8, GUT: 16, PANIC: 32, LUNGS: 64, WEAK: 128, FACEDOWN: 256, LEGSDEAD: 512, VEST: 1024, BUSY: 2048, SHIELD: 4096, BLEED: 8192, CARRY: 16384, DRAG: 32768 };
+const LOW = WAR ? 3 : 0; // how far down a trench can go
 // y: feet above the ground; md: which way they are going, measured from the way they face; cov/sd/ca: cover; roll; car: index + 1, and the seat
 export function writeEnt(d, o, e) {
   d.setUint16(o, e.id); d.setInt16(o + 2, Math.round(e.x * 64)); d.setInt16(o + 4, Math.round(e.z * 64)); d.setUint16(o + 6, Math.round(wrap(e.yaw) / TAU * 65535)); d.setInt8(o + 8, Math.round(e.pitch * 100));
   d.setUint8(o + 9, clamp(Math.round(e.speed * 25), 0, 255)); d.setUint8(o + 10, Math.round(wrap(e.ph) / TAU * 255)); d.setUint8(o + 11, capIdx[e.cap] | ((e.xf || 0) << 4)); d.setUint8(o + 22, e.wid); d.setUint8(o + 23, e.sl || 0); d.setUint16(o + 12, e.flags); d.setUint8(o + 14, e.reloadK >= 0 ? 1 + Math.round(e.reloadK * 254) : 0);
-  d.setUint8(o + 15, clamp(Math.round(e.y * 20), 0, 255)); d.setUint8(o + 16, ang8(e.md)); d.setUint8(o + 17, e.cov | (e.sd < 0 ? 4 : 0) | (e.roll > 0 ? 8 : 0) | (e.air ? 16 : 0) | (e.blind ? 32 : 0) | ((e.mk || 0) << 6)); d.setUint8(o + 18, ang8(e.ca)); d.setUint16(o + 19, e.car ? e.car | (e.seat << 12) : 0); d.setUint8(o + 21, e.cov || e.mk ? clamp(Math.round(e.ch * 50), 0, 255) : 0);
+  d.setUint8(o + 15, clamp(Math.round((e.y + LOW) * 20), 0, 255)); d.setUint8(o + 16, ang8(e.md)); d.setUint8(o + 17, e.cov | (e.sd < 0 ? 4 : 0) | (e.roll > 0 ? 8 : 0) | (e.air ? 16 : 0) | (e.blind ? 32 : 0) | ((e.mk || 0) << 6)); d.setUint8(o + 18, ang8(e.ca)); d.setUint16(o + 19, e.car ? e.car | (e.seat << 12) : 0); d.setUint8(o + 21, e.cov || e.mk ? clamp(Math.round(e.ch * 50), 0, 255) : 0);
 }
 export function readEnt(d, o) {
   const cw = d.getUint8(o + 11), r = d.getUint8(o + 14), m = d.getUint8(o + 17), c = d.getUint16(o + 19);
   return { id: d.getUint16(o), x: d.getInt16(o + 2) / 64, z: d.getInt16(o + 4) / 64, yaw: d.getUint16(o + 6) / 65535 * TAU, pitch: d.getInt8(o + 8) / 100, speed: d.getUint8(o + 9) / 25, ph: d.getUint8(o + 10) / 255 * TAU, cap: CAPS[cw & 15], xf: cw >> 4, wid: d.getUint8(o + 22), sl: d.getUint8(o + 23), flags: d.getUint16(o + 12), reloadK: r ? (r - 1) / 254 : -1,
-    y: d.getUint8(o + 15) / 20, md: d.getUint8(o + 16) / 256 * TAU, cov: (m & 3) % 3, x3: (m & 3) === 3, sd: m & 4 ? -1 : 1, rolling: !!(m & 8), air: !!(m & 16), blind: !!(m & 32), mk: m >> 6, ch: d.getUint8(o + 21) / 50, ca: d.getUint8(o + 18) / 256 * TAU, car: c & 4095, seat: c >> 12 };
+    y: d.getUint8(o + 15) / 20 - LOW, md: d.getUint8(o + 16) / 256 * TAU, cov: (m & 3) % 3, x3: (m & 3) === 3, sd: m & 4 ? -1 : 1, rolling: !!(m & 8), air: !!(m & 16), blind: !!(m & 32), mk: m >> 6, ch: d.getUint8(o + 21) / 50, ca: d.getUint8(o + 18) / 256 * TAU, car: c & 4095, seat: c >> 12 };
 }
 const MOVE = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'aim', 'ca', 'et', 'pk', 'roll', 'ra', 'tap', 'tt', 'tb', 'sh', 'ch', 'mt', 'mk', 'mh', 'nt', 'ox', 'oy', 'oz', 'tx', 'ty', 'tz'], ML = MOVE.length * 4;
 const DRIVE = ['x', 'z', 'yaw', 'vx', 'vz', 'w', 'st', 'ro', 'rv', 'pull', 'tune'];
