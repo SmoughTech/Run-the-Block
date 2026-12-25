@@ -3,7 +3,7 @@ import { BTN, clamp } from './config.js';
 import { isCrate } from './frontgame.js';
 import { collide, roomOf, depthIn } from './city.js';
 import { WAR } from './mode.js';
-import { cameraAt } from './move.js';
+import { cameraAt, noClimb, STEEP_CAR } from './move.js';
 import { SEATS, rollH, MODELS, STOCK, shapeOf } from './carshape.js';
 export const over = (c) => Math.abs(c.ro) > 0.6; // no longer on its wheels
 const TAU = Math.PI * 2;
@@ -71,7 +71,7 @@ export function stepCar(c, b, dt) {
     if (Math.abs(u) > 12.5) c.rv -= Math.sign(u) * (Math.abs(u) - 10) * 4.5 * dt; // the tyres dig in and it trips over them
   }
   tumble(c, turn, dt);
-  c.vx = fx * v + lx * u; c.vz = fz * v + lz * u; c.yaw += c.w * dt; c.x += c.vx * dt; c.z += c.vz * dt;
+  c.vx = fx * v + lx * u; c.vz = fz * v + lz * u; c.yaw += c.w * dt; { const ox = c.x, oz = c.z; c.x += c.vx * dt; c.z += c.vz * dt; if (WAR && noClimb(c, ox, oz, STEEP_CAR)) { c.vx = (c.x - ox) / dt; c.vz = (c.z - oz) / dt; } }
   // three circles along its length against everything solid
   let knock = null; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), R = M.hw + 0.01, E = M.hl - 0.91;
   for (const o of E > 1.6 ? [E, -E, E / 3, -E / 3] : [E, -E, 0]) {

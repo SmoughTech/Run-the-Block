@@ -39,12 +39,12 @@ export const onBridge = (x, z) => BRIDGES.some((b) => Math.abs(z - b) < RW / 2 +
 
 // ---- heights. Hills, as [u, v, how wide, how high]: the fortress, the knolls the bunkers are on, and the mountains behind
 export const FORT = [385, 290];
-const HILLS = [[FORT[0], FORT[1], 112, 34], [276, 150, 52, 9], [276, -150, 56, 12], [174, -300, 50, 10], [104, 300, 38, 4], [140, 150, 46, 5], [140, -150, 46, 5], [420, 120, 60, 8], [400, -170, 64, 11], [455, -20, 95, 16], [470, -330, 120, 26], [250, 420, 90, 12]];
+const HILLS = [[FORT[0], FORT[1], 112, 34], [276, 150, 52, 9], [276, -150, 56, 12], [174, -300, 50, 10], [104, 300, 38, 4], [152, 150, 46, 3], [152, -150, 46, 3], [420, 120, 60, 8], [400, -170, 64, 11], [455, -20, 95, 16], [470, -330, 120, 26], [250, 420, 90, 12]];
 const hills = (x, z) => { let h = 0; for (const [a, b, r, q] of HILLS) for (const s of [-1, 1]) { const t = 1 - ((x - s * a) ** 2 + (z - s * b) ** 2) / (r * r * 5); if (t > 0) h += q * t * t * t; } return h; };
 // the broad shape of the country, which is what a road follows: low by the water, higher the further from it
 const calm = (x, z) => { const D = riverD(x, z), T = townU(z); return 3.4 + 7 * ss(118, 250, D) + 9 * ss(250, 440, D) + hills(x, z) * ss(T + 2, T + 40, Math.abs(x)); }; // the town is level
 // [u, v, how far it is level, how much higher or lower than the country round it]
-const LEVEL = [[FORT[0], FORT[1], 47], [240, 342, 33], [178, 331, 33], [420, 120, 18], [400, -170, 18], [276, 150, 24], [276, -150, 24], [174, -300, 22], [104, 300, 20], [207, 0, 24], [140, 150, 22, 5.5], [140, -150, 22, 6.5], [42, 262, 15, -9]];
+const LEVEL = [[FORT[0], FORT[1], 47], [240, 342, 33], [178, 331, 33], [420, 120, 18], [400, -170, 18], [276, 150, 24], [276, -150, 24], [174, -300, 22], [104, 300, 20], [207, 0, 24], [152, 150, 16, 2.5], [152, -150, 16, 3], [42, 262, 15, -9]];
 const PADS = []; for (const [u, v, r, up = 0] of LEVEL) for (const s of [-1, 1]) PADS.push([s * u, s * v, r, up < 0 ? 1.7 : Math.max(2.2, calm(u, v)) + up]);
 function wild(x, z, c, D) { // and what lies on top of it
   const u = Math.abs(x), out = ss(44, 74, D), rear = ss(225, 290, u), high = ss(118, 136, u) * (1 - ss(150, 170, u)) * (1 - ss(190, 230, Math.abs(z))), p = sn(x / 58 + 9, z / 58 + 4, 2), steep = ss(30, 46, c);
@@ -55,7 +55,7 @@ function height(x, z) {
   h = mix(c, h, ss(30, 46, Math.abs(u - 20 - lineU(v)))); // the line the trenches are dug along
   for (const [a, b, r, f] of PADS) { const d = Math.hypot(x - a, z - b); if (d < r + 30) h = mix(f, h, ss(r, r + 30, d)); }
   if (rd < 18) { let t = c; for (const [a, b, r, f] of PADS) { const d = Math.hypot(x - a, z - b); if (d < r + 46) t = mix(f, t, ss(r - 4, r + 46, d)); } h = mix(t, h, ss(0.8, 18, rd)); }
-  if (u < T + 8) h = mix(c, h, ss(T + 2, T + 8, u)); // nothing that was levelled outside the town tilts a street in it
+  if (u < T + 30) h = mix(c, h, ss(T + 2, T + 30, u)); // nothing that was levelled outside the town tilts a street in it
   const w = waterD(x, z), R = mix(11, 3.4, T / TOWN); if (w < R && !onBridge(x, z)) { const ford = FORDS.some((f) => Math.abs(z - f) < 5), bed = WL - (ford ? 0.3 : 1.05) * (1 - ss(-4, 0, w)) - 0.05, bank = WL + Math.max(0, w) * 0.18 + 0.02 * w * w; h = w < 0 ? bed : Math.min(h, mix(bank, Math.max(bank, h), ss(R * 0.55, R, w))); } // a quay wall in the town, and a bank outside it
   const e = Math.max(u - 489, Math.abs(z) - 389); if (e > 0 && w > 6) { const k = ss(0, 26, e) * ss(4, 26, w); h += k * (18 + 34 * sn(x / 34, z / 34, 3)) + Math.max(0, e - 16) * 0.4 * ss(4, 26, w); } return h; // the sides of the valley
 }
@@ -63,3 +63,5 @@ const mid = (NX - 1) / 2; for (let j = 0; j < NZ; j++) for (let i = mid; i < NX;
 export const landAt = (x, z) => { const a = clamp((x - X0) / Q, 0, NX - 1.001), b = clamp((z - Z0) / Q, 0, NZ - 1.001), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * NX + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + NX] * (1 - u) + H[k + NX + 1] * u) * v; };
 export const wetAt = (x, z) => Math.max(0, WL - landAt(x, z)); // how deep the water is
 let top = 0; for (const h of H) if (h > top) top = h; export const TOP = top;
+// Whatever is built square (a pillbox, a dugout) gets level ground to stand on: r metres round x, z take the height at the middle, easing back to the hillside over the next b.
+export function levelPad(x, z, r, b = 6) { const c = landAt(x, z), R = r + b; for (let j = Math.max(0, Math.floor((z - R - Z0) / Q)); j <= Math.min(NZ - 1, Math.ceil((z + R - Z0) / Q)); j++) for (let i = Math.max(0, Math.floor((x - R - X0) / Q)); i <= Math.min(NX - 1, Math.ceil((x + R - X0) / Q)); i++) { const d = Math.hypot(X0 + i * Q - x, Z0 + j * Q - z); if (d < R) { const t = Math.min(1, Math.max(0, (d - r) / b)), k = t * t * (3 - 2 * t); H[j * NX + i] = c + (H[j * NX + i] - c) * k; } } }

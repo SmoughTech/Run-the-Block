@@ -14,7 +14,7 @@ import { groundY } from './lift.js';
 import { shift } from '../shared/city.js';
 import { ducked, tucked, ROLL_T, overNow, newMove, copyMove, stepMove, cameraAt, eyeHeight, shotSpread, isSprint, canUseGun, clampPitch, gunHeight, blindMode, blindTop, BLIND_SPREAD, WILD, bloomAfter, bloomRest } from '../shared/move.js';
 import { scene, camera, vcMat, updateWorld, render, tintShop, setBeam, setQuality, renderer } from './world.js';
-import { live, take, putBack, here, turnUp, gone, renew, wheelOn, leanWheels, marked, clearCars, sampleCar, updateCars, cullCars, carHit, hitCar, blowCar, fireAt } from './cars.js';
+import { live, take, putBack, here, turnUp, gone, renew, wheelOn, leanWheels, marked, clearCars, sampleCar, updateCars, cullCars, carHit, hitCar, blowCar, fireAt, dressCars, sheetOf } from './cars.js';
 import { fireNear, badge, gateState, updateGates, setFlag, updateFront, artillery } from './place.js';
 import { WAR } from '../shared/mode.js';
 import { dressMine, undressMine } from './mine.js';
@@ -216,16 +216,16 @@ function aimMine(p, dt) {
   t = Math.max(t, near); aimInv += (1 / (t - c.dist) - aimInv) * Math.min(1, dt * 22); const d = c.dist + 1 / aimInv; (p.aimAt ||= new THREE.Vector3()).set(c.x + c.dx * d, c.y + c.dy * d, c.z + c.dz * d); p.aimAt.y += shift(c.x, c.z, p.aimAt.x, p.aimAt.z);
 }
 // ---- at the front you look out of your own eyes. The gun is placed by where they look, so they come first
-const was = { car: 0, yaw: 0, pitch: 0, L: null, ly: 0, turn: 0 }, slip = new THREE.Vector3(), seen = new THREE.Vector3();
+const _tv = new THREE.Vector3(), _tq = new THREE.Quaternion(), was = { car: 0, yaw: 0, pitch: 0, L: null, ly: 0, turn: 0 }, slip = new THREE.Vector3(), seen = new THREE.Vector3();
 function eyes(p, dt) {
   const L = p.car ? live.get(p.car - 1) : null, eye = eyeHeight(p.cap, p.flags & F.CROUCH, { ...pred, y: 0 }), W = WEAPONS[S.gun], e = (k) => 1 - Math.exp(-dt * k); p.first(true); cam.third = false; p.eye = (p.eye ?? eye) + (eye - (p.eye ?? eye)) * Math.min(1, dt * (eye < 0.9 ? 4.5 : 10));
   if (p.car !== was.car) { was.car = p.car; if (p.car) was.turn = 0.45; slip.copy(seen); was.slip = true; }
   if (L && was.turn > 0) { was.turn -= dt; S.yaw += angDiff(L.yaw, S.yaw) * e(9); S.pitch += (-0.05 - S.pitch) * e(9); }
   if (L) { seatView(L, p.seat, S.yaw, S.pitch, pred.aim, cam); cam.y += L.up || 0; } else cameraAt(p.x, p.z, S.yaw, S.pitch, pred.aim, p.eye + p.y, cam, 1, undefined, p.y);
   if (was.slip) { was.slip = false; slip.set(slip.x - cam.x, slip.y - cam.y, slip.z - cam.z); if (slip.length() > 6) slip.set(0, 0, 0); } slip.multiplyScalar(1 - e(9)); const go = L || pred.vy ? 0 : clamp(p.speed / 6, 0, 1) * (1 - 0.8 * pred.aim); cam.x += slip.x; cam.y += slip.y + Math.cos(p.ph * 2) * 0.014 * go; cam.z += slip.z; // into a seat he moves, instead of being there at once
-  seen.set(cam.x, cam.y, cam.z); const y = cam.y + groundY(cam.x, cam.z); camera.position.set(cam.x, y, cam.z); camera.up.set(0, 1, 0); _a.set(cam.x + cam.dx, y + cam.dy, cam.z + cam.dz); camera.lookAt(_a);
+  seen.set(cam.x, cam.y, cam.z); const sh = WAR && L ? sheetOf(L) : null; let cx = cam.x, cz = cam.z, y; if (sh) { _tv.set(cam.x - L.x, cam.y - (L.up || 0), cam.z - L.z).applyQuaternion(sh.q); cx = L.x + _tv.x; cz = L.z + _tv.z; y = (L.up || 0) + _tv.y + sh.h; } /* in a car on a hill, his eye is turned with the car */ else y = cam.y + groundY(cam.x, cam.z); camera.position.set(cx, y, cz); camera.up.set(0, 1, 0); _a.set(cx + cam.dx, y + cam.dy, cz + cam.dz); camera.lookAt(_a);
   const f = (p.fp ||= { x: 0, y: 0, z: 0, q: new THREE.Quaternion(), aim: 0, D: 20, wall: 0, lx: 0, ly: 0 }), dy = angDiff(S.yaw, was.yaw) / Math.max(dt, 0.004), dp = (S.pitch - was.pitch) / Math.max(dt, 0.004); was.yaw = S.yaw; was.pitch = S.pitch;
-  f.x = cam.x; f.y = y - groundY(p.x, p.z); f.z = cam.z; f.q.copy(camera.quaternion); f.aim = p.cap === 'stand' || p.cap === 'hop' || p.cap === 'groundfire' ? pred.aim : 0; f.D = 1 / aimInv; f.lx += (clamp(dy * 0.007, -0.03, 0.03) - f.lx) * e(9); f.ly += (clamp(-dp * 0.007, -0.025, 0.025) - f.ly) * e(9); f.wall += (clamp(((W?.long ? 1.0 : 0.72) - (S.ahead ?? 9)) / 0.45, 0, 1) - f.wall) * e(12);
+  f.x = cam.x; f.y = sh ? cam.y : y - groundY(p.x, p.z); f.z = cam.z; f.q.copy(camera.quaternion); if (sh) f.q.premultiply(_tq.copy(sh.q).invert()); f.aim = p.cap === 'stand' || p.cap === 'hop' || p.cap === 'groundfire' ? pred.aim : 0; f.D = 1 / aimInv; f.lx += (clamp(dy * 0.007, -0.03, 0.03) - f.lx) * e(9); f.ly += (clamp(-dp * 0.007, -0.025, 0.025) - f.ly) * e(9); f.wall += (clamp(((W?.long ? 1.0 : 0.72) - (S.ahead ?? 9)) / 0.45, 0, 1) - f.wall) * e(12);
 }
 const UNSEEN = { floored: 1, rising: 1, out: 1, helpless: 1, dead: 1 };
 function blockedMark(p) {
@@ -237,7 +237,7 @@ function frame(t) {
   requestAnimationFrame(frame);
   // never draw faster than asked, and slow down behind menus or when another window is in use
   const max = +$('fps').value, rest = (busy() && screen !== 'intro' && screen !== 'menu') || !document.hasFocus() ? Math.min(max || 30, 30) : max; if (rest) { if (t < due - 1) return; due = Math.max(due + 1000 / rest, t); }
-  const dt = Math.min(0.1, (t - last) / 1000); last = t; step(dt); { const p = WAR && S.alive && people.get(myId); if (p?.fp && !p.hide) dressMine(p.rig.root, p.x, p.z); render(); undressMine(); }
+  const dt = Math.min(0.1, (t - last) / 1000); last = t; step(dt); if (WAR) { dressCars(camera.position.x, camera.position.z); for (const p of people.values()) p.dress(camera.position.x, camera.position.z); } render(); undressMine();
 }
 function step(dt) {
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05; const ms = now(); acc += dt; if (S.alive && myId) { let n = 0; while (acc >= DT && n++ < 6) { acc -= DT; command(); } if (acc > DT) acc = 0; } else acc = 0; S.hurtFlash -= dt; if (swing.p || swing.y) { const k = Math.min(1, dt * 2.4), a = swing.p * k, b = swing.y * k; swing.p -= a; swing.y -= b; S.pitch = clampPitch(S.pitch - a * 0.8); S.yaw -= b * 0.8; if (Math.abs(swing.p) + Math.abs(swing.y) < 1e-4) swing.p = swing.y = 0; }

@@ -2,7 +2,7 @@
 import { nextPlace } from './hang.js';
 import { WEAPONS, FAC, angDiff, clamp } from '../shared/config.js';
 import { streetPoint, los2D, cast3D, collide, HEX_R, spot, roomSpot, roomOf, ROOM } from '../shared/city.js';
-import { going, footing } from '../shared/move.js';
+import { going, footing, noClimb } from '../shared/move.js';
 import { phaseStep } from '../shared/rig.js';
 import { BASE_R } from '../shared/config.js';
 import { rand, pick, d2 } from './util.js';
@@ -144,7 +144,7 @@ export function updateAI(g, n, dt) {
   const strafing = face !== null && want; if (want && face === null) face = Math.atan2(want.x, want.z); if (n.dazed > 0 && want) face += Math.sin(n.t * 1.9) * 0.7;
   let dy = 0; if (face !== null && cap !== 'floored' && cap !== 'out') { dy = angDiff(face, n.yaw); const turn = cap === 'stand' ? 7 : cap === 'hop' ? 3.2 : 2; n.yaw += clamp(dy, -turn * dt, turn * dt); }
   const ox = n.x, oz = n.z; if (riding) { n.speed = 0; } else if (strafing) { n.x += want.x * n.speed * dt; n.z += want.z * n.speed * dt; } else if (want) { const al = Math.max(0, Math.cos(dy)); n.x += Math.sin(n.yaw) * n.speed * al * dt; n.z += Math.cos(n.yaw) * n.speed * al * dt; }
-  if (!riding) { n.x += n.kx * dt; n.z += n.kz * dt; const f = Math.max(0, 1 - dt * 7); n.kx *= f; n.kz *= f; collide(n, 0.36); if (WAR && !n.fl) { footing(n, Math.hypot(n.x - ox, n.z - oz), want ? n.speed : 0, dt); } n.vx = (n.x - ox) / dt; n.vz = (n.z - oz) / dt; if (n.speed > 0.2 && Math.hypot(n.vx, n.vz) > 0.3) n.md = Math.atan2(n.vx, n.vz) - n.yaw; }
+  if (!riding) { n.x += n.kx * dt; n.z += n.kz * dt; const f = Math.max(0, 1 - dt * 7); n.kx *= f; n.kz *= f; collide(n, 0.36); if (WAR && Math.abs(n.y || 0) < 0.3) noClimb(n, ox, oz); if (WAR && !n.fl) { footing(n, Math.hypot(n.x - ox, n.z - oz), want ? n.speed : 0, dt); } n.vx = (n.x - ox) / dt; n.vz = (n.z - oz) / dt; if (n.speed > 0.2 && Math.hypot(n.vx, n.vz) > 0.3) n.md = Math.atan2(n.vx, n.vz) - n.yaw; }
   if (want && v > 1 && Math.abs(dy) < 0.5 && n.dodgeT <= 0) { n.stuckT = Math.hypot(n.x - ox, n.z - oz) < v * dt * 0.25 ? n.stuckT + dt : 0; if (n.stuckT > 0.6) { n.stuckT = 0; n.dodgeT = 0.8; n.dodge = pick([-1, 1]); } }
   if (WAR) n.crouch = cap === 'stand' && n.speed < 0.4 && !n.crate && (n.reloadT > 0 || (n.guard && !t));
   // ---- trigger

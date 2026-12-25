@@ -5,8 +5,8 @@ import { WAR } from '../shared/mode.js';
 import { land } from '../shared/city.js';
 export const groundY = WAR ? (x, z) => land.at(x, z) : () => 0;
 if (WAR) {
-  const L = await import('../shared/land.js'), half = new Uint16Array(L.H.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(L.H[i]);
-  const t = new THREE.DataTexture(half, L.NX, L.NZ, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; const c = THREE.ShaderChunk, f = (n) => n.toFixed(1), u = { value: t };
+  const L = await import('../shared/land.js'), fine = !!document.createElement('canvas').getContext('webgl2')?.getExtension('OES_texture_float_linear'), half = fine ? new Float32Array(L.H) : new Uint16Array(L.H.length); if (!fine) for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(L.H[i]); // whole numbers of 32 bits where the card can blend them: at 16, ground 40 m up comes in steps of 3 cm
+  const t = new THREE.DataTexture(half, L.NX, L.NZ, THREE.RedFormat, fine ? THREE.FloatType : THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; const c = THREE.ShaderChunk, f = (n) => n.toFixed(1), u = { value: t };
   c.common += `\n#ifndef LIFT\n#define LIFT\nuniform sampler2D uLand;\nfloat landLift(vec2 p) { return texture2D(uLand, (p - vec2(${f(L.X0)}, ${f(L.Z0)})) / ${f(L.Q)} / vec2(${f(L.NX)}, ${f(L.NZ)}) + 0.5 / vec2(${f(L.NX)}, ${f(L.NZ)})).r; }\n#endif\n`;
   const put = (k, a, b) => { if (!c[k].includes(a)) throw new Error('lift: ' + k); c[k] = c[k].replace(a, b); };
   put('project_vertex', 'mvPosition = modelViewMatrix * mvPosition;', 'mvPosition = modelMatrix * mvPosition; mvPosition.y += landLift(mvPosition.xz); mvPosition = viewMatrix * mvPosition;');

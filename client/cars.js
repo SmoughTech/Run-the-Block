@@ -2,6 +2,8 @@
 // taken becomes a body on four wheels, with glass you can see the people through.
 import { paved } from '../shared/city.js';
 import * as THREE from 'three';
+import { groundY } from './lift.js';
+import { dressMine, tiltMine, slopeQ } from './mine.js';
 import * as C from '../shared/city.js';
 import { angDiff, clamp } from '../shared/config.js';
 import { newCar, shapeOf } from '../shared/car.js';
@@ -95,6 +97,10 @@ export const wheelOn = (i, w) => { const L = live.get(i); if (L) { sound(L, [w])
 export const clearCars = () => { for (const i of [...live.keys()]) putBack(i); };
 export function sampleCar(ms, e) { const L = take(e.i); if (!L) return; const b = L.buf; if (b.length && ms <= b[b.length - 1].ms) return; e.ms = ms; b.push(e); if (b.length > 14) b.shift(); if (!L.mine) { L.m.x = e.x; L.m.z = e.z; L.m.yaw = e.yaw; L.m.vx = Math.sin(e.yaw) * e.v; L.m.vz = Math.cos(e.yaw) * e.v; } L.m.hp = e.hp; L.m.ty = e.ty; L.m.eng = e.eng; if (!L.mine) L.m.ro = e.ro; }
 const spring = (L, k, v, to, stiff, damp, dt) => { L[v] += ((to - L[k]) * stiff - L[v] * damp) * dt; L[k] += L[v] * dt; };
+// On the hills a car keeps its shape and sits on the slope: the ground under it is taken as flat (mine.js) and the whole car turned to it.
+// sheetOf: the height under the middle of a car and the turn that lays it on the ground its wheels are on.
+export function sheetOf(L) { const s = Math.sin(L.yaw), c = Math.cos(L.yaw), G = (a, b) => groundY(L.x + a * c + b * s, L.z - a * s + b * c), f1 = G(0, 1.4), f0 = G(0, -1.4), r1 = G(0.8, 0), r0 = G(-0.8, 0), f = (f1 - f0) / 2.8, r = (r1 - r0) / 1.6; let gx = r * c + f * s, gz = -r * s + f * c; const l = Math.hypot(gx, gz); if (l > 1) { gx /= l; gz /= l; } const o = (L.sheet ||= { h: 0, q: new THREE.Quaternion() }); o.h = (f1 + f0 + r1 + r0) / 4; slopeQ(gx, gz, o.q); return o; }
+export function dressCars(cx, cz) { for (const L of live.values()) { if (!L.g.parent || !L.g.visible || Math.hypot(L.x - cx, L.z - cz) > 170) { L.sheet = null; continue; } const o = sheetOf(L); dressMine(L.g, L.x, L.z, o.h, 0, 0, L); tiltMine(L.g, o.q, L.x, L.up || 0, L.z); } }
 export function updateCars(dt, ms, cam, S0 = -1) { // S0: the car you are in
   const engines = []; let near = 99; updateJunk(dt); updateWheels(dt); for (const L of live.values()) {
     const b = L.buf; if (b.length) { let i = b.length - 1; while (i > 0 && b[i - 1].ms > ms) i--; const B = b[i], A = b[Math.max(0, i - 1)], k = B.ms > A.ms ? clamp((ms - A.ms) / (B.ms - A.ms), 0, 1.25) : 1; L.hp = B.hp; L.fl = B.fl; L.newTy = B.ty; if (!L.mine) { L.x = A.x + (B.x - A.x) * k; L.z = A.z + (B.z - A.z) * k; L.yaw = A.yaw + angDiff(B.yaw, A.yaw) * k; L.v = A.v + (B.v - A.v) * k; L.st = A.st + (B.st - A.st) * k; L.on = !!B.eng; L.brake = B.brake; L.hand = B.hand; L.ro = A.ro + angDiff(B.ro, A.ro) * k; } L.fire = B.fire; }

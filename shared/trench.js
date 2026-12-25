@@ -1,7 +1,7 @@
 // What has been dug at the front. A trench is a row of lanes, each a line with a width and a depth at either end; a room is a
 // rectangle. Anybody down there is below the ground: his height is less than nothing. The walls are wherever the digging stops.
 import { clamp } from './config.js';
-import { warp } from './land.js';
+import { warp, levelPad } from './land.js';
 export const DEEP = 1.55, STEP_UP = 0.95, lanes = [], rooms = [], pits = [], posts = [], nests = [], dugouts = [], covers = []; // posts: places on the firing step
 let seed = 1917; const sr = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, srr = (a, b) => a + sr() * (b - a);
 const dig = []; // one side's, as [u0, v0, u1, v1, half width, depth, depth at the far end, firing step on the side toward the enemy]
@@ -74,3 +74,5 @@ export function outline(size = 0.6) {
   for (const r of rooms) { const X = r.hx, Z = r.hz, c = [[-X, -Z], [X, -Z], [X, Z], [-X, Z]]; for (let i = 0; i < 4; i++) { const [a, b] = c[i], [e, f] = c[(i + 1) % 4]; edge(r.x + a, r.z + b, r.x + e, r.z + f, r, () => r.d); } }
   return out;
 }
+// level ground under every dug room and dugout, so that what is built over them stands square (done once, as the map is read)
+for (const r of [...rooms].sort((a, b) => Math.abs(a.x) - Math.abs(b.x) || Math.abs(a.z) - Math.abs(b.z))) levelPad(r.x, r.z, Math.hypot(r.hx, r.hz) + 1.2);

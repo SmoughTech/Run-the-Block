@@ -62,6 +62,10 @@ export function footing(n, got, v, dt) {
   n.y = f > n.y ? Math.min(f, n.y + 4 * dt) : Math.max(f, n.y - 6 * dt);
 }
 // how fast the ground lets anybody go: slower uphill, and slower through water
+// Ground steeper than this (1 is 45 degrees) cannot be walked up, and a car gives up sooner: whatever was gained uphill on it is taken back.
+// o: who or what moved. ox, oz: where it was before.
+export const STEEP = 1, STEEP_CAR = 0.8;
+export function noClimb(o, ox, oz, lim = STEEP) { if (!land.on) return false; const d = 0.5, gx = land.at(o.x + d, o.z) - land.at(o.x - d, o.z), gz = land.at(o.x, o.z + d) - land.at(o.x, o.z - d), g = Math.hypot(gx, gz); if (g < lim) return false; const ux = gx / g, uz = gz / g, up = (o.x - ox) * ux + (o.z - oz) * uz; if (up <= 0) return false; o.x -= up * ux; o.z -= up * uz; return true; }
 export const going = (x, z, dx, dz) => { const up = land.at(x + dx * 1.2, z + dz * 1.2) - land.at(x, z), w = land.wet(x, z); return (up > 0 ? 1 / (1 + up * 0.75) : 1) * (1 - 0.5 * clamp(w / 0.8, 0, 1)); };
 // c: { b, yaw }  body: { cap, slow, armed, busy }
 export function stepMove(s, c, body, dt) {
@@ -104,7 +108,7 @@ export function stepMove(s, c, body, dt) {
     s.roll = s.roll - dt; const v = (4.4 + 3.6 * Math.min(1, Math.max(0, s.roll / ROLL_T * 2.2 - 0.5))) * Math.max(0.6, body.slow); s.vx = Math.sin(s.ra) * v; s.vz = Math.cos(s.ra) * v; if (s.roll <= 0) s.roll = -ROLL_REST;
   } else if (s.cov) hug(s, mx, mz, l > 0, aiming, body.slow, dt);
   else { const k = Math.min(1, dt * (ground ? (cap === 'floored' ? 3.2 : l > 0 ? 9.5 : 12) : cap === 'floored' ? 0.6 : 2.2)); s.vx += (mx * top - s.vx) * k; s.vz += (mz * top - s.vz) * k; }
-  s.x += s.vx * dt; s.z += s.vz * dt; collide(s, 0.38);
+  const ox = s.x, oz = s.z; s.x += s.vx * dt; s.z += s.vz * dt; collide(s, 0.38); if (land.on && Math.abs(s.y) < 0.3 && noClimb(s, ox, oz)) { s.vx = (s.x - ox) / dt; s.vz = (s.z - oz) / dt; }
   if (!ground || s.vy > 0) { s.vy -= GRAVITY * dt; s.y += s.vy * dt; }
   const g = groundAt(s.x, s.z, s.y); if (s.vy <= 0 && s.y <= g + 0.02) { s.y = g; s.vy = 0; } else if (ground && s.vy === 0 && s.y - g < 0.34) s.y = g; /* down stairs */ else if (s.vy === 0) s.vy = -0.01;
   s.aim += ((aiming ? 1 : 0) - s.aim) * Math.min(1, dt * 11);
