@@ -24,6 +24,7 @@ import { leave } from './party.js';
 import { deal, setUp, useLab, nearLab } from './labs.js';
 import { jit } from './turf.js';
 import { WAR } from '../shared/mode.js';
+import { usePlane } from './planes.js';
 import { CRATES, CRATE_OF, START_VALOR, HELM_HP } from '../shared/frontgame.js';
 import { buyFront, deposit, canStart, startAt, storeAt } from './front.js';
 const cam = {};
@@ -91,7 +92,7 @@ export class Human {
   reload() { const a = this.actor, o = a && this.owned[a.weapon]; if (!o || a.dead || a.reloadT > 0 || this.res(a.weapon) <= 0 || o.mag >= this.mag(a.weapon)) return; a.reloadT = this.reloadTime(a.weapon); this.dirty = true; }
   reloadTime(w) { const a = this.actor; return WEAPONS[w].reload * (a.leftOK && a.rightOK && !a.drag ? 1 : 1.8) * (this.up.hands ? 0.67 : 1) * (1 - this.st('reload')); }
   grab() { const a = this.actor; if (a?.crate) { this.setDown(); return; } if (!a || a.dead || a.car || this.g.time - (this.grabAt || -9) < 0.3) return; this.grabAt = this.g.time; const had = !!a.drag, why = grab(this.g, a) || (!had && !a.drag ? grapple(this, this.lastB) : null); if (why) this.say(why, 'warn'); }
-  car() { const a = this.actor; if (!a || a.dead || a.crate || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
+  car() { const a = this.actor; if (!a || a.dead || a.crate || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (WAR && usePlane(this)) return; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
   take() {
     const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!useLab(this)) pickPocket(this); return; } this.collect(p);
   }
@@ -146,7 +147,7 @@ export class Human {
     if (a.riseT > 0 && a.cap === 'rising') { a.riseT -= DT; if (a.riseT <= 0) { a.onFloor = false; a.floorMode = null; } }
     if (a.crate && (a.cap !== 'stand' || !a.leftOK || !a.rightOK)) this.setDown();
     let n = 0; while (this.cmds.length && this.tokens >= 1 && n++ < 4 && !a.dead) { this.tokens--; this.command(this.cmds.shift()); }
-    if (!n && !a.car) { a.speed *= 0.8; a.vx *= 0.8; a.vz *= 0.8; if (a.y > 0 || a.vy || a.mt > 0) stepMove(a, { b: a.pb, yaw: a.yaw }, this.body(), DT); }
+    if (!n && !a.car && !a.fly) { a.speed *= 0.8; a.vx *= 0.8; a.vz *= 0.8; if (a.y > 0 || a.vy || a.mt > 0) stepMove(a, { b: a.pb, yaw: a.yaw }, this.body(), DT); }
     if (a.bag && !a.dead) g.bankBag(a); if (!a.dead && g.tickN % 8 === 0) { this.powers(); buffs(this); } if (this.job) jobTick(this);
     a.kx *= 0.7; a.kz *= 0.7;
   }
@@ -158,7 +159,7 @@ export class Human {
   body() { const a = this.actor; return { cap: a.cap, slow: this.slow(), armed: !!a.weapon, busy: a.busy || !!a.drag || !!a.crate || a.stomp > 0 }; }
   slow() { const a = this.actor; if (a.dragger || a.stomp > 0 || a.stomped > 0 || a.held > 0) return 0; return Math.round(100 * (a.act === 'fly' && this.fight?.done ? 0.1 : moveSlow(a.act)) * (this.up.shoes ? 1.08 : 1) * (1 + this.st('speed')) * (WEAPONS[a.weapon]?.slow || 1) * (this.heavy && a.vest > 0 && !this.fx.has('stride') ? 0.93 : 1) * (a.riot && !this.fx.has('stride') ? 0.85 : 1) * (this.buff.amph ? 1.18 : this.buff.crash ? 0.8 : 1) * (this.buff.mix ? 1.12 : 1) * (this.buff.weed ? 0.96 : 1) * (a.bag && !this.fx.has('haul') ? 0.93 : 1) * (a.crate ? 0.8 : 1) * (a.drag && !this.fx.has('rush') ? 0.48 : 1) * (a.blood < 60 && !this.buff.pain ? 0.8 : 1) * ((a.w.gut || a.w.heart) && !this.buff.pain ? 0.6 : 1) * (a.stun > 0 ? 0.6 : 1) * (a.busy ? 0.35 : 1) * (a.w.lungs ? 0.6 : 1)) / 100; }
   command(c) {
-    const g = this.g, a = this.actor, b = c.b, pressed = b & ~this.lastB; this.lastB = b; this.ack = c.seq; a.yaw = c.yaw; a.pitch = c.pitch; if (a.car) a.crouch = false;
+    const g = this.g, a = this.actor, b = c.b, pressed = b & ~this.lastB; this.lastB = b; this.ack = c.seq; a.yaw = c.yaw; a.pitch = c.pitch; if (a.fly) { a.fly.in = { b, yaw: c.yaw, pitch: c.pitch }; return; } /* his plane has the rest */ if (a.car) a.crouch = false;
     const st = bodyState(a), aimDown = !!(b & BTN.AIM); if (!st.canStand) { a.floorMode = aimDown && a.weapon ? 'fire' : 'crawl'; } refreshCap(a);
     if (a.weapon && (a.cap === 'helpless' || a.cap === 'out')) dropGun(g, a);
     if (a.car && !a.loaded && a.cap !== 'stand' && a.cap !== 'hop') g.cars.leave(a);

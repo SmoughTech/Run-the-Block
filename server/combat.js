@@ -75,6 +75,8 @@ function arc(g, shooter, o, d, W, k, ms) {
   }
   res.flesh = flesh; return res;
 }
+// one round from a gun that is not in anybody's hands (a plane's): where it ended
+export function strafe(g, shooter, o, d, W) { mark.n = 0; return arc(g, shooter, o, d, W, 1, 0).end; }
 // fires one round (or one shell) from o toward dir
 export function fire(g, shooter, o, dir, spread, k, ms) {
   mark.n = 0;

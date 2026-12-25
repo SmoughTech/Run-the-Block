@@ -26,6 +26,7 @@ import { Cars } from './cars.js';
 import { Casino } from './casino.js';
 import { WAR } from '../shared/mode.js';
 import { START_VALOR, VALOR_K, WIN_HOLD_F, CRATES } from '../shared/frontgame.js';
+import { planesReset, planesTick } from './planes.js';
 import { frontReset, frontTick, director as army, shellTick, held, needF, saveFront, restoreFront, storeWire } from './front.js';
 
 export class Game {
@@ -100,7 +101,7 @@ export class Game {
   reset() {
     for (const t of this.things) this.all(['tx', t.id]); this.things = []; this.zones = []; clearLabs(this);
     this.cars.reset(); resetGates(this); for (const a of this.actors) a.gone = true; this.actors.length = 0; this.byId.clear(); for (const p of [...this.pickups]) this.takePickup(p); this.gang = { A: { money: 150, last: -99, lastBuy: -99, taken: 0 }, B: { money: 150, last: -99, lastBuy: -99, taken: 0 } }; this.lastCop = -99; this.tileT = 0; this.cmdT = 1; this.civT = 0; this.wageT = 60;
-    if (WAR) { frontReset(this); return; }
+    if (WAR) { frontReset(this); planesReset(this); return; }
     for (const t of this.biz) { Object.assign(t, { prog: 0, lockT: 0, heat: 0, calmT: 0, called: false, warned: false, contested: false, present: null, men: null, safe: 0, bagT: rand(20, 60) }); setOwner(this, t, null); } for (const f of ['A', 'B', 'P']) Object.assign(this.hq[f], { owner: f, lockT: 0, heat: 0, prog: 0 });
     for (const f of ['A', 'B']) for (let i = 0; i < CREW_MIN; i++) setOrder(this.spawnAI(f, jit(this.hq[f], 6), 'pistol'), 'patrol', this.hq[f]); for (let i = 0; i < 6; i++) setOrder(this.spawnAI('P', jit(this.hq.P, 6), i < 5 ? 'pistol' : 'shotgun'), 'patrol', this.hq.P); this.hangAt = { A: 0, B: 0 }; hangStart(this);
   }
@@ -114,7 +115,7 @@ export class Game {
     this.time += DT; this.tickN++; const A = this.actors; for (const h of this.humans.values()) h.tick();
     for (const a of A) { hurtTimers(this, a, DT); if (!a.human) updateAI(this, a, DT); else refreshCap(a); }
     for (let i = 0; i < A.length; i++) { const a = A[i]; if (a.dead || a.car || a.y > 0.5 || a.cap === 'crawl') continue; for (let k = i + 1; k < A.length; k++) { const b = A[k], dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.7 || dx < -0.7 || dz > 0.7 || dz < -0.7 || b.dead || b.car || b.y > 0.5 || (!a.human && !b.human && (a.slip > this.time || b.slip > this.time))) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 0.001) { const s = (0.7 - d) / d * 0.5; if (!a.human) { a.x -= dx * s; a.z -= dz * s; } if (!b.human) { b.x += dx * s; b.z += dz * s; } } } }
-    this.cars.tick(); gatesTick(this, DT); dragTick(this); fightTick(this); flingTick(this); if (WAR) shellTick(this); itemsTick(this); tossTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
+    this.cars.tick(); gatesTick(this, DT); dragTick(this); fightTick(this); flingTick(this); if (WAR) { shellTick(this); planesTick(this, DT); } itemsTick(this); tossTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
     for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.gone) { dropClaim(this, a); if (a.car) { const c = a.car; this.cars.leave(a); if (a.fac === 'C') c.idle = 1e3; } if (a.bag || a.crate) this.dropBag(a); if (a.boss) leaveSquad(this, a); A.splice(i, 1); this.byId.delete(a.id); continue; } const s = snapshotPose(a); s.ms = this.ms; a.hist.push(s); if (a.hist.length > 18) a.hist.shift(); }
   }
   director() {

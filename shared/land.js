@@ -62,6 +62,10 @@ function height(x, z) {
 const mid = (NX - 1) / 2; for (let j = 0; j < NZ; j++) for (let i = mid; i < NX; i++) { const h = height(X0 + i * Q, Z0 + j * Q); H[j * NX + i] = h; H[(NZ - 1 - j) * NX + NX - 1 - i] = h; }
 export const landAt = (x, z) => { const a = clamp((x - X0) / Q, 0, NX - 1.001), b = clamp((z - Z0) / Q, 0, NZ - 1.001), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * NX + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + NX] * (1 - u) + H[k + NX + 1] * u) * v; };
 export const wetAt = (x, z) => Math.max(0, WL - landAt(x, z)); // how deep the water is
+// ---- an airstrip beside each fortress, along the top of its hill: level from end to end, easing back into the hillside round it
+export const STRIP = { u: 448, v0: 256, v1: 340, hw: 10 };
+{ const { u, v0, v1, hw } = STRIP, B = 13; let c = 0, n = 0; for (let v = v0 + 14; v <= v1 - 14; v += 4) { c += landAt(u, v); n++; } c /= n;
+  for (const s of [-1, 1]) for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = s * (X0 + i * Q), b = s * (Z0 + j * Q), d = Math.hypot(Math.max(0, Math.abs(a - u) - hw), Math.max(0, v0 - b, b - v1)); if (d < B) { const t = d / B, k = t * t * (3 - 2 * t); H[j * NX + i] = c + (H[j * NX + i] - c) * k; } } STRIP.y = c; }
 let top = 0; for (const h of H) if (h > top) top = h; export const TOP = top;
 // Whatever is built square (a pillbox, a dugout) gets level ground to stand on: r metres round x, z take the height at the middle, easing back to the hillside over the next b.
 export function levelPad(x, z, r, b = 6) { const c = landAt(x, z), R = r + b; for (let j = Math.max(0, Math.floor((z - R - Z0) / Q)); j <= Math.min(NZ - 1, Math.ceil((z + R - Z0) / Q)); j++) for (let i = Math.max(0, Math.floor((x - R - X0) / Q)); i <= Math.min(NX - 1, Math.ceil((x + R - X0) / Q)); i++) { const d = Math.hypot(X0 + i * Q - x, Z0 + j * Q - z); if (d < R) { const t = Math.min(1, Math.max(0, (d - r) / b)), k = t * t * (3 - 2 * t); H[j * NX + i] = c + (H[j * NX + i] - c) * k; } } }

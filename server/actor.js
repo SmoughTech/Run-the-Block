@@ -107,6 +107,7 @@ export function organHit(g, a, name, part, lp, ld, dir) {
 }
 function setPart(g, a, name, state, dir) { a.parts[name].state = state; g.near(a, ['pt', a.id, partIdx[name], state, r2(dir.x), r2(dir.z)]); if (a.human) a.human.dirty = true; }
 export function damagePart(g, a, name, dmg, dir) {
+  if (a.fly) { a.fly.hp -= dmg; return; } // what hits a pilot hits his plane
   const p = a.parts[name], P = PARTS[name]; if (p.state === 2) return; p.hp -= dmg;
   const label = P.label[0].toUpperCase() + P.label.slice(1);
   if (P.limb) {

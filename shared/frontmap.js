@@ -2,7 +2,7 @@
 // round, so neither has the better ground. u runs from the middle of the town back to a side's own rear, v along the front.
 import { clamp } from './config.js';
 import { MAP, FH, cars, collider, collide, los2D, addLoose, rnd, land } from './solid.js';
-import { RW, roads, nearRoad, landAt, wetAt, waterD, TOP, townU, river, bend, lineU, warp, FORT } from './land.js';
+import { RW, roads, nearRoad, landAt, wetAt, waterD, TOP, townU, river, bend, lineU, warp, FORT, STRIP } from './land.js';
 import { digAt, edgeAt, openAt, wall, outAt, crater, posts, nests, dugouts, covers } from './trench.js';
 import { fbm } from './land.js';
 import { open as building, wall as wallOf, storeys, furnish, sash, FL } from './rooms.js';
@@ -53,7 +53,7 @@ for (const f of ['A', 'B']) {
     for (const e of [-1, 1]) works.push({ k: 'banner', x: s * (U - HU - 2.6), z: s * (V + e * 8), w: 0.1, d: 1.9, h: 9, y0: 4.2, s, fac: f, v: sr(), ghost: true });
     const [x, z] = at(U + 15, V + 8); shell('wall', x, z, 16, 12, 3.4, 0.5, { [s > 0 ? 'w' : 'e']: [[-1.6, 1.6]] }, { s, fac: f }); put('roof', x, z, 17, 13, 3.9, { y0: 3.4, up: true, s, fac: f }); put('stone', x, z, 11, 9, 15, { y0: 3.9, up: true, s, fac: f, keep: 1 }); t.bunker = [x, z];
     for (let k = 0; k < 4; k++) { const [a, b] = at(U + 2 + (k > 1 ? 16 : 0), V - 14 - (k % 2) * 9); put('tent', a, b, 7, 5, 2.6, { s, fac: f }); }
-    t.bay = { x: s * (U - 20), z: s * (V + 17) }; claim(s * U, s * V, 50); t.posts.push({ x: s * (U - HU - 5), z: s * (V + 12), yaw: Math.atan2(-s, 0) }, { x: s * (U - HU - 5), z: s * (V - 12), yaw: Math.atan2(-s, 0) }); }
+    t.bay = { x: s * (U - 20), z: s * (V + 17) }; claim(s * U, s * V, 50); for (let v = STRIP.v0 - 20; v <= STRIP.v1 + 8; v += 12) claim(s * STRIP.u, s * v, 13); /* nothing grows or lies on the airstrip, or just past the end the planes leave by */ works.push({ k: 'strip', x: s * STRIP.u, z: s * (STRIP.v0 + STRIP.v1) / 2, w: STRIP.hw * 2, d: STRIP.v1 - STRIP.v0, h: 0.05, y0: 0, s, fac: f, v: sr(), ghost: true }); t.posts.push({ x: s * (U - HU - 5), z: s * (V + 12), yaw: Math.atan2(-s, 0) }, { x: s * (U - HU - 5), z: s * (V - 12), yaw: Math.atan2(-s, 0) }); }
   // ---- the guns: three pits, near the edge, across from headquarters
   { const t = T('guns')[0]; t.pits = []; for (const [du, dv] of [[4, 10], [20, 0], [4, -12]]) { const [x, z] = at(170 + du, 332 + dv); pit(s, x, z, 9, 9); put('gun', x, z, 1.8, 2.6, 1.5, { s, fac: f, ry: -s * Math.PI / 2 }); claim(x, z, 6); t.pits.push({ x: x + s * 2.6, z, gx: x, gz: z }); } for (const dv of [-17, 15]) { const [x, z] = at(198, 332 + dv); put('crate', x, z, 1.4, 1.4, 1.25, { s }); claim(x, z, 2); } for (const e of [-1, 1]) { P('sand', 180, 332 + e * 23, 34, 0.8, 1.1); P('sand', 203, 332 + e * 12, 0.8, 16, 1.1); P('sand', 157, 332 + e * 15, 0.8, 11, 1.1); } claim(s * 180, s * 332, 26); } // a ring of bags round the camp, open at the front and the back
   // ---- the factory: one long hall with a door at each end wide enough for a truck, presses down the middle

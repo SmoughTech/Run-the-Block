@@ -1,7 +1,7 @@
 // The ground of the front: turf, earth, roads, the river and its bridges, and the trenches cut down into it.
 import * as THREE from 'three';
 import * as C from '../shared/city.js';
-import { townU, landAt, waterD, river, riverW, WL, BRIDGES, onBridge, fbm, POND } from '../shared/land.js';
+import { townU, landAt, waterD, river, riverW, WL, BRIDGES, onBridge, fbm, POND, STRIP } from '../shared/land.js';
 import { lanes, rooms, dugouts, nests, digAt, edgeAt, outline, pits } from '../shared/trench.js';
 import { scene, wetMat, scatter, vcMat, lit, U } from './world.js';
 import { kit, propMat, bagRow } from './props.js';
@@ -12,6 +12,7 @@ const { B, C: Cy, rod, join, made, WOOD, STEEL, CONCRETE, PLAIN, ROCK, EARTH } =
 const W = 2048, H = 1660, k = W / 1000, X = (x) => (x + 500) * k, Z = (z) => (z + 405) * k, map = canvasTex(W, H, (g) => {
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'; const r = rng(3), blob = (x, z, q, c, a) => { const s = g.createRadialGradient(X(x), Z(z), 0, X(x), Z(z), q * k); s.addColorStop(0, `rgba(${c},${a})`); s.addColorStop(0.6, `rgba(${c},${a * 0.8})`); s.addColorStop(1, `rgba(${c},0)`); g.fillStyle = s; g.fillRect(X(x - q), Z(z - q), q * 2 * k, q * 2 * k); };
   g.lineCap = 'round'; for (const [w, a] of [[62, 0.035], [30, 0.06]]) for (const l of lanes) { g.strokeStyle = `rgba(0,255,0,${a})`; g.lineWidth = w * k; g.beginPath(); g.moveTo(X(l.ax), Z(l.az)); g.lineTo(X(l.bx), Z(l.bz)); g.stroke(); } // the ground is bare wherever the lines run
+  for (const s of [-1, 1]) for (const c of ['rgba(0,255,0,0.8)', 'rgba(255,0,0,0.85)']) { g.fillStyle = c; g.fillRect(X(s * STRIP.u - STRIP.hw + 1), Z(Math.min(s * STRIP.v0, s * STRIP.v1)), (STRIP.hw * 2 - 2) * k, (STRIP.v1 - STRIP.v0) * k); } // and the airstrips are rolled hard, like the roads
   for (let i = 0; i < 170; i++) blob(r.range(-490, 490), r.range(-395, 395), r.range(3, 12), '0,255,0', r.range(0.15, 0.55)); for (const t of C.TILES) blob(t.capX, t.capZ, 10, '0,255,0', 0.7); for (const q of C.works) if (q.k === 'hole') blob(q.x, q.z, q.w * 0.75, '0,140,255', 1); else if (q.k === 'bld' || q.k === 'stump') blob(q.x, q.z, 10, '0,255,0', 0.45); else if (q.k === 'gun' || q.k === 'tent') blob(q.x, q.z, 6, '0,255,0', 0.7);
   for (const q of C.works) if (q.k === 'bld' && q.kind !== 'ruin') { g.fillStyle = '#f00'; for (let i = 0; i < 2; i++) g.fillRect(Math.min(X(q.x - q.w / 2), X(q.x + q.w / 2)), Math.min(Z(q.z - q.d / 2), Z(q.z + q.d / 2)), q.w * k, q.d * k); } for (const t of C.TILES) if (t.bay) blob(t.bay.x, t.bay.z, 13, '255,0,0', 0.9); g.lineCap = 'round'; for (const [w, a] of [[1.5, 0.35], [0, 1]]) for (const [a0, b, c, d, wd] of C.roads) { g.strokeStyle = `rgba(255,0,0,${a})`; g.lineWidth = (wd - 0.8 + w) * k; g.beginPath(); g.moveTo(X(a0), Z(b)); g.lineTo(X(c), Z(d)); g.stroke(); }
 }); map.colorSpace = THREE.NoColorSpace; map.flipY = false; map.anisotropy = 4;
