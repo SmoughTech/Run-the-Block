@@ -2,7 +2,7 @@
 // own browser, so moving feels instant and the two agree afterwards. Everything
 // that decides the next step lives in the state s, which the server sends back.
 import { BTN, SPEED, WEAPONS, clamp } from './config.js';
-import { land, shift, collide, castBoxes, castCover, cast3D, groundAt, roomOf, inside, ledge, storey, depthIn, FH, ROOM } from './city.js';
+import { land, levelAt, shift, collide, castBoxes, castCover, cast3D, groundAt, roomOf, inside, ledge, storey, depthIn, FH, ROOM } from './city.js';
 import { ROOF } from './carshape.js';
 import { WAR } from './mode.js';
 
@@ -59,13 +59,14 @@ export function overNow(s, out, late = 0) { const D = Math.hypot(s.tx - s.ox, s.
 export function footing(n, got, v, dt) {
   const f = groundAt(n.x, n.z, n.y); if (n.y < -0.6 && v > 0.3 && got < v * dt * 0.4) n.held2 = (n.held2 || 0) + dt; else if (!(n.over > 0)) n.held2 = 0;
   if (n.held2 > 0.3) { n.over = 1; n.held2 = 0; } if (n.over > 0) { n.over -= dt; if (f < -0.3 && n.y < 0.05) { n.y = Math.min(0.05, n.y + 2.4 * dt); return; } if (f > -0.3) n.over = 0; }
+  if (land.on && Math.abs(f - n.y) < 1 && levelAt(n.x, n.z, f)) { n.y = f; return; } // on a bridge the ground falls away under the deck: he stays on the deck, he does not climb after it
   n.y = f > n.y ? Math.min(f, n.y + 4 * dt) : Math.max(f, n.y - 6 * dt);
 }
 // how fast the ground lets anybody go: slower uphill, and slower through water
 // Ground steeper than this (1 is 45 degrees) cannot be walked up, and a car gives up sooner: whatever was gained uphill on it is taken back.
 // o: who or what moved. ox, oz: where it was before.
 export const STEEP = 1, STEEP_CAR = 0.8;
-export function noClimb(o, ox, oz, lim = STEEP) { if (!land.on) return false; const d = 0.5, gx = land.at(o.x + d, o.z) - land.at(o.x - d, o.z), gz = land.at(o.x, o.z + d) - land.at(o.x, o.z - d), g = Math.hypot(gx, gz); if (g < lim) return false; const ux = gx / g, uz = gz / g, up = (o.x - ox) * ux + (o.z - oz) * uz; if (up <= 0) return false; o.x -= up * ux; o.z -= up * uz; return true; }
+export function noClimb(o, ox, oz, lim = STEEP) { if (!land.on || (lim === STEEP && levelAt(o.x, o.z, o.y || 0))) return false; /* on a bridge he is on its deck, not on the bank that climbs under it */ const at = lim === STEEP ? land.at : land.ride, d = 0.5, gx = at(o.x + d, o.z) - at(o.x - d, o.z), gz = at(o.x, o.z + d) - at(o.x, o.z - d), g = Math.hypot(gx, gz); if (g < lim) return false; const ux = gx / g, uz = gz / g, up = (o.x - ox) * ux + (o.z - oz) * uz; if (up <= 0) return false; o.x -= up * ux; o.z -= up * uz; return true; }
 export const going = (x, z, dx, dz) => { const up = land.at(x + dx * 1.2, z + dz * 1.2) - land.at(x, z), w = land.wet(x, z); return (up > 0 ? 1 / (1 + up * 0.75) : 1) * (1 - 0.5 * clamp(w / 0.8, 0, 1)); };
 // c: { b, yaw }  body: { cap, slow, armed, busy }
 export function stepMove(s, c, body, dt) {

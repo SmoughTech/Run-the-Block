@@ -2,7 +2,7 @@
 // points with weight, joined by bones, that fall, fold at the joints, slide, roll over cars and come to rest where they land. Somebody
 // who is still alive fights it: the legs try to hold for a moment, and the arms go out toward the ground.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { collide, groundAt, paved } from '../shared/city.js';
+import { collide, groundAt, paved, land, levelAt } from '../shared/city.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), DOWN = V(0, -1, 0), UP = V(0, 1, 0), G = 13;
 const HL = 0, HR = 1, S = 2, SL = 3, SR = 4, H = 5, EL = 6, ER = 7, WL = 8, WR = 9, KL = 10, KR = 11, AL = 12, AR = 13, N = 14;
 const RAD = [0.11, 0.11, 0.12, 0.09, 0.09, 0.11, 0.05, 0.05, 0.045, 0.045, 0.065, 0.065, 0.07, 0.07], INVM = [0.7, 0.7, 0.6, 0.8, 0.8, 1.3, 2, 2, 3, 3, 1.6, 1.6, 2.2, 2.2];
@@ -41,7 +41,7 @@ export class Ragdoll {
     this.t += dt; const mx = root.x - this.rx, mz = root.z - this.rz; this.rx = root.x; this.rz = root.z; const jump = Math.hypot(mx, mz) > 3, near = []; for (const c of cars) if (Math.hypot(c.x - root.x, c.z - root.z) < 4.5) near.push(c);
     if (this.asleep) { if (Math.hypot(mx, mz) > 0.02 || y > 0.12 + Math.max(0, this.gy || 0) || near.some((c) => Math.abs(c.v) > 1.5 && Math.hypot(c.x - root.x, c.z - root.z) < 3)) this.wake(); else { this.drop = Math.min(0, root.y - this.sy); return; } } this.drop = 0;
     if (jump) for (let i = 0; i < N; i++) { this.p[i].x += mx; this.p[i].z += mz; } else if (dt > 0) this.rv.set(mx / dt, (root.y - this.ry) / dt, mz / dt); this.ry = root.y;
-    for (let i = 0; i < N; i++) { const p = this.p[i]; this.floor[i] = Math.max(groundAt(p.x, p.z, Math.max(p.y - RAD[i], y), 0), p.y < 1 ? paved(p.x, p.z) : 0) + RAD[i]; } this.gy = this.floor[S] - RAD[S];
+    for (let i = 0; i < N; i++) { const p = this.p[i]; this.floor[i] = Math.max(groundAt(p.x, p.z, Math.max(p.y - RAD[i], y), 0), p.y < 1 ? paved(p.x, p.z) : 0) + RAD[i]; } { const d = land.on && levelAt(root.x, root.z, y); if (d) { const f = d.h - land.at(root.x, root.z); for (let i = 0; i < N; i++) { const p = this.p[i]; if (p.x > d.minX && p.x < d.maxX && p.z > d.minZ && p.z < d.maxZ && p.y > f - 0.5) this.floor[i] = f + RAD[i]; } } } /* on a bridge the floor is the deck, level, and not the shape of the river bed under it */ this.gy = this.floor[S] - RAD[S];
     const fly = y > this.gy + 0.15; if (this.fly && !fly) for (const v of this.v) { v.x += this.rv.x * 0.8; v.y += clamp(this.rv.y, -8, 0) * 0.6; v.z += this.rv.z * 0.8; } this.fly = fly;
     if (fly) this.lift = 6; else this.lift += (0.9 - this.lift) * Math.min(1, dt * 2.5); if (fly) this.hitT = this.t; this.calm = fly || !this.low() || (!this.down() && this.t - this.hitT < 7) ? 0 : this.calm + dt; /* he is not left as he is until he is laid out, or has had long enough */ const n = Math.max(1, Math.ceil(dt * 110)), h = dt / n; for (let k = 0; k < n; k++) this.step(h, root, y, yaw, near);
     for (let i = 0; i < N; i++) { const p = this.p[i]; _at.x = p.x; _at.z = p.z; _at.y = Math.max(0, p.y - RAD[i]); collide(_at, RAD[i] * 0.8, near[0]?.m); if (_at.x !== p.x || _at.z !== p.z) { const d = Math.hypot(_at.x - p.x, _at.z - p.z), q = Math.min(1, 0.25 / (d || 1)); p.x += (_at.x - p.x) * q; p.z += (_at.z - p.z) * q; this.v[i].x *= 0.4; this.v[i].z *= 0.4; } }

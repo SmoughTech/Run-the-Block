@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { WAR } from '../shared/mode.js';
 import { land } from '../shared/city.js';
 export const groundY = WAR ? (x, z) => land.at(x, z) : () => 0;
+export const rideY = WAR ? (x, z) => land.ride(x, z) : () => 0; // under a wheel: the ground, or the deck of a bridge
 if (WAR) {
   const L = await import('../shared/land.js'), fine = !!document.createElement('canvas').getContext('webgl2')?.getExtension('OES_texture_float_linear'), half = fine ? new Float32Array(L.H) : new Uint16Array(L.H.length); if (!fine) for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(L.H[i]); // whole numbers of 32 bits where the card can blend them: at 16, ground 40 m up comes in steps of 3 cm
   const t = new THREE.DataTexture(half, L.NX, L.NZ, THREE.RedFormat, fine ? THREE.FloatType : THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; const c = THREE.ShaderChunk, f = (n) => n.toFixed(1), u = { value: t };

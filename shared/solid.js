@@ -10,7 +10,7 @@ export const rampH = (k, l) => (k + clamp((RUN[1] - l) / (RUN[1] - RUN[0]), 0, 1
 
 // The lie of the land. Heights everywhere are above the ground somebody is on; land.at says how high that ground is, and
 // land.dig how far down it has been dug. A flat map leaves all this alone.
-export const land = { on: false, at: () => 0, dig: () => 0, wall: () => false, open: () => 0, wet: () => 0, top: 0 };
+export const land = { on: false, at: () => 0, dig: () => 0, wall: () => false, open: () => 0, wet: () => 0, ride: () => 0, top: 0 };
 const surf = (x, z) => land.at(x, z) - land.dig(x, z);
 // a height above the ground at a, as a height above the ground at b
 export const shift = (ax, az, bx, bz) => (land.on ? land.at(ax, az) - land.at(bx, bz) : 0);
@@ -19,6 +19,8 @@ const HC = 25, HN = 46, HOFF = 575, hash = Array.from({ length: HN * HN }, () =>
 const hcell = (v) => clamp(Math.floor((v + HOFF) / HC), 0, HN - 1), cellAt = (x, z) => hash[hcell(z) * HN + hcell(x)];
 export const boxes = [];
 // a flight of stairs is a box with a slope for a top: ramp: { x0, len, y0, y1 }, climbing toward +x
+// the level floor (a bridge's deck) these feet are on, if any
+export const levelAt = (x, z, y) => { for (const b of cellAt(x, z)) if (b.level && b.deck && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && Math.abs(b.h - land.at(x, z) - y) < 0.7) return b; return null; };
 export const topOf = (b, x) => { const r = b.ramp; return r.y0 + clamp((x - r.x0) / r.len, 0, 1) * (r.y1 - r.y0); };
 // cars that have been driven: turned boxes that move. The server and each client keep this list up to date.
 export const movers = [];
@@ -33,9 +35,9 @@ const LIM = MAP + SW - 0.4;
 // pushes a circle at p.x, p.z out of anything solid. p.y (if any) is how high its feet are: they clear what is below them.
 // skip: a car that is asking about itself, or true to ask only about what never moves. Neither is stopped by loose things
 export function collide(p, r, skip = null) {
-  p.x = clamp(p.x, -LIM, LIM); p.z = clamp(p.z, -LIM, LIM); const y = (p.y || 0) + STEP; let hit = null; if (land.on) { if (skip && skip !== true) { /* a car stays out of the trenches */ if (land.open(p.x, p.z) > 0.4) { hit = skip; const o = land.out(p.x, p.z); p.x = o.x; p.z = o.z; } } else if (land.wall(p, r, p.y || 0)) hit = land; }
+  p.x = clamp(p.x, -LIM, LIM); p.z = clamp(p.z, -LIM, LIM); let y = (p.y || 0) + STEP, hit = null; if (land.on && skip && skip !== true) y += land.ride(p.x, p.z) - land.at(p.x, p.z); /* a car on a bridge is up on its deck */ if (land.on) { if (skip && skip !== true) { /* a car stays out of the trenches */ if (land.open(p.x, p.z) > 0.4) { hit = skip; const o = land.out(p.x, p.z); p.x = o.x; p.z = o.z; } } else if (land.wall(p, r, p.y || 0)) hit = land; }
   for (const b of cellAt(p.x, p.z)) {
-    if (b.off || b.h <= y || (b.loose && skip) || (b.y0 && !(b.up && b.y0 < y + 1.2))) continue;
+    const lv = b.level ? land.at(p.x, p.z) : 0; /* level: its heights are heights in the world, not heights above the ground under it */ if (b.off || b.h - lv <= y || (b.loose && skip) || (b.y0 && !(b.up && b.y0 - lv < y + 1.2))) continue;
     const nx = clamp(p.x, b.minX, b.maxX), nz = clamp(p.z, b.minZ, b.maxZ), dx = p.x - nx, dz = p.z - nz, d2 = dx * dx + dz * dz;
     if (d2 >= r * r || (b.ramp && topOf(b, nx) <= y)) continue; hit = b;
     if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = nx + dx / d * r; p.z = nz + dz / d * r; }
@@ -57,7 +59,7 @@ export const STEP = 0.3;
 // the highest thing under these feet
 export function groundAt(x, z, y, r = 0.22) {
   let g = land.on ? -land.dig(x, z) : 0; const rm = indoors.roomOf(x, z); if (rm && rm.tall && depthIn(rm, x) > STAIR[0] - 0.05) { const l = z - rm.shopZ; if (l > RUN[0] - 0.02 && l < RUN[1]) for (let k = 0; k < 3; k++) { const h = rampH(k, l); if (h <= y + STEP) g = h; } }
-  for (const b of cellAt(x, z)) if (!b.off && (!b.y0 || b.up) && (b.ramp ? topOf(b, x) : b.h) > g && (b.ramp ? topOf(b, x) : b.h) <= y + STEP && x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) g = b.ramp ? topOf(b, x) : b.h; return g;
+  for (const b of cellAt(x, z)) { if (b.off || (b.y0 && !b.up) || !(x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r)) continue; const t = b.ramp ? topOf(b, x) : b.level ? b.h - land.at(x, z) : b.h; if (t > g && t <= y + STEP + (b.level ? 0.6 : 0)) g = t; /* the ground falls away under a deck faster than a step is high */ } return g;
 }
 // What is in the way along a flat ray, for climbing over: { t, out, nx, nz, h, car, hood, side }. t and out are where the ray enters and leaves it.
 const CAR_TOP = 1.52, lidAt = (v) => (v > 0 ? 0.99 - Math.max(0, v - 0.92) * 0.085 : 1 - Math.max(0, -1.4 - v) * 0.11); // the hood and the trunk fall away a little toward the ends of the car
@@ -67,7 +69,7 @@ export function ledge(ax, az, dx, dz, maxT, y) {
   const car = (c, hw, hl) => { const M = shapeOf(c); if (M.cover) return; /* too tall to climb */ const rx = ax - c.x, rz = az - c.z; if (rx * rx + rz * rz > 25) return; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), u = rx * k - rz * s, v = rx * s + rz * k, du = dx * k - dz * s, dv = dx * s + dz * k; if (!slab(u, du, -hw, hw, v, dv, -hl, hl, best) || H.ax < 0) return;
     const t = H.t, a = H.ax, p = a ? 0 : H.sg, q = a ? H.sg : 0; slab(u + du * F, -du, -hw, hw, v + dv * F, -dv, -hl, hl, F); const e = F - H.t, mid = v + dv * (t + e) / 2, hood = mid > M.hood[0] || mid < M.deck[0], h = M !== MODELS.car ? (mid > M.hood[0] ? M.hood[1] : hood ? M.deck[1] : M.ROOF + 0.05) : hood ? lidAt(mid) : CAR_TOP + (c.police && Math.abs(mid + 0.25) < 0.36 ? 0.14 : c.color === 0xf2b818 && Math.abs(mid + 0.25) < 0.3 ? 0.16 : 0); /* over the light bar, or the sign on a taxi */ if (h <= y + STEP) return; best = t; out = { t, out: e, nx: p * k + q * s, nz: -p * s + q * k, h, car: true, hood, side: a === 0 }; };
   for (const cell of new Set([cellAt(ax, az), cellAt(ax + dx * maxT, az + dz * maxT)])) for (const b of cell) {
-    if (b.off || b.ramp || (b.y0 && !(b.up && b.y0 < y + 1.5)) || b.h <= y + STEP) continue; if (b.car !== undefined) { car(cars[b.car], 0.9, 2.15); continue; }
+    if (b.off || b.ramp || b.level || (b.y0 && !(b.up && b.y0 < y + 1.5)) || b.h <= y + STEP) continue; if (b.car !== undefined) { car(cars[b.car], 0.9, 2.15); continue; }
     if (!slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best) || H.ax < 0) continue; const t = H.t, a = H.ax, g = H.sg; slab(ax + dx * F, -dx, b.minX, b.maxX, az + dz * F, -dz, b.minZ, b.maxZ, F);
     best = t; out = { t, out: F - H.t, nx: a ? 0 : g, nz: a ? g : 0, h: b.wall && street ? 99 : b.h, car: false, hood: false, side: true };
   }
@@ -83,7 +85,7 @@ function slab(O0, D0, a0, b0, O1, D1, a1, b1, best) { // a flat ray against a re
 }
 // first box along a flat ray; low cover is ignored unless asked for
 // fy: how high the feet are of whoever is looking, once that is upstairs
-const aloft = (b, fy, min) => b.h >= fy + min && (!b.y0 || (b.up && b.y0 < fy + 1.5));
+const aloft = (b, fy, min) => !b.level && b.h >= fy + min && (!b.y0 || (b.up && b.y0 < fy + 1.5));
 export function castBoxes(ax, az, dx, dz, maxT, minH = 0, skipLow = true, fy = 0) {
   let best = maxT; stamp++;
   for (let s = 0; s <= best + 12; s += 12) for (const b of cellAt(ax + dx * s, az + dz * s)) {

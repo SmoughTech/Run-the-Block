@@ -35,6 +35,9 @@ export const RW = 7, TW = 3.6, roads = [], FORDS = [245, -245], BRIDGES = [0, 15
   lay(TW, (k) => [361 + 59 * k, 150 - 30 * k + 9 * wave(k)], 6); lay(TW, (k) => [352 + 48 * k, -150 - 20 * k - 7 * wave(k)], 6); // to the dumps
 }
 export const nearRoad = (x, z, reach = 1e9) => { let m = reach; for (const [a, b, c, d, w] of roads) { if ((a < c ? a : c) - x > m + 3 || x - (a > c ? a : c) > m + 3 || (b < d ? b : d) - z > m + 3 || z - (b > d ? b : d) > m + 3) continue; const dx = c - a, dz = d - b, t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz), 0, 1), q = Math.hypot(x - a - dx * t, z - b - dz * t) - w / 2; if (q < m) m = q; } return m; };
+// each bridge: where it is, half its length between the piers' middles, half the length and width of its deck, and (set below) how high the deck is
+export const SPANS = BRIDGES.map((v) => { const w = riverW(v) * Math.hypot(1, river(v + 0.5) - river(v - 0.5)) + 2.6; return { u: river(v), v, w, hx: w + 1.5, hz: 4.3, y: 0 }; });
+let RAW = false; // asked how high the road would be were there no river
 export const onBridge = (x, z) => BRIDGES.some((b) => Math.abs(z - b) < RW / 2 + 0.9) && riverD(x, z) < 3.4;
 
 // ---- heights. Hills, as [u, v, how wide, how high]: the fortress, the knolls the bunkers are on, and the mountains behind
@@ -56,11 +59,14 @@ function height(x, z) {
   for (const [a, b, r, f] of PADS) { const d = Math.hypot(x - a, z - b); if (d < r + 30) h = mix(f, h, ss(r, r + 30, d)); }
   if (rd < 18) { let t = c; for (const [a, b, r, f] of PADS) { const d = Math.hypot(x - a, z - b); if (d < r + 46) t = mix(f, t, ss(r - 4, r + 46, d)); } h = mix(t, h, ss(0.8, 18, rd)); }
   if (u < T + 30) h = mix(c, h, ss(T + 2, T + 30, u)); // nothing that was levelled outside the town tilts a street in it
-  const w = waterD(x, z), R = mix(11, 3.4, T / TOWN); if (w < R && !onBridge(x, z)) { const ford = FORDS.some((f) => Math.abs(z - f) < 5), bed = WL - (ford ? 0.3 : 1.05) * (1 - ss(-4, 0, w)) - 0.05, bank = WL + Math.max(0, w) * 0.18 + 0.02 * w * w; h = w < 0 ? bed : Math.min(h, mix(bank, Math.max(bank, h), ss(R * 0.55, R, w))); } // a quay wall in the town, and a bank outside it
+  const w = waterD(x, z), R = mix(11, 3.4, T / TOWN); let keep = RAW ? 1 : 0; /* the road runs out to the piers at its own height, and the river goes on under the deck between them */ if (!RAW) for (const b of SPANS) { const e = Math.abs(z - b.v); if (e < RW / 2 + 3.9 && Math.abs(x - b.u) >= b.w * 0.98 && Math.abs(x - b.u) < b.w + 16) keep = 1 - ss(RW / 2 + 0.9, RW / 2 + 3.9, e); } const dry = h; if (w < R) { const ford = FORDS.some((f) => Math.abs(z - f) < 5), bed = WL - (ford ? 0.3 : 1.05) * (1 - ss(-4, 0, w)) - 0.05, bank = WL + Math.max(0, w) * 0.18 + 0.02 * w * w; h = w < 0 ? bed : Math.min(h, mix(bank, Math.max(bank, h), ss(R * 0.55, R, w))); h = mix(h, dry, keep); } // a quay wall in the town, and a bank outside it
   const e = Math.max(u - 489, Math.abs(z) - 389); if (e > 0 && w > 6) { const k = ss(0, 26, e) * ss(4, 26, w); h += k * (18 + 34 * sn(x / 34, z / 34, 3)) + Math.max(0, e - 16) * 0.4 * ss(4, 26, w); } return h; // the sides of the valley
 }
+RAW = true; for (const b of SPANS) b.y = height(b.u, b.v); RAW = false;
 const mid = (NX - 1) / 2; for (let j = 0; j < NZ; j++) for (let i = mid; i < NX; i++) { const h = height(X0 + i * Q, Z0 + j * Q); H[j * NX + i] = h; H[(NZ - 1 - j) * NX + NX - 1 - i] = h; }
 export const landAt = (x, z) => { const a = clamp((x - X0) / Q, 0, NX - 1.001), b = clamp((z - Z0) / Q, 0, NZ - 1.001), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * NX + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + NX] * (1 - u) + H[k + NX + 1] * u) * v; };
+// the top of whatever a wheel runs on: the ground, or the deck of a bridge
+export const rideAt = (x, z) => { const h = landAt(x, z); for (const b of SPANS) if (Math.abs(z - b.v) < b.hz && Math.abs(x - b.u) < b.hx) return Math.max(h, b.y); return h; };
 export const wetAt = (x, z) => Math.max(0, WL - landAt(x, z)); // how deep the water is
 // ---- an airstrip beside each fortress, along the top of its hill: level from end to end, easing back into the hillside round it
 export const STRIP = { u: 448, v0: 256, v1: 340, hw: 10 };
