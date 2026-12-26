@@ -115,7 +115,7 @@ export function damagePart(g, a, name, dmg, dir) {
       setPart(g, a, name, 2, dir); const low = P.limb + 'L'; if (P.upper && a.parts[low].state !== 2) { a.parts[low].state = 2; a.parts[low].hp = 0; }
       if (a.human) g.feed(a.human, 'You lost your ' + P.label, 'gone');
       a.bleed += P.upper ? 2.4 : 1.3; tell(g, a, label + ' destroyed', 'gone'); if (P.limb === 'armR') armLost(g, a);
-    } else if (p.hp <= p.max * 0.5 && p.state === 0) { setPart(g, a, name, 1, dir); tell(g, a, label + ' broken', 'brk'); if (!P.limb.startsWith('arm')) knockdown(a, 1.4, dir); if (P.limb === 'armR') armLost(g, a); }
+    } else if (p.hp <= p.max * 0.5 && p.state === 0) { setPart(g, a, name, 1, dir); tell(g, a, label + ' broken', 'brk'); if (!WAR && !P.limb.startsWith('arm')) knockdown(a, 1.4, dir); if (P.limb === 'armR') armLost(g, a); }
   } else if (name === 'head' || name === 'neck') { if (p.hp <= 0) { setPart(g, a, name, 2, dir); if (name === 'neck') a.parts.head.state = a.parts.jaw.state = 2; tell(g, a, name === 'neck' ? 'Decapitated' : 'Skull destroyed', 'gone'); kill(g, a, dir, name === 'neck' ? 'decapitated' : 'shot through the head'); } }
   else if (name === 'jaw') { if (p.hp <= 0) { setPart(g, a, name, 2, dir); a.bleed += 0.9; a.dazed = 5; a.stun = 1.5; tell(g, a, 'Jaw shot off', 'gone'); } }
   else if (name === 'pelvis' && !a.pelvisBroken && p.hp <= p.max * 0.5) { a.pelvisBroken = true; knockdown(a, 1.8, dir); tell(g, a, 'Pelvis shattered', 'brk'); }
@@ -140,7 +140,7 @@ export function hurtTimers(g, a, dt) {
   a.shock = Math.max(0, a.shock - dt * 60); if (a.poise > 0) a.poise = Math.max(0, a.poise - dt * 40);
   if (a.dead) { a.deadT += dt; return; }
   if (a.bleed - a.internal < 0.5 && a.bleed > a.internal) a.bleed = Math.max(a.internal, a.bleed - dt * 0.05); // small wounds clot
-  a.blood -= a.bleed * dt * (a.human ? 0.8 : 1); if (a.bleed < 0.15) a.blood = Math.min(100, a.blood + dt * (a.human ? 1.6 : 0.4));
+  a.blood -= a.bleed * dt * (a.human ? 0.8 : WAR ? 2 : 1); if (a.bleed < 0.15) a.blood = Math.min(100, a.blood + dt * (a.human ? 1.6 : 0.4));
   if (a.blood <= 0) { a.blood = 0; kill(g, a, null, 'bled out'); }
 }
 export { clamp, pick, FAC };

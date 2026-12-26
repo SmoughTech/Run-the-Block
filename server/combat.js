@@ -8,9 +8,10 @@ import { overNow, STOMP_T, gunHeight } from '../shared/move.js';
 import { land, shift, cast3D, cars as PARKED, tall, labSpot, faceOf } from '../shared/city.js';
 import { labHit } from './labs.js';
 import { HELM_HP } from '../shared/frontgame.js';
+import { WAR } from '../shared/mode.js';
 import { seatGun, shapeOf } from '../shared/carshape.js';
 import { rand, pick, r2, r3, d2 } from './util.js';
-import { addBleed, damagePart, organHit, knockdown, rock, dropGun, bodyState, rollK } from './actor.js';
+import { addBleed, damagePart, organHit, knockdown, kill, rock, dropGun, bodyState, rollK } from './actor.js';
 
 const rig = buildSkeleton(), _inv = new Matrix4(), _o = new Vector3(), _d = new Vector3(), STATE = ['ok', 'broken', 'gone'];
 export function snapshotPose(a) { const going = a.cap === 'floored' && a.t - a.fellT < 0.3 && !a.vy, s = { ms: 0, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, cap: going ? 'stand' : a.cap, speed: a.speed, ph: a.ph, crouch: going || a.crouch, /* on his way down he is still there to be hit */ floorDir: a.floorDir, ready: a.ready, y: a.y, md: a.md, cov: a.cov, ca: a.ca, ch: a.blind && a.top || a.ch, blind: a.blind, sd: a.sd, rollK: rollK(a), x3: !!a.dragger || a.stomp > 0 || a.stomped > 0, hd: a.hd, dragging: !!a.drag, stompK: a.stomp > 0 ? 1 - a.stomp / STOMP_T : -1, mk: a.mt > 0 ? a.mk : 0, mant: -1, air: a.vy !== 0, seat: a.seat, mod: a.car ? a.car.mod : 'car', carYaw: a.car ? a.car.yaw : 0 }; if (s.mk) { overNow(a, s); s.ch = a.mh; } return s; }
@@ -98,26 +99,29 @@ export function hitPart(g, h, dir, W, k, shooter) {
   if (a.dead) { damagePart(g, a, part, dmg, dir); return; }
   g.onHit(shooter, a);
   // A helmet covers the skull and nothing below it. What it stops depends on the state it is in, and every hit makes that worse
-  if (a.helm > 0 && part === 'head' && lp.y > (ld.z < -0.5 ? 0.035 : 0)) { const k2 = a.helm / HELM_HP, stop = 0.35 + 0.6 * k2; a.helm = Math.max(0, a.helm - dmg * 0.7); g.near(a, ['hm', a.id, a.helm > 0 ? 1 : 0]); if (a.human) a.human.dirty = true; if (Math.random() < stop) { a.dazed = Math.max(a.dazed, a.human ? 0.8 : 2); a.stun = Math.max(a.stun, 0.3); rock(g, a, dmg * 0.8, dir); return; } dmg *= 1 - 0.5 * k2; }
+  if (a.helm > 0 && part === 'head' && lp.y > (ld.z < -0.5 ? 0.035 : 0)) { const k2 = a.helm / HELM_HP, stop = 0.35 + 0.6 * k2; a.helm = Math.max(0, a.helm - dmg * 0.7); g.near(a, ['hm', a.id, a.helm > 0 ? 1 : 0]); if (a.human) a.human.dirty = true; if (Math.random() < stop) { a.dazed = Math.max(a.dazed, a.human ? 0.8 : 2); a.stun = Math.max(a.stun, 0.3); if (!WAR) rock(g, a, dmg * 0.8, dir); return; } dmg *= 1 - 0.5 * k2; }
   const armoured = a.vest > 0 && (part === 'chest' || part === 'abdomen'); if (armoured) { a.vest = Math.max(0, a.vest - dmg); dmg *= 0.3; if (a.human) a.human.dirty = true; }
   if (W.taser) { knockdown(a, 1, dir); a.onFloor = true; a.downT = a.human ? 3.2 : 6; a.stun = 1; if (a.human) a.human.dirty = true; g.near(a, ['zp', a.id]); return; }
   a.stun = Math.max(a.stun, a.human ? 0.12 : 0.35); a.shock += dmg; a.kx += dir.x * W.knock * 1.6; a.kz += dir.z * W.knock * 1.6;
   if (!armoured) {
     const hit = new Set(); for (const o of ORGANS[part] || []) { const vx = o.c[0] - lp.x, vy = o.c[1] - lp.y, vz = o.c[2] - lp.z, t = vx * ld.x + vy * ld.y + vz * ld.z; if (t > -o.r && vx * vx + vy * vy + vz * vz - t * t < o.r * o.r) hit.add(o.n); }
-    for (const o of hit) if (!a.dead && (!a.human || shooter.human || Math.random() < 0.5)) organHit(g, a, o, part, lp, ld, dir); // the AI gets half a player's luck
+    for (const o of hit) if (!a.dead && (WAR || !a.human || shooter.human || Math.random() < 0.5)) organHit(g, a, o, part, lp, ld, dir); // the AI gets half a player's luck
     if (a.dead) { damagePart(g, a, part, dmg, dir); return; }
     a.bleed += 0.12;
     if (part === 'abdomen' && !a.w.gut) { a.w.gut = 1; a.bleed += 0.8; } else if (part === 'head') { a.dazed = Math.max(a.dazed, a.human ? 1.6 : 5); }
     else if (!a.human && (part === 'armRL' || (part === 'armRU' && Math.random() < 0.35))) dropGun(g, a);
   }
-  damagePart(g, a, part, dmg, dir); rock(g, a, dmg * (W.melee && !W.stab ? 1.25 * Math.max(0.8, ROCK[part] || 1) : (W.stab ? 0.7 : 1) * (P.limb ? (P.limb.startsWith('leg') ? 1.3 : 0.35) : ROCK[part] || 1)), dir);
+  damagePart(g, a, part, dmg, dir);
+  /* in the war nobody is shot off his feet to get up again: a hit in an arm or a leg costs blood instead, and enough of them kill */
+  if (WAR && !W.melee) { if (P.limb && !a.dead) { a.blood -= dmg * 0.55; if (a.human) a.human.dirty = true; if (a.blood <= 0) { a.blood = 0; kill(g, a, dir, 'shot'); } } return; }
+  rock(g, a, dmg * (W.melee && !W.stab ? 1.25 * Math.max(0.8, ROCK[part] || 1) : (W.stab ? 0.7 : 1) * (P.limb ? (P.limb.startsWith('leg') ? 1.3 : 0.35) : ROCK[part] || 1)), dir);
 }
 const _g = {}; export function seatMuzzle(a) { const M = shapeOf(a.car); if (M.SEATS[a.seat][6]) return new Vector3(a.x, M.BED + gunHeight('stand', true, { y: 0, roll: 0, cov: 0, aim: 1 }), a.z); seatGun(a.seat, a.yaw - a.car.yaw, WEAPONS[a.weapon].long, _g, M); const s = Math.sin(a.car.yaw), c = Math.cos(a.car.yaw); return new Vector3(a.x + _g.x * c + _g.z * s, _g.y, a.z - _g.x * s + _g.z * c); }
 const AIM_AT = ['chest', 'chest', 'chest', 'abdomen', 'abdomen', 'head', 'pelvis', 'legLU', 'legRU', 'armLU'], _p = new Vector3();
 export function aiShoot(g, n, t) {
   const W = WEAPONS[n.weapon], o = n.car ? seatMuzzle(n) : new Vector3(n.x + Math.sin(n.yaw) * 0.4, (n.cap === 'groundfire' ? 0.4 : 1.4) + (n.y || 0), n.z + Math.cos(n.yaw) * 0.4);
   let part = pick(t.car ? ['head', 'chest', 'chest'] : AIM_AT); if (t.parts[part].state === 2) part = 'chest'; poseRig(t, t).parts[part].node.getWorldPosition(_p);
-  const s = FAC[n.fac].spread + (n.leftOK ? 0 : 0.05) + (n.stun > 0 ? 0.06 : 0) + (100 - n.blood) * 0.0007 + (n.cap === 'hop' ? 0.04 : 0) + (n.cap === 'groundfire' ? 0.03 : 0) + (n.dazed > 0 ? 0.08 : 0) + n.speed * 0.008 + (W.ais ?? W.spread) + (t.human ? 0.012 + t.speed * 0.004 : 0);
-  _p.y += shift(_p.x, _p.z, o.x, o.z); const dir = _p.clone().sub(o); dir.y += dropAt(W, dir.length()); dir.normalize(); n.pitch = Math.asin(clamp(dir.y, -1, 1)); fire(g, n, o, dir, s, t.human ? 0.6 : 1, 0);
+  const s = FAC[n.fac].spread + (n.leftOK ? 0 : 0.05) + (n.stun > 0 ? 0.06 : 0) + (100 - n.blood) * 0.0007 + (n.cap === 'hop' ? 0.04 : 0) + (n.cap === 'groundfire' ? 0.03 : 0) + (n.dazed > 0 ? 0.08 : 0) + n.speed * 0.008 + (W.ais ?? W.spread) + (t.human ? (WAR ? 0.004 + t.speed * 0.003 : 0.012 + t.speed * 0.004) : 0);
+  _p.y += shift(_p.x, _p.z, o.x, o.z); const dir = _p.clone().sub(o); dir.y += dropAt(W, dir.length()); dir.normalize(); n.pitch = Math.asin(clamp(dir.y, -1, 1)); fire(g, n, o, dir, s, t.human ? (WAR ? 0.85 : 0.6) : 1, 0);
 }
 export { bodyState, d2, addBleed };
