@@ -18,7 +18,7 @@ let burnt = 0; const husk = (q, box) => { q.v = burnt++ % HUSKS; clutter.push(q)
 export const buildings = [], trees = [], walls = [], barriers = [], dumpsters = [], hydrants = [], alleys = [], TILES = [], props = [], pieces = [], edge = [];
 const WALLS = [0xa9573f, 0x8f4a36, 0xb9a98c, 0xc9bca2, 0x8f8f8a, 0x6f767d, 0x7a5a48, 0xa39c8d, 0x5f6e7d, 0x9c8a72, 0xb26a4a, 0x7e8790];
 const CARS = [0xf2b818, 0xf2b818, 0xf2b818, 0x2f2f33, 0xd9d9d9, 0x7a7f86, 0x2b5ea7, 0xa3261e, 0x1f3d2c, 0x101216];
-const NAMES = [['DELI', 5], ['BODEGA', 4], ['PIZZA', 5], ['BAGELS', 4], ['PAWN SHOP', 7], ['BAR', 6], ['DINER', 5], ['LAUNDROMAT', 4], ['NIGHT CLUB', 10], ['GARAGE', 8], ['PHARMACY', 7], ['BARBER', 4], ['TATTOO', 5], ['ARCADE', 6], ['LIQUOR', 6], ['NEWSSTAND', 3], ['HOT DOGS', 3], ['THEATER', 9], ['RECORDS', 5], ['HARDWARE', 6], ['FLORIST', 4], ['TAILOR', 5], ['JEWELER', 11], ['BOOKIE', 9], ['BOXING GYM', 6], ['CAR WASH', 6], ['HOTEL', 9], ['WAREHOUSE', 8], ['BANK', 12], ['FISH MARKET', 6], ['CHOP SHOP', 9], ['PARKING', 5], ['POOL HALL', 6], ['CHECK CASHING', 8]];
+const NAMES = [['DELI', 5], ['BODEGA', 4], ['PIZZA', 5], ['BAGELS', 4], ['PAWN SHOP', 7], ['BAR', 6], ['DINER', 5], ['LAUNDROMAT', 4], ['NIGHT CLUB', 10], ['GARAGE', 8], ['PHARMACY', 7], ['BARBER', 4], ['TATTOO', 5], ['ARCADE', 6], ['LIQUOR', 6], ['NEWSSTAND', 3], ['HOT DOGS', 3], ['THEATER', 9], ['RECORDS', 5], ['HARDWARE', 6], ['FLORIST', 4], ['TAILOR', 5], ['JEWELER', 11], ['BOOKIE', 9], ['BOXING GYM', 6], ['CAR WASH', 6], ['HOTEL', 9], ['WAREHOUSE', 8], ['STRIP CLUB', 10], ['FISH MARKET', 6], ['CHOP SHOP', 9], ['PARKING', 5], ['POOL HALL', 6], ['CHECK CASHING', 8]];
 const NEON = [0xff3d6e, 0x35d6ff, 0xffb02e, 0x9d6bff, 0x54ff9f, 0xff6a2b];
 
 const solid = []; // the ground each block of buildings stands on; shops are cut out of it below
@@ -170,6 +170,9 @@ const far = (t, x, z) => Math.hypot(t.x - x, t.z - z) + 3 * Math.abs(Math.hypot(
 for (const [x, z] of [[-215, 215], [215, -215]]) { const t = TILES.filter((q) => q.kind === 'biz' && !q.tall && !q.dojo && !/GARAGE|CHOP|CAR WASH/.test(q.name)).sort((a, b) => far(a, x, z) - far(b, x, z))[0]; Object.assign(t, { name: 'DOJO', income: 6, dojo: true, neon: 0xff5a3c });
   for (const [d, l] of [[4.6, -4.2], [4.4, 2.7], [4, 7.1], [7.6, 7.1]]) { const p = spot(t, d, l); for (const c of boxes) if (p.x > c.minX && p.x < c.maxX && p.z > c.minZ && p.z < c.maxZ && c.h < 1.3) c.off = true; } // the counter, table and crates of a shop make way
   for (const [d, l] of [...DUMMIES, ...BAGS]) { const p = spot(t, d, l); collider(p.x - 0.2, p.x + 0.2, p.z - 0.2, p.z + 0.2, 1.75, 'brick'); } }
+// two banks, each the nearest ordinary shop to one gang's hideout. A gang's money is kept in its bank, which cannot be taken
+for (const [f, x, z] of [['A', -430, -430], ['B', 430, 430]]) { const t = TILES.filter((q) => q.kind === 'biz' && !q.tall && !q.dojo && !q.bank && !/GARAGE|CHOP|CAR WASH|LIQUOR|BAR|CLUB|HOTEL|POOL|DINER|PIZZA|DELI|BAGELS|HOT DOGS|FISH/.test(q.name)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+  Object.assign(t, { name: 'BANK', income: 0, bank: f, neon: 0xe8d9a0, posts: [-2.6, 2.6].map((l) => ({ ...spot(t, -1.5, l), yaw: Math.atan2(-t.side, 0) })) }); }
 for (const h of TILES) if (h.kind === 'hq') { const c = h.c + h.side, t = { look: true, kind: 'look', tall: true, i: h.i, fac: h.fac, name: 'LOOKOUT', neon: h.neon, c, r: h.r, side: -h.side, shopZ: h.shopZ, faceX: blockX0(c) + (h.side > 0 ? SW : BW - SW) }; carve(t); lookouts.push(t); }
 for (const t of TILES) t.near = TILES.filter((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < HEX_R * 1.9).map((o) => o.i);
 let parity = 0, stands = 0; export const clutter = [], lots = [];

@@ -59,6 +59,7 @@ for (const [k, name] of [['shells', 'Crate of artillery shells'], ['crifle', 'Cr
 export const KEY_COLORS = ['black', 'red', 'green', 'blue', 'white', 'grey', 'purple', 'orange'];
 for (let i = 0; i < 16; i++) ITEMS['key' + (i + 1)] = I(`Key to a ${KEY_COLORS[i % 8]} ${MODELS[FLEET[i % 8]].name}`, 'Goods', 1, 0, 1, 'Starts that one car. Whoever holds it can drive it');
 for (const [k, name] of CRATE_ITEMS) ITEMS[k] = I(name, 'Goods', 1, 0, 1, 'Carry it in both hands, or in the back of a truck, to a flag of yours');
+ITEMS.liquor = I('Case of liquor', 'Goods', 1, 0, 1, 'Carry it in both hands to a bar, a club or a restaurant your gang holds');
 Object.keys(ITEMS).forEach((k, i) => { ITEMS[k].n = 100 + i; });
 // at the front: what a quartermaster has, at his prices. Everything else stays in the city
 if (WAR) {

@@ -21,7 +21,7 @@ function drawPanel() {
   panel.innerHTML = `<b>Side</b><br>${pickBtn(side('A'), 'f', 'A')}${pickBtn(side('B'), 'f', 'B')} &nbsp; <b>How many</b> ${[1, 5, 10, 20].map((n) => pickBtn(n, 'n', n)).join('')}
   <p style="margin:10px 0 2px"><b>Soldiers</b></p>${btn('Unarmed', { a: 'man', w: '' })}${GUNS.filter((w) => !WEAPONS[w].rocket).map((w) => btn(WEAPONS[w].name, { a: 'man', w })).join('')}
   <p style="margin:10px 0 2px"><b>Guns on the ground</b></p>${GUNS.map((w) => btn(WEAPONS[w].name, { a: 'gun', w })).join('')}
-  <p style="margin:10px 0 2px"><b>Crates</b></p>${CRATES.filter(Boolean).map((c) => btn(c.name, { a: 'item', i: c.item })).join('')}
+  <p style="margin:10px 0 2px"><b>Crates</b></p>${CRATES.filter((c) => c && !c.turf).map((c) => btn(c.name, { a: 'item', i: c.item })).join('')}
   <p style="margin:10px 0 2px"><b>Vehicles</b></p>${CARS.map((k) => btn(shapeOf({ mod: k }).name, { a: 'car', k })).join('')}
   <p style="margin:12px 0 0">${btn('Clear the room', { a: 'clear' })}${btn('Close', { a: 'close' })}</p>`;
 }

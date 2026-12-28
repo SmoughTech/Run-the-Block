@@ -9,6 +9,7 @@ import { blast as breakGlass } from './glass.js';
 import { gunModel } from './people.js';
 import { ITEMS, ITEM_BY_N, BOLT, fly, SLOTS, PACK } from '../shared/items.js';
 import { WEAPONS } from '../shared/config.js';
+import { CRATES } from '../shared/frontgame.js';
 import { levelOf } from '../shared/classes.js';
 import { shapeOf, isBig } from '../shared/car.js';
 import { live } from './cars.js';
@@ -87,7 +88,7 @@ function bagDraw() {
 // ---- what you carry, as a list beside another window. put: each thing is a button that puts it in a trunk; no says when there is no room
 export function carryHtml(put = false, no = () => false) {
   const m = S.me; if (!m) return ''; const max = m.inv.some((x) => x[0] === 'pack') ? PACK : SLOTS, row = (k, id, s, big, name, note, wide) => (put ? `<button data-k="${k}" data-i="${id}" data-s="${s}" class="${wide ? 'wide' : ''}" ${no(big) ? 'disabled' : ''}><b>${name}</b>${note ? `<em>${note}</em>` : ''}</button>` : `<div class="${wide ? 'wide' : ''}"><b>${name}</b>${note ? `<em>${note}</em>` : ''}</div>`), bag = S.self?.bag;
-  const guns = Object.entries(m.guns).map(([w, o]) => row('gun', w, 0, false, WEAPONS[w].name, WEAPONS[w].melee ? '' : `${o.mag} loaded, ${o.res} spare`, true)), top = [...guns, bag ? row('bag', '', 0, true, 'Money bag', `$${bag}`, true) : '', m.crate ? row('box', '', 0, true, 'Box of supplies', 'in your hands', true) : ''];
+  const guns = Object.entries(m.guns).map(([w, o]) => row('gun', w, 0, false, WEAPONS[w].name, WEAPONS[w].melee ? '' : `${o.mag} loaded, ${o.res} spare`, true)), top = [...guns, bag ? row('bag', '', 0, true, 'Money bag', `$${bag}`, true) : '', m.crate ? row('box', '', 0, true, ITEMS[CRATES[m.crate]?.item]?.name || 'Box of supplies', 'in your hands', true) : ''];
   return `${top.join('')}<p class="wide">${m.inv.length} of ${max} pockets full${put ? '' : `. ${m.band} of ${m.maxb} bandages`}</p>${m.inv.map(([id, n], i) => row('item', id, i, false, ITEMS[id].name, n > 1 ? 'x' + n : '')).join('')}${put ? '' : '<div class="empty">Empty</div>'.repeat(Math.max(0, max - m.inv.length))}`;
 }
 // ---- the trunk, open in front of you

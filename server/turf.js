@@ -6,6 +6,8 @@ import { rand, d2 } from './util.js';
 import { fit, fighting } from './actor.js';
 import { setOrder } from './ai.js';
 import { driveOut, vanOut, fleetTick } from './convoy.js';
+import { bankTick } from './heist.js';
+import { supplyTick, BOOST } from './supply.js';
 export const jit = (t, r) => { const p = { x: t.outX + rand(-r, r), z: t.outZ + rand(-r, r) }; collide(p, 0.6); return p; };
 export const own = (g, f) => g.biz.reduce((c, t) => c + (t.owner === f ? 1 : 0), 0);
 export const needToWin = (g) => Math.ceil(g.biz.length * WIN_SHARE);
@@ -22,9 +24,10 @@ export function tileTick(g) { // twice a second
   for (const t of g.biz) { t.present = { A: 0, B: 0, P: 0 }; t.men = { A: [], B: [], P: [] }; t.heat = Math.max(0, t.heat - 0.35); }
   for (const n of g.actors) { if (n.fac === 'C' || !fit(n) || n.y > 3) continue; /* the ground floor is what counts */ const rm = roomOf(n.x, n.z), t = rm && g.tiles[rm.i]; if (t && t.kind !== 'hq') { /* you have to be inside */ t.present[n.fac]++; if (n.human) t.men[n.fac].push(n.human); } }
   for (const t of g.biz) {
+    if (t.bank) { bankTick(g, t); continue; } supplyTick(g, t);
     if (t.lockT > 0) { t.lockT -= 0.5; t.contested = false; continue; }
     const c = t.present; if (t.owner) { // the takings pile up in the safe, and every so often someone bags them
-      t.safe = Math.min(t.income * BAG_CAP, t.safe + t.income * 0.5); t.bagT -= 0.5; if (t.bagT <= 0) { t.bagT = BAG_EVERY; bagUp(g, t); }
+      t.safe = Math.min(t.income * BAG_CAP, t.safe + t.income * 0.5 * (t.boostT > 0 ? BOOST : 1)); t.bagT -= 0.5; if (t.bagT <= 0) { t.bagT = BAG_EVERY; bagUp(g, t); }
     }
     // an officer who stands in there with none of its gang left shuts it down: it belongs to nobody, and stays closed for a while
     if (t.men.P.length && !c.A && !c.B && (t.owner || t.prog > 0)) {
@@ -50,7 +53,7 @@ function won(g, f, how) { const W = g.war; W.over = INTERMISSION; W.winner = f; 
 
 export function gangCommander(g, f) {
   const G = g.gang[f], hq = g.hq[f], rival = rivalOf(f), mine = g.actors.filter((n) => n.fac === f && !n.dead && !n.human && !n.guard), ownN = own(g, f), behind = Math.max(0, own(g, rival) - ownN), WAGE = 1.25;
-  const takings = g.biz.reduce((c, t) => c + (t.owner === f && t.lockT <= 0 ? t.income : 0), 0) + 10 + behind * 3; guards(g, hq); for (const t of g.biz) if (t.kind === 'gun' && t.owner === f) guards(g, t, f); G.money = Math.max(0, G.money - mine.filter(fit).length * WAGE * 2) + 20;
+  const takings = g.biz.reduce((c, t) => c + (t.owner === f && t.lockT <= 0 ? t.income : 0), 0) + 10 + behind * 3; guards(g, hq); for (const t of g.biz) if ((t.kind === 'gun' || t.bank) && t.owner === f) guards(g, t, f); G.money = Math.max(0, G.money - mine.filter(fit).length * WAGE * 2) + 20;
   const dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ);
   for (const n of mine) { if (n.weapon || n.order.type !== 'hold' || dist(n, hq) > 12) continue; if (n.cap === 'stand' && n.rightOK && n.blood > 50 && !n.w.gut && n.bleed < 0.5) { if (G.money >= 100) { G.money -= 100; n.weapon = 'pistol'; n.mag = 9; n.holdT = rand(6, 12); } } else if (n.order.t > 25) n.gone = true; }
   // never fewer than CREW_MIN; beyond that the AI crew is as big as the takings can pay for, and makes room as real players join
@@ -58,7 +61,7 @@ export function gangCommander(g, f) {
   if (crew < max && g.time - G.lastBuy > 4) { const r = Math.random(); let w = armoury ? (r < 0.3 ? 'ak47' : r < 0.55 ? 'shotgun' : r < 0.75 ? 'smg' : 'pistol') : r < 0.15 ? 'smg' : 'pistol'; if (G.money < WEAPONS[w].price - off) w = 'pistol'; if (G.money >= WEAPONS[w].price - off) { G.money -= WEAPONS[w].price - off; /* one of the minimum brings his own pistol, and a better gun costs the difference */ G.lastBuy = g.time; setOrder(g.spawnAI(f, jit(hq, 5), w), 'patrol', hq); } }
   const free = mine.filter((n) => !n.boss && fit(n) && n.blood > 60 && n.holdT <= 0 && (n.order.type === 'patrol' || n.order.type === 'hold')), nearest = (t, k) => free.sort((a, b) => dist(a, t) - dist(b, t)).splice(0, k);
   for (const t of g.biz) { // someone is standing in one of ours
-    if (t.owner !== f || t.lockT > 0 || !t.present || !t.present[rival]) continue; const need = Math.min(6, t.present[rival] + 2) - mine.filter((n) => n.order.tile === t && n.order.type === 'defend').length;
+    if (t.owner !== f || (t.lockT > 0 && !t.bank) || !t.present || !t.present[rival]) continue; const need = Math.min(t.bank ? 8 : 6, t.present[rival] + (t.bank ? 4 : 2)) - mine.filter((n) => n.order.tile === t && n.order.type === 'defend').length;
     if (need > 0) { for (const n of nearest(t, need)) if (dist(n, t) < 420) setOrder(n, 'defend', t); if (!t.warned) { t.warned = true; g.team(f, ['fd', `${FAC[rival].name} are in the ${t.name}`, 'warn']); } }
   }
   vanOut(g, f, free);
@@ -68,7 +71,7 @@ export function gangCommander(g, f) {
     if (bags.length) for (const n of nearest(g.tiles[bags[0].tile], 1)) setOrder(n, 'collect', g.tiles[bags[0].tile]);
   }
   if (mine.filter((n) => n.order.type === 'capture').length < Math.min(6, 2 + Math.floor(ownN / 2) * 2) && g.time - G.last > 6) {
-    const front = g.biz.filter((t) => t.owner !== f && t.lockT <= 0 && reach(g, t, f)), w = (t) => d2(t, hq) * 0.35 + Math.hypot(t.x, t.z), open = front.filter((t) => !t.owner).sort((a, b) => w(a) - w(b)), theirs = front.filter((t) => t.owner === rival).sort((a, b) => d2(a, hq) - d2(b, hq));
+    const front = g.biz.filter((t) => t.owner !== f && !t.bank && t.lockT <= 0 && reach(g, t, f)), w = (t) => d2(t, hq) * 0.35 + Math.hypot(t.x, t.z), open = front.filter((t) => !t.owner).sort((a, b) => w(a) - w(b)), theirs = front.filter((t) => t.owner === rival).sort((a, b) => d2(a, hq) - d2(b, hq));
     const called = front.find((t) => t.i === g.focus[f]); // the players' vote comes first
     const target = called || ((theirs.length && free.length >= 4 && (!open.length || Math.random() < 0.3)) ? theirs[0] : open[0]), size = target ? (target.owner ? Math.min(5, free.length - 1) : 2) : 0;
     if (target && size > 0 && free.length >= size && driveOut(g, f, free, target, size + 2)) G.last = g.time; else if (target && size > 0 && free.length >= size + (ownN > 0 && !called ? 1 : 0)) { for (const n of nearest(target, size)) setOrder(n, 'capture', target); G.last = g.time; }

@@ -26,6 +26,7 @@ import { jit } from './turf.js';
 import { WAR } from '../shared/mode.js';
 import { usePlane } from './planes.js';
 import { CRATES, CRATE_OF, START_VALOR, HELM_HP } from '../shared/frontgame.js';
+import { deliver, takeStock } from './supply.js';
 import { buyFront, deposit, canStart, startAt, storeAt } from './front.js';
 const cam = {};
 
@@ -79,7 +80,7 @@ export class Human {
   setDown(ground = true) { const a = this.actor; if (!a?.crate) return; const box = 'i:' + CRATES[a.crate].item; a.crate = 0; this.dirty = true; if (ground) this.g.addPickup(box, a.x + Math.sin(a.yaw) * 0.5, a.z + Math.cos(a.yaw) * 0.5, 1, -1, a.y); const w = this.drawn; this.drawn = null; if (!a.weapon && w && this.owned[w]) this.equip(w); }
   stow() { // into the facility, into the trunk, or down on the ground
     if (WAR && deposit(this)) return;
-    const g = this.g, a = this.actor, t = nearLab(g, a); if (t?.lab && t.owner === this.fac) { useLab(this); return; }
+    const g = this.g, a = this.actor, t = nearLab(g, a); if (t?.lab && t.owner === this.fac) { useLab(this); return; } if (!WAR && deliver(this)) return;
     const c = g.cars.trunk(a); if (c) { lid(g, c, true); if (!load(g, c, 'i:' + CRATES[a.crate].item, 1)) { this.say('That trunk is full', 'warn'); return; } this.setDown(false); this.say(`In the trunk: ${bigs(c)} of ${shapeOf(c).big}`, 'good'); return; } this.setDown();
   }
   lostGun(type) { delete this.owned[type]; this.dirty = true; }
@@ -94,7 +95,7 @@ export class Human {
   grab() { const a = this.actor; if (a?.crate) { this.setDown(); return; } if (!a || a.dead || a.car || this.g.time - (this.grabAt || -9) < 0.3) return; this.grabAt = this.g.time; const had = !!a.drag, why = grab(this.g, a) || (!had && !a.drag ? grapple(this, this.lastB) : null); if (why) this.say(why, 'warn'); }
   car() { const a = this.actor; if (!a || a.dead || a.crate || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (WAR && usePlane(this)) return; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
   take() {
-    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!useLab(this)) pickPocket(this); return; } this.collect(p);
+    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!useLab(this) && !(!WAR && takeStock(this))) pickPocket(this); return; } this.collect(p);
   }
   // take one thing, off the ground or out of a trunk
   collect(p) {
