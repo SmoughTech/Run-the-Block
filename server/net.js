@@ -13,7 +13,8 @@ import { use, drop, make, wire, scan, count } from './items.js';
 import { meet, trade } from './party.js';
 import { newMove } from '../shared/move.js';
 import { carSpeed, shapeOf } from '../shared/car.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, SANDBOX } from '../shared/mode.js';
+import { oversee } from './oversee.js';
 import { GUN } from '../shared/frontgame.js';
 import { shell } from './front.js';
 const REST = newMove(), x3 = (a) => !!a.dragger || a.stomp > 0 || a.stomped > 0; // held, stamping or being stamped on
@@ -54,6 +55,7 @@ export function attach(server, game, store, admin) {
         case 'mark': if (h.fac && Number.isFinite(m.x) && Number.isFinite(m.z) && now - (h.markAt || 0) > 800) { h.markAt = now; game.team(h.fac, ['mark', h.name, Math.max(-500, Math.min(500, m.x)), Math.max(-500, Math.min(500, m.z))]); } break;
         case 'us': { const i = m.s | 0; if (h.inv[i] && h.inv[i].i === m.i) use(h, i); break; } case 'dp': { const i = m.s | 0; if (h.inv[i] && h.inv[i].i === m.i) drop(h, i); break; } case 'tn': useTrunk(h, m.n | 0, m.w); break; case 'tp': stash(h, m.k, m.i, m.s | 0); break; case 'ts': tossKey(h, m.k, m.s | 0, m.i, drop); break; case 'mk': if (typeof m.i === 'string') make(h, m.i); break; case 'pt': meet(h, m); break; case 'tr': trade(h, m); break;
         case 'ad': admin?.handle(h, conn, m); break;
+        case 'ov': if (SANDBOX && typeof m.a === 'string') oversee(game, h, m); break;
         case 'chat': { const s = clean(m.s, 140); if (!s || now - chatAt < 700) break; chatAt = now; const e = ['ch', h.name, h.fac, s, m.all ? 1 : 0]; if (m.all || !h.fac) game.all(e); else game.team(h.fac, e); break; }
       }
     });
@@ -64,7 +66,7 @@ export function attach(server, game, store, admin) {
     if (game.worldDirty) { game.worldDirty = false; world = JSON.stringify(game.world()); } if (second && ++slowN % 2 === 0) roster = JSON.stringify(game.roster());
     const recs = new Map(), rec = (a) => { let r = recs.get(a); if (!r) recs.set(a, (r = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, speed: a.speed, ph: a.ph, cap: a.cap, wid: a.weapon && !a.crate ? WEAPONS[a.weapon].id : 0, sl: !a.human && a.crate ? 128 : a.human ? stowCode(a.human.owned, a.weapon, a.crate) : 0, flags: flagsOf(a), xf: xfOf(a), reloadK: a.reloadK, y: a.y, md: a.md, ch: a.mt > 0 ? a.mh : a.blind && a.top || a.ch, mk: a.mt > 0 ? a.mk : 0, blind: a.blind, cov: x3(a) ? 3 : a.cov, sd: a.sd, roll: a.roll, air: a.vy !== 0, ca: x3(a) ? a.hd : a.ca, car: a.car ? a.car.i + 1 : 0, seat: a.car ? a.seat : 0 })); return r; };
     for (const h of game.humans.values()) {
-      const ws = h.conn.ws; if (ws.readyState !== 1) continue; const send = (d) => { stats.bytes += d.length ?? d.byteLength; ws.send(d); }, me = h.actor, eye = me || (h.fac ? { x: game.hq[h.fac].capX, z: game.hq[h.fac].capZ } : { x: 0, z: 0 });
+      const ws = h.conn.ws; if (ws.readyState !== 1) continue; const send = (d) => { stats.bytes += d.length ?? d.byteLength; ws.send(d); }, me = h.actor, eye = (SANDBOX && h.eyeP) || me || (h.fac ? { x: game.hq[h.fac].capX, z: game.hq[h.fac].capZ } : { x: 0, z: 0 });
       if (ws.bufferedAmount > 4e6) { ws.close(); continue; } const slow = ws.bufferedAmount > 200000; // a drowning connection gets no more pictures until it catches up
       const add = [], drop = [], seen = [];
       for (const a of game.actors) { const d = Math.hypot(a.x - eye.x, a.z - eye.z), k = h.known.has(a.id); if (a === me || d < (k ? VIEW_OUT : VIEW_IN)) { if (!k) { h.known.set(a.id, a); add.push(describe(a)); } seen.push(a, d); } else if (k) { h.known.delete(a.id); drop.push(a.id); } }

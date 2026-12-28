@@ -4,6 +4,7 @@
 // drawing need the real height, which comes from here. The whole of it is the same turned half way round, so neither side has
 // the better ground: every rule below gives the same answer at x, z as at -x, -z.
 import { clamp } from './config.js';
+import { SANDBOX } from './mode.js'; /* the test room: level ground, no river, no roads */
 export const Q = 2, X0 = -560, Z0 = -460, NX = 561, NZ = 461, WL = 0, H = new Float32Array(NX * NZ);
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 const hash = (i, j) => { let n = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ 1944; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -16,7 +17,7 @@ export const river = (z) => 5 * Math.sin(z / 47) + 15 * Math.sin(z / 63) * ss(20
 export const POND = [42, 262, 13];
 const riverD = (x, z) => { const k = river(z + 0.5) - river(z - 0.5); return Math.abs(x - river(z)) / Math.sqrt(1 + k * k) - riverW(z); };
 const pondD = (u, v) => { const a = u - POND[0], b = (v - POND[1]) * 1.25; return Math.hypot(a, b) * (1 + (noise(u / 7, v / 7) - 0.5) * 0.35) - POND[2]; };
-export const waterD = (x, z) => Math.min(riverD(x, z), x < 0 ? pondD(-x, -z) : pondD(x, z));
+export const waterD = (x, z) => SANDBOX ? 99 : Math.min(riverD(x, z), x < 0 ? pondD(-x, -z) : pondD(x, z));
 
 // ---- how each side's lines bend round the town: out in the middle, and in at the end where its own guns are. u is how far
 // from the middle of the map toward a side's own rear, and v is along the front, so that a side's own half is always u > 0
@@ -24,8 +25,8 @@ export const bend = (v) => 30 * Math.exp(-((v / 165) ** 2)) - 89 * ss(150, 360, 
 // how far the town reaches from the river
 export const TOWN = 108, townU = (v) => TOWN * (1 - ss(196, 214, Math.abs(v))), BACK = 49, QUAY = 16.5;
 // ---- roads and tracks: [x0, z0, x1, z1, width]
-export const RW = 7, TW = 3.6, roads = [], FORDS = [245, -245], BRIDGES = [0, 150, -150, 300, -300];
-{
+export const RW = 7, TW = 3.6, roads = [], FORDS = [245, -245], BRIDGES = SANDBOX ? [] : [0, 150, -150, 300, -300];
+if (!SANDBOX) {
   const lay = (w, at, n) => { let p = at(0); for (let i = 1; i <= n; i++) { const q = at(i / n); for (const s of [-1, 1]) roads.push([s * p[0], s * p[1], s * q[0], s * q[1], w]); p = q; } }, wave = (k, n = 1) => Math.sin(Math.PI * k * n) * Math.sin(Math.PI * k);
   lay(6, (k) => { const z = -300 + 600 * k; return [river(z) + QUAY, z]; }, 75); // a quay along each bank
   for (const [i, v] of [0, 300, -300].entries()) { lay(RW, (k) => [k * 225, v], 1); lay(RW, (k) => [225 + k * 121, v + (i % 2 ? -9 : 9) * wave(k, 2)], 14); } // over the bridges and back to the rear
@@ -41,7 +42,7 @@ let RAW = false; // asked how high the road would be were there no river
 export const onBridge = (x, z) => BRIDGES.some((b) => Math.abs(z - b) < RW / 2 + 0.9) && riverD(x, z) < 3.4;
 
 // ---- heights. Hills, as [u, v, how wide, how high]: the fortress, the knolls the bunkers are on, and the mountains behind
-export const FORT = [385, 290];
+export const FORT = SANDBOX ? [70, 0] : [385, 290];
 const HILLS = [[FORT[0], FORT[1], 112, 34], [276, 150, 52, 9], [276, -150, 56, 12], [174, -300, 50, 10], [104, 300, 38, 4], [152, 150, 46, 3], [152, -150, 46, 3], [420, 120, 60, 8], [400, -170, 64, 11], [455, -20, 95, 16], [470, -330, 120, 26], [250, 420, 90, 12]];
 const hills = (x, z) => { let h = 0; for (const [a, b, r, q] of HILLS) for (const s of [-1, 1]) { const t = 1 - ((x - s * a) ** 2 + (z - s * b) ** 2) / (r * r * 5); if (t > 0) h += q * t * t * t; } return h; };
 // the broad shape of the country, which is what a road follows: low by the water, higher the further from it
@@ -54,6 +55,7 @@ function wild(x, z, c, D) { // and what lies on top of it
   return c + out * ((sn(x / 62, z / 62, 3) - 0.5) * (8 + 7 * rear + 6 * steep) + (sn(x / 15, z / 15, 1) - 0.5) * 0.9 + (2.6 * ss(0.56, 0.585, p) + 2.6 * ss(0.65, 0.675, p)) * (high + rear * 0.9) + high * 5 * (sn(x / 40, z / 40 + 20, 2) - 0.25));
 }
 function height(x, z) {
+  if (SANDBOX) return 3.4;
   const s = x < 0 ? -1 : 1, u = s * x, v = s * z, T = townU(z), D = riverD(x, z), c = calm(x, z), rd = nearRoad(x, z, 19) - RW / 2; let h = u < T + 2 ? c : mix(c, Math.max(1.4, wild(x, z, c, D)), ss(T + 2, T + 20, u));
   h = mix(c, h, ss(30, 46, Math.abs(u - 20 - lineU(v)))); // the line the trenches are dug along
   for (const [a, b, r, f] of PADS) { const d = Math.hypot(x - a, z - b); if (d < r + 30) h = mix(f, h, ss(r, r + 30, d)); }
@@ -69,7 +71,7 @@ export const landAt = (x, z) => { const a = clamp((x - X0) / Q, 0, NX - 1.001), 
 export const rideAt = (x, z) => { const h = landAt(x, z); for (const b of SPANS) if (Math.abs(z - b.v) < b.hz && Math.abs(x - b.u) < b.hx) return Math.max(h, b.y); return h; };
 export const wetAt = (x, z) => Math.max(0, WL - landAt(x, z)); // how deep the water is
 // ---- an airstrip beside each fortress, along the top of its hill: level from end to end, easing back into the hillside round it
-export const STRIP = { u: 448, v0: 256, v1: 340, hw: 10 };
+export const STRIP = SANDBOX ? { u: 108, v0: -80, v1: 80, hw: 10 } : { u: 448, v0: 256, v1: 340, hw: 10 };
 { const { u, v0, v1, hw } = STRIP, B = 13; let c = 0, n = 0; for (let v = v0 + 14; v <= v1 - 14; v += 4) { c += landAt(u, v); n++; } c /= n;
   for (const s of [-1, 1]) for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = s * (X0 + i * Q), b = s * (Z0 + j * Q), d = Math.hypot(Math.max(0, Math.abs(a - u) - hw), Math.max(0, v0 - b, b - v1)); if (d < B) { const t = d / B, k = t * t * (3 - 2 * t); H[j * NX + i] = c + (H[j * NX + i] - c) * k; } } STRIP.y = c; }
 let top = 0; for (const h of H) if (h > top) top = h; export const TOP = top;

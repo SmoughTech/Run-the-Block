@@ -11,7 +11,8 @@ import { aiShoot } from './combat.js';
 import { smoked } from './items.js';
 import { walk, headway, mind } from './path.js';
 import { stow, vanNext, vanOf } from './convoy.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, SANDBOX } from '../shared/mode.js';
+import { roomTarget, roomThink } from './oversee.js';
 import { arrive, driving } from './front.js';
 import { mount, drive as drives, off } from './roads.js';
 const SEE = WAR ? 72 : 38;
@@ -97,12 +98,12 @@ export function updateAI(g, n, dt) {
     if (n.scanT <= 0 && canScan) {
       n.scanT = rand(0.25, 0.45);
       if (n.boss) { if (n.blood < 45) leaveSquad(g, n, 'is hurt and falls back'); else if (n.boss.dead || n.boss.gone) leaveSquad(g, n); } else if (n.fac !== 'P' && (O.type === 'capture' || O.type === 'defend') && shouldRetreat(g, n)) setOrder(n, 'retreat', g.hq[n.fac]);
-      const nt = pickTarget(g, n); // first sight of a rival is a standoff, not a shot
+      const nt = SANDBOX ? roomTarget(g, n, pickTarget) : pickTarget(g, n); // first sight of a rival is a standoff, not a shot
       if (nt !== n.tgt) { n.tgt = nt; if (nt) n.react = (n.boss || (g.time - g.shotT < 3 && Math.hypot(g.shotX - n.x, g.shotZ - n.z) < 40)) ? rand(0.25, 0.7) : WAR ? rand(0.5, 1.5) : rand(1, 3.4) * (d2(nt, n) < 8 ? 0.35 : 1); }
     }
-    t = n.tgt; if (t && (!canScan || !fighting(t))) t = n.tgt = null;
+    t = n.tgt; if (t && (!canScan || (!fighting(t) && !(SANDBOX && t === n.atk && !t.dead)))) t = n.tgt = null; /* in the lab an order to shoot somebody holds until he is dead, armed or not */
     if (canAct) {
-      const hurt = !n.weapon || cap === 'crawl'; if (hurt) n.guard = null; if (n.bag) g.bankBag(n); if (hurt && n.boss) leaveSquad(g, n, 'is out of the fight and falls back');
+      const hurt = !SANDBOX && (!n.weapon || cap === 'crawl'); if (SANDBOX) roomThink(g, n); if (hurt) n.guard = null; if (n.bag) g.bankBag(n); if (hurt && n.boss) leaveSquad(g, n, 'is out of the fight and falls back');
       if (hurt && n.crate) g.dropBag(n); if (hurt && n.order.type !== 'retreat' && n.order.type !== 'hold') setOrder(n, 'retreat', g.hq[n.fac]);
       if (hurt && n.order.type === 'retreat' && d2(n, home) < 8) setOrder(n, 'hold', g.hq[n.fac]);
       if (hurt) { want = go(home); top = 4.2; if (!n.weapon && upright && n.rightOK && n.blood > 55 && !n.w.gut) { const p = g.pickupNear(n.x, n.z, 1.3, 'gun'); if (p) { g.takePickup(p); n.weapon = p.type; n.mag = WEAPONS[p.type].emag; } } }
@@ -119,7 +120,7 @@ export function updateAI(g, n, dt) {
         if (t) { td = d2(t, n) || 1; ready = 1; n.react -= dt; } n.seenT += dt;
         if (n.lastPos && n.seenT < 5 && (O.type === 'capture' || O.type === 'defend' || O.type === 'respond') && Math.hypot(n.lastPos.x - O.tile.capX, n.lastPos.z - O.tile.capZ) < 40) { want = go(n.lastPos); ready = 0.5; top = 2.8; if (!want) n.lastPos = null; }
         else {
-          const T = n.order.type; if (n.guard) n.dest = n.guard; want = go(n.dest); top = (T === 'retreat' || T === 'defend') ? 4.6 : T === 'respond' ? 5.4 : T === 'capture' ? 4.6 : T === 'collect' || T === 'deliver' || T === 'stow' ? 5.4 : T === 'haul' ? 3.4 : WAR && T !== 'guard' ? (d2(n, n.dest) > 30 ? 4.8 : T === 'work' || T === 'gunner' ? 2.4 : 1.6) : T === 'guard' ? 3 : 1.6; if (!t) ready = (T === 'defend' || T === 'respond') ? 0.4 : 0.08;
+          const T = n.order.type; if (n.guard) n.dest = n.guard; want = go(n.dest); top = (T === 'retreat' || T === 'defend') ? 4.6 : T === 'respond' ? 5.4 : T === 'capture' ? 4.6 : T === 'collect' || T === 'deliver' || T === 'stow' ? 5.4 : T === 'haul' ? 3.4 : T === 'room' ? 4.6 : WAR && T !== 'guard' ? (d2(n, n.dest) > 30 ? 4.8 : T === 'work' || T === 'gunner' ? 2.4 : 1.6) : T === 'guard' ? 3 : 1.6; if (!t) ready = (T === 'defend' || T === 'respond') ? 0.4 : 0.08;
           if (!want) {
             if (!n.arrived) { n.arrived = true; n.waitT = rand(5, 12); if (T === 'retreat') { setOrder(n, 'hold', g.hq[n.fac]); n.holdT = rand(8, 15); n.arrived = true; } }
             if (n.order.type === 'patrol') { n.waitT -= dt; if (n.waitT <= 0) { const o = n.order.tile, beat = WAR ? [o] : n.fac !== 'P' ? g.tiles.filter((k) => k.owner === n.fac && d2(k, o) < HEX_R * 2.9) : g.hq.P.near.map((i) => g.tiles[i]).concat(g.hq.P); setOrder(n, 'patrol', pick(beat) || g.hq[n.fac]); } }

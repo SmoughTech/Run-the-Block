@@ -24,7 +24,8 @@ import { labsTick, clearLabs } from './labs.js';
 import { partyTick, endTrade, leave, mates } from './party.js';
 import { Cars } from './cars.js';
 import { Casino } from './casino.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, SANDBOX } from '../shared/mode.js';
+import { roomReset } from './oversee.js';
 import { START_VALOR, VALOR_K, WIN_HOLD_F, CRATES } from '../shared/frontgame.js';
 import { planesReset, planesTick } from './planes.js';
 import { frontReset, frontTick, director as army, shellTick, held, needF, saveFront, restoreFront, storeWire } from './front.js';
@@ -101,7 +102,7 @@ export class Game {
   reset() {
     for (const t of this.things) this.all(['tx', t.id]); this.things = []; this.zones = []; clearLabs(this);
     this.cars.reset(); resetGates(this); for (const a of this.actors) a.gone = true; this.actors.length = 0; this.byId.clear(); for (const p of [...this.pickups]) this.takePickup(p); this.gang = { A: { money: 150, last: -99, lastBuy: -99, taken: 0 }, B: { money: 150, last: -99, lastBuy: -99, taken: 0 } }; this.lastCop = -99; this.tileT = 0; this.cmdT = 1; this.civT = 0; this.wageT = 60;
-    if (WAR) { frontReset(this); planesReset(this); return; }
+    if (WAR) { frontReset(this); planesReset(this); if (SANDBOX) roomReset(this); return; }
     for (const t of this.biz) { Object.assign(t, { prog: 0, lockT: 0, heat: 0, calmT: 0, called: false, warned: false, contested: false, present: null, men: null, safe: 0, bagT: rand(20, 60) }); setOwner(this, t, null); } for (const f of ['A', 'B', 'P']) Object.assign(this.hq[f], { owner: f, lockT: 0, heat: 0, prog: 0 });
     for (const f of ['A', 'B']) for (let i = 0; i < CREW_MIN; i++) setOrder(this.spawnAI(f, jit(this.hq[f], 6), 'pistol'), 'patrol', this.hq[f]); for (let i = 0; i < 6; i++) setOrder(this.spawnAI('P', jit(this.hq.P, 6), i < 5 ? 'pistol' : 'shotgun'), 'patrol', this.hq.P); this.hangAt = { A: 0, B: 0 }; hangStart(this);
   }
@@ -119,9 +120,9 @@ export class Game {
     for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.gone) { dropClaim(this, a); if (a.car) { const c = a.car; this.cars.leave(a); if (a.fac === 'C') c.idle = 1e3; } if (a.bag || a.crate) this.dropBag(a); if (a.boss) leaveSquad(this, a); A.splice(i, 1); this.byId.delete(a.id); continue; } const s = snapshotPose(a); s.ms = this.ms; a.hist.push(s); if (a.hist.length > 18) a.hist.shift(); }
   }
   director() {
-    this.tileT -= DT; this.cmdT -= DT; this.civT -= DT; this.wageT -= DT; if (this.tileT <= 0) { this.tileT += 0.5; if (!(this.war.over > 0)) clockIn(this, 0.5); if (WAR) frontTick(this); else tileTick(this); laterTick(this); this.worldDirty = true; } if (this.war.over > 0) return;
+    this.tileT -= DT; this.cmdT -= DT; this.civT -= DT; this.wageT -= DT; if (this.tileT <= 0) { this.tileT += 0.5; if (!(this.war.over > 0)) clockIn(this, 0.5); if (SANDBOX) { /* nothing is taken or won in the lab */ } else if (WAR) frontTick(this); else tileTick(this); laterTick(this); this.worldDirty = true; } if (this.war.over > 0) return;
     if (this.cmdT <= 0) {
-      this.cmdT = 2; if (WAR) { army(this, 'A'); army(this, 'B'); } else { gangCommander(this, 'A'); gangCommander(this, 'B'); policeCommander(this); } for (const h of this.humans.values()) { const a = h.actor; if (a) for (const m of [a.threats, a.marks]) for (const [k, t] of m) if (t < this.time || k.dead) m.delete(k); if (h.squad.length) h.dirty = true; }
+      this.cmdT = 2; if (SANDBOX) { /* nobody is in command */ } else if (WAR) { army(this, 'A'); army(this, 'B'); } else { gangCommander(this, 'A'); gangCommander(this, 'B'); policeCommander(this); } for (const h of this.humans.values()) { const a = h.actor; if (a) for (const m of [a.threats, a.marks]) for (const [k, t] of m) if (t < this.time || k.dead) m.delete(k); if (h.squad.length) h.dirty = true; }
       let dead = this.actors.filter((n) => n.dead); for (const n of dead) if (n.deadT > 45 || (dead.length > 40 && n.deadT > 15)) n.gone = true; for (const p of [...this.pickups]) if (p.tile < 0 && this.time - p.t > (p.type === 'cash' ? 240 : 120)) this.takePickup(p);
     }
     if (this.wageT <= 0) { this.wageT = 60; for (const h of this.humans.values()) if (h.actor && !h.actor.dead) this.award(h, 5, Math.round((h.fac === 'P' ? 60 : 20 + own(this, h.fac) * (WAR ? 3 : 5)) * (1 + h.st('wage'))), WAR ? 'For holding on' : 'Wages'); }
