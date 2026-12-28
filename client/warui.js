@@ -1,8 +1,7 @@
 // What the HUD says at the front: the state of the war, the ground you stand on, its stores, and the map with your guns on it.
-import { MAP, TILES, HEX_R } from '../shared/city.js';
+import { MAP, TILES, HEX_R, works, trees } from '../shared/city.js';
 import { landAt, waterD, townU, roads } from '../shared/land.js';
 import { digAt } from '../shared/trench.js';
-import { works, trees } from '../shared/frontmap.js';
 import { FAC, WEAPONS, PRICE, VEST_HP } from '../shared/config.js';
 import { ITEMS } from '../shared/items.js';
 import { levelOf } from '../shared/classes.js';
