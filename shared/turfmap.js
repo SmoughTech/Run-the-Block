@@ -147,7 +147,7 @@ for (let r = -3; r <= 3; r++) for (let q = -6; q <= 6; q++) {
 const nearest = (x, z) => TILES.reduce((b, t) => (Math.hypot(t.x - x, t.z - z) < Math.hypot(b.x - x, b.z - z) ? t : b));
 Object.assign(nearest(-430, -430), { kind: 'hq', fac: 'A', name: 'THE FURNACE', income: 0, neon: 0xff3b30 });
 Object.assign(nearest(430, 430), { kind: 'hq', fac: 'B', name: 'THE SNAKE PIT', income: 0, neon: 0x34e07a });
-Object.assign(nearest(0, 0), { kind: 'hq', fac: 'P', name: 'POLICE PRECINCT', income: 0, neon: 0x5b95ff });
+Object.assign(nearest(0, 0), { kind: 'hq', fac: 'P', name: 'PRISON INDUSTRIAL COMPLEX', income: 0, neon: 0x5b95ff });
 Object.assign(nearest(-430, 0), { kind: 'gun', name: 'WEST OUTPOST', income: 4, neon: 0xffb02e });
 Object.assign(nearest(430, 0), { kind: 'gun', name: 'EAST OUTPOST', income: 4, neon: 0xffb02e });
 {
@@ -174,6 +174,36 @@ for (const [x, z] of [[-215, 215], [215, -215]]) { const t = TILES.filter((q) =>
 for (const [f, x, z] of [['A', -430, -430], ['B', 430, 430]]) { const t = TILES.filter((q) => q.kind === 'biz' && !q.tall && !q.dojo && !q.bank && !/GARAGE|CHOP|CAR WASH|LIQUOR|BAR|CLUB|HOTEL|POOL|DINER|PIZZA|DELI|BAGELS|HOT DOGS|FISH/.test(q.name)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
   Object.assign(t, { name: 'BANK', income: 0, bank: f, neon: 0xe8d9a0, posts: [-2.6, 2.6].map((l) => ({ ...spot(t, -1.5, l), yaw: Math.atan2(-t.side, 0) })) }); }
 for (const h of TILES) if (h.kind === 'hq') { const c = h.c + h.side, t = { look: true, kind: 'look', tall: true, i: h.i, fac: h.fac, name: 'LOOKOUT', neon: h.neon, c, r: h.r, side: -h.side, shopZ: h.shopZ, faceX: blockX0(c) + (h.side > 0 ? SW : BW - SW) }; carve(t); lookouts.push(t); }
+// ---- the Complex: the block beside the precinct is a prison. Its buildings are taken away again here, after the dice have
+// been thrown for them, so the rest of the city stands exactly where it did.
+// a: metres in from the wall on the precinct's avenue; v: metres in from the wall on the street between the two blocks.
+export const jail = (() => {
+  const P = TILES.find((t) => t.fac === 'P' && t.kind === 'hq') || TILES.find((t) => t.fac === 'P'), taken = (c, r) => r < 0 || r >= NZ || PARK(c, r) || [...TILES, ...lookouts].some((t) => t.c === c && t.r === r), e = P && [1, -1].find((k) => !taken(P.c, P.r + k)); if (!e) return null;
+  const c = P.c, r = P.r + e, s = P.side, bx0 = blockX0(c), bz0 = blockZ0(r), bx1 = bx0 + BW, bz1 = bz0 + BD;
+  for (let i = buildings.length - 1; i >= 0; i--) if (buildings[i].c === c && buildings[i].r === r) buildings.splice(i, 1);
+  for (const q of solid) if (q.c === c && q.r === r) q.cut = true;
+  for (const L of [trees, dumpsters, alleys, hydrants]) for (let i = L.length - 1; i >= 0; i--) if (L[i].x > bx0 && L[i].x < bx1 && L[i].z > bz0 && L[i].z < bz1) L.splice(i, 1);
+  for (const b of boxes) if (b.minX > bx0 && b.maxX < bx1 && b.minZ > bz0 && b.maxZ < bz1) b.off = true;
+  const W = BW - 2 * SW, D = BD - 2 * SW, XF = s > 0 ? bx1 - SW : bx0 + SW, ZE = e > 0 ? bz0 + SW : bz1 - SW, X = (a) => XF - s * a, Z = (v) => ZE + e * v, at = (a, v) => ({ x: X(a), z: Z(v) }), yaw = (da, dv) => Math.atan2(-s * da, e * dv);
+  const rect = (a0, a1, v0, v1) => ({ x0: Math.min(X(a0), X(a1)), x1: Math.max(X(a0), X(a1)), z0: Math.min(Z(v0), Z(v1)), z1: Math.max(Z(v0), Z(v1)) });
+  const solids = [], put = (k, a0, a1, v0, v1, h, y0 = 0) => { const q = rect(a0, a1, v0, v1); collider(q.x0, q.x1, q.z0, q.z1, h, k === 'press' || k === 'bunk' ? 'metal' : 'concrete', h < 1.3, y0); solids.push({ k, ...q, y0, h }); };
+  const T = 0.5, H = 5, DOOR = [6, 8];
+  put('wall', 0, T, 0, DOOR[0], H); put('wall', 0, T, DOOR[1], D, H); put('wall', 0, T, DOOR[0], DOOR[1], H, 2.6); // the wall on the avenue, with the only door in it
+  put('wall', W - T, W, 0, D, H); put('wall', T, W - T, 0, T, H); put('wall', T, W - T, D - T, D, H);
+  put('inner', 9, 9.3, T, 9.5, 3.2); put('inner', 9, 9.3, 11.5, 13.5, 3.2); put('inner', T, 9.3, 13.5, 13.8, 3.2); put('desk', 5.6, 8.2, 1.2, 2.2, 1.05); // reception: staff only
+  // twelve cells along the street wall. Nothing in the yard stands higher than a man can see over, so nobody loses his way in it
+  const cells = []; for (let k = 0; k <= 12; k++) { const a = 12 + 4 * k; put('cell', a - 0.1, a + 0.1, T, 5, 1.95); if (k < 12) { put('bunk', a + 0.3, a + 1.2, 0.8, 2.8, 0.5); cells.push({ ...at(a + 2.6, 3), out: at(a + 2.6, 6.6) }); } }
+  // work: a thing to work at, and the place to stand in front of it
+  const spots = [], work = (k, a0, w, v0, d, h) => { put(k, a0, a0 + w, v0, v0 + d, h); spots.push({ ...at(a0 + w / 2, v0 - 1.1), yaw: yaw(0, 1), k }); };
+  for (const a of [14, 19, 24]) work('tub', a, 2.4, 36, 1.2, 0.9); for (const a of [32, 37, 42]) work('press', a, 1.6, 36, 1.4, 1.3); for (const a of [50, 54, 58, 62]) work('rock', a, 1.6, 34, 1.6, 0.7); for (const a of [16, 22]) work('stove', a, 2.4, 21, 1, 0.95);
+  for (const a of [30, 37, 44]) put('table', a, a + 4, 12, 13.2, 0.8);
+  put('shed', 64.5, 68.5, 37.5, D - T, 2.6); const towers = [[W - T - 2.4, T], [W - T - 2.4, D - T - 2.4], [T, D - T - 2.4]]; for (const [a, v] of towers) put('tower', a, a + 2.4, v, v + 2.4, 7.5);
+  // two ambulances stand at the kerb of the street outside, pointing the way that side of it runs
+  for (const a of [9, 17]) { const x = X(a), z = (e > 0 ? bz0 : bz1) - e * 1.05; parkCar(x, z, 0xf1f1ec, e * Math.PI / 2, true); const q = cars[cars.length - 1]; q.mod = 'van'; q.amb = true; Object.assign(q.box, { minX: x - 2.7, maxX: x + 2.7, minZ: z - 1.02, maxZ: z + 1.02, h: 2.16 }); }
+  return { c, r, e, s, ...rect(0, W, 0, D), solids, cells, spots, zone: rect(0, 9.3, 0, 13.8), door: { ...at(0.25, 7), yaw: yaw(-1, 0) }, towers: towers.map(([a, v]) => at(a + 1.2, v + 1.2)),
+    posts: [[3.2, 3.6, 0, 1], [10.6, 12.6, 1, 0], [40, 26, 0, -1], [56, 22, 1, 0]].map(([a, v, da, dv]) => ({ ...at(a, v), yaw: yaw(da, dv) })),
+    doorOut: at(-1.7, 7), release: at(-2.2, 7), intake: at(4.5, 7), staff: at(4.5, 10.5), staffYaw: yaw(1, 0), run: at(70.5, 32), drain: at(70.5, D - T - 1.2), drainOut: at(70.5, D + 1.7) };
+})();
 for (const t of TILES) t.near = TILES.filter((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < HEX_R * 1.9).map((o) => o.i);
 let parity = 0, stands = 0; export const clutter = [], lots = [];
 for (let c = 0; c < NX; c++) for (let r = 0; r < NZ; r++) for (const side of [-1, 1]) {

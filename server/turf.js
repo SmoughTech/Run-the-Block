@@ -52,7 +52,7 @@ function checkWin(g) {
 function won(g, f, how) { const W = g.war; W.over = INTERMISSION; W.winner = f; W.how = how; g.all(['win', f, W.no, how]); payWar(g, f); g.saveSoon(); }
 
 export function gangCommander(g, f) {
-  const G = g.gang[f], hq = g.hq[f], rival = rivalOf(f), mine = g.actors.filter((n) => n.fac === f && !n.dead && !n.human && !n.guard), ownN = own(g, f), behind = Math.max(0, own(g, rival) - ownN), WAGE = 1.25;
+  const G = g.gang[f], hq = g.hq[f], rival = rivalOf(f), mine = g.actors.filter((n) => n.fac === f && !n.dead && !n.human && !n.guard && !n.jail && !n.cuff), ownN = own(g, f), behind = Math.max(0, own(g, rival) - ownN), WAGE = 1.25;
   const takings = g.biz.reduce((c, t) => c + (t.owner === f && t.lockT <= 0 ? t.income : 0), 0) + 10 + behind * 3; guards(g, hq); for (const t of g.biz) if ((t.kind === 'gun' || t.bank) && t.owner === f) guards(g, t, f); G.money = Math.max(0, G.money - mine.filter(fit).length * WAGE * 2) + 20;
   const dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ);
   for (const n of mine) { if (n.weapon || n.order.type !== 'hold' || dist(n, hq) > 12) continue; if (n.cap === 'stand' && n.rightOK && n.blood > 50 && !n.w.gut && n.bleed < 0.5) { if (G.money >= 100) { G.money -= 100; n.weapon = 'pistol'; n.mag = 9; n.holdT = rand(6, 12); } } else if (n.order.t > 25) n.gone = true; }
@@ -86,7 +86,7 @@ function guards(g, hq, f = hq.fac) {
 }
 export function policeCommander(g) {
   guards(g, g.hq.P);
-  const st = g.hq.P, all = g.actors.filter((n) => n.fac === 'P' && !n.human && !n.guard), force = all.filter((n) => fit(n) && !n.boss), humans = [...g.humans.values()].filter((h) => h.fac === 'P').length, dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ);
+  const st = g.hq.P, all = g.actors.filter((n) => n.fac === 'P' && !n.human && !n.guard && !n.emt), force = all.filter((n) => fit(n) && !n.boss), humans = [...g.humans.values()].filter((h) => h.fac === 'P').length, dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ);
   if (force.length < Math.max(6, 12 - humans) && g.time - g.lastCop > 7) { g.lastCop = g.time; const r = Math.random(); setOrder(g.spawnAI('P', jit(st, 5), r < 0.5 ? 'pistol' : r < 0.7 ? 'smg' : r < 0.88 ? 'shotgun' : 'ak47'), 'patrol', st); }
   for (const t of g.biz.filter((t) => t.heat >= 6 && t.lockT <= 0).sort((a, b) => b.heat - a.heat).slice(0, 3)) {
     const on = force.filter((n) => n.order.tile === t && n.order.type === 'respond').length, free = force.filter((n) => n.order.type === 'patrol' || n.order.type === 'hold').sort((a, b) => dist(a, t) - dist(b, t)); for (let i = 0; i < 5 - on && i < free.length; i++) setOrder(free[i], 'respond', t);

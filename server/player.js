@@ -18,6 +18,8 @@ import { d2, r2 } from './util.js';
 import { refreshCap, bandage, fieldAid, patchUp, kill, fit, bodyState, dropGun, knockdown, damagePart } from './actor.js';
 import { fire, sight, seatMuzzle } from './combat.js';
 import { leaveSquad } from './ai.js';
+import { arrestable, stabilize, prisonUse, dutyKit } from './prison.js';
+import { DUTIES } from '../shared/prison.js';
 import { ITEMS } from '../shared/items.js';
 import { put, takeOut, count, shown, jobTick, buffs, melee, rocket, disarm } from './items.js';
 import { leave } from './party.js';
@@ -47,9 +49,12 @@ export class Human {
     if (this.shopTile()?.kind !== 'hq' || a.car) { this.say('You change when you are next at your base or come back', 'dead'); return; } this.dress(); for (const h of this.g.humans.values()) h.known.delete(a.id); // everyone meets them again
   }
   get rank() { return rankOf(this.profile.xp); }
+  // what a first responder is on duty as: it counts from the next time they deploy
+  setDuty(d) { if (typeof d !== 'string' || !Object.hasOwn(DUTIES, d) || d === this.duty) return; this.duty = d; this.dirty = true; if (this.fac === 'P' && this.actor && !this.actor.dead) this.say(`You go on duty as ${DUTIES[d]} the next time you deploy`); }
+  inCustody() { const a = this.actor; if (!a || a.dead || !(a.cuff || a.jail)) return false; this.say('Not while you are in custody', 'warn'); return true; }
   say(text, cls = 'dead') { this.g.feed(this, text, cls); }
   join(fac) {
-    const g = this.g; if (!(WAR ? ['A', 'B'] : ['A', 'B', 'P']).includes(fac) || fac === this.fac) return; const n = (f) => [...g.humans.values()].filter((h) => h !== this && h.fac === f).length;
+    const g = this.g; if (!(WAR ? ['A', 'B'] : ['A', 'B', 'P']).includes(fac) || fac === this.fac || this.inCustody()) return; const n = (f) => [...g.humans.values()].filter((h) => h !== this && h.fac === f).length;
     if (fac === 'P' ? n('P') >= MAX_POLICE : n(fac) >= n(rivalOf(fac)) + TEAM_GAP) { this.conn.json({ t: 'full', f: fac }); return; }
     if (this.actor && !this.actor.dead) kill(g, this.actor, null, 'changed sides'); leave(this); g.casino.gone(this); this.fell = false; this.fac = fac; this.vote = -1; this.wait = this.actor ? RESPAWN : 0; this.actor = null; this.dirty = true; this.conn.json({ t: 'side', f: fac }); g.tallyVotes(); g.worldDirty = true;
   }
@@ -57,13 +62,13 @@ export class Human {
     if (!t || !this.fac) return false; if (WAR) return canStart(this.g, this.fac, t); if (t.kind === 'hq') return t.fac === this.fac; if (t.owner !== this.fac || t.lockT > 0 || t.contested) return false;
     return !this.g.actors.some((m) => fit(m) && m.fac === rivalOf(this.fac) && Math.hypot(m.x - t.capX, m.z - t.capZ) < 35);
   }
-  giveUp() { const a = this.actor; if (a && !a.dead) kill(this.g, a, null, 'gave up'); } // Respawn in the menu: dead like any other death, with the same wait and the same loss
+  giveUp() { const a = this.actor; if (a && !a.dead && !this.inCustody()) kill(this.g, a, null, 'gave up'); } // Respawn in the menu: dead like any other death, with the same wait and the same loss
   deploy(i) {
     const g = this.g, t = g.tiles[i]; if (!this.fac || this.wait > 0 || (this.actor && !this.actor.dead)) return; if (!this.canDeploy(t)) { this.say('You cannot deploy there right now', 'warn'); return; }
     if (WAR) { this.fell = false; startAt(g, t); }
     if (this.fell) { this.fell = false; const G = g.gang[this.fac], v = G ? Math.min(RESPAWN_COST, Math.floor(G.money)) : 0; if (v > 0) { G.money -= v; g.worldDirty = true; this.say(`Your return cost the ${FAC[this.fac].name} $${v}`); } } // a broke gang pays what it has, and nobody is ever locked out
     const a = this.actor = g.addActor(this.fac, t.kind === 'hq' ? jit(t, 5) : roomSpot(t, true), 'pistol', this); a.seed = this.profile.seed; this.buff = {}; this.job = null; this.disg = this.heavy = false; this.dress(); a.yaw = Math.atan2(-a.x, -a.z); a.shield = SPAWN_SHIELD; if (WAR && !BLADE) a.helm = HELM_HP; a.ready = 0.5;
-    if (BLADE) { a.weapon = 'sword'; a.bl = newBlade(); this.owned = { sword: { mag: 1 }, bow: { mag: 1 } }; } /* a sword and a bow, and nothing else is to be had */ else { this.owned = { pistol: { mag: this.mag('pistol') } }; put(this.inv, 'a9', Math.max(0, 36 - count(this, 'a9'))); } this.bandages = Math.max(this.bandages, 2); this.cmds.length = 0; this.cool = 0.3; this.act = 0; this.dirty = true; this.conn.json({ t: 'go', id: a.id, yaw: r2(a.yaw) });
+    if (BLADE) { a.weapon = 'sword'; a.bl = newBlade(); this.owned = { sword: { mag: 1 }, bow: { mag: 1 } }; } /* a sword and a bow, and nothing else is to be had */ else { this.owned = { pistol: { mag: this.mag('pistol') } }; put(this.inv, 'a9', Math.max(0, 36 - count(this, 'a9'))); } this.bandages = Math.max(this.bandages, 2); if (!WAR && this.fac === 'P') dutyKit(this); this.cmds.length = 0; this.cool = 0.3; this.act = 0; this.dirty = true; this.conn.json({ t: 'go', id: a.id, yaw: r2(a.yaw) });
   }
   get level() { return levelOf(this.profile.xp); }
   locked(w) { const l = WEAPONS[w]?.lvl || 1; if (this.level >= l) return false; this.say(`${WEAPONS[w].name}: ${WAR ? 'from rank' : 'unlocks at level'} ${l}`, 'warn'); return true; }
@@ -95,9 +100,9 @@ export class Human {
   reload() { const a = this.actor, o = a && this.owned[a.weapon]; if (!o || a.dead || a.reloadT > 0 || this.res(a.weapon) <= 0 || o.mag >= this.mag(a.weapon)) return; a.reloadT = this.reloadTime(a.weapon); this.dirty = true; }
   reloadTime(w) { const a = this.actor; return WEAPONS[w].reload * (a.leftOK && a.rightOK && !a.drag ? 1 : 1.8) * (this.up.hands ? 0.67 : 1) * (1 - this.st('reload')); }
   grab() { const a = this.actor; if (a?.crate) { this.setDown(); return; } if (!a || a.dead || a.car || this.g.time - (this.grabAt || -9) < 0.3) return; this.grabAt = this.g.time; const had = !!a.drag, why = grab(this.g, a) || (!had && !a.drag ? grapple(this, this.lastB) : null); if (why) this.say(why, 'warn'); }
-  car() { const a = this.actor; if (!a || a.dead || a.crate || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (WAR && usePlane(this)) return; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
+  car() { const a = this.actor; if (!a || a.dead || a.crate || a.cuff || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (WAR && usePlane(this)) return; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
   take() {
-    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!useLab(this) && !(!WAR && takeStock(this))) pickPocket(this); return; } this.collect(p);
+    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } if (a.jail && prisonUse(this)) return; const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!useLab(this) && !(!WAR && takeStock(this))) pickPocket(this); return; } this.collect(p);
   }
   // take one thing, off the ground or out of a trunk
   collect(p) {
@@ -186,10 +191,10 @@ export class Human {
     const g = this.g, a = this.actor, hands = a.leftOK || a.rightOK, free = hands && !a.crate && !a.drag && !(a.stomp > 0) && !a.car && a.roll <= 0 && !(a.mt > 0) && !a.vy && a.cap !== 'floored' && a.cap !== 'rising' && a.cap !== 'out' && !(b & BTN.FIRE);
     let kind = null, mate = null;
     if (free && (b & BTN.BANDAGE) && this.bandages > 0 && (a.bleed - a.internal > 0.15 || (a.w.gut && !a.w.heart))) kind = 'band';
-    else if (free && (b & BTN.USE) && (a.cap === 'stand' || a.cap === 'hop')) { let bd = 2.4; for (const m of g.actors) if (m !== a && m.fac === a.fac && (m.dead ? this.canRevive(m) : needsAid(m) || (this.fx.has('limbs') && maimed(m)))) { const d = d2(m, a); if (d < bd) { bd = d; mate = m; } } if (mate) kind = 'aid'; }
+    else if (free && (b & BTN.USE) && (a.cap === 'stand' || a.cap === 'hop')) { let bd = 2.4; for (const m of g.actors) if (m !== a && (m.fac === a.fac ? (m.dead ? this.canRevive(m) : needsAid(m) || (this.fx.has('limbs') && maimed(m))) : a.fac === 'P' && (arrestable(m) || (this.duty === 'emt' && m.fac === 'C' && !m.dead && !m.car && needsAid(m))))) { const d = d2(m, a); if (d < bd) { bd = d; mate = m; } } if (mate) kind = a.fac === 'P' && (mate.fac === 'A' || mate.fac === 'B') ? 'cuff' : 'aid'; }
     if (kind !== this.actKind && this.actKind !== 'give') { this.act = 0; this.actKind = kind; } a.busy = !!kind; if (!kind) return;
-    this.act += DT / (kind === 'band' ? BANDAGE_TIME : AID_TIME) * (kind === 'aid' && this.fx.has('rush') ? 4.5 : Math.max(this.up.medic ? 2 : 1, 1 + this.st(kind === 'aid' ? 'aidT' : 'bandT')));
-    if (this.act >= 1) { this.act = 0; if (kind === 'band') { this.bandages--; bandage(g, a); this.dirty = true; } else { if (mate.dead) this.revive(mate); else if (this.fx.has('limbs')) { const b = mate.blood; patchUp(g, mate); mate.blood = Math.max(b, 70); } else fieldAid(g, mate); if (this.fx.has('boost') && !mate.dead) mate.blood = Math.min(100, mate.blood + 20); this.stats.aids++; rec(g, this).aids++; g.award(this, mate.human ? 60 : 20, mate.human ? 60 : 20, 'Patched up ' + (mate.human ? mate.human.name : 'one of yours'), true); if (mate.human) mate.human.say(`${this.name} patched you up`, 'good'); } }
+    this.act += DT / (kind === 'band' ? BANDAGE_TIME : AID_TIME) * (kind === 'aid' && this.fx.has('rush') ? 4.5 : Math.max(this.up.medic ? 2 : 1, 1 + this.st(kind === 'aid' ? 'aidT' : 'bandT'))) * (this.fac === 'P' && this.duty === 'emt' && kind !== 'band' ? 2 : 1);
+    if (this.act >= 1) { this.act = 0; if (kind === 'band') { this.bandages--; bandage(g, a); this.dirty = true; } else if (kind === 'cuff') { if (arrestable(mate)) { stabilize(g, mate, a); g.award(this, 30, 40, 'Stabilized ' + (mate.human ? mate.human.name : 'a suspect')); } } else { if (mate.dead) this.revive(mate); else if (this.fx.has('limbs') || (this.fac === 'P' && this.duty === 'emt')) { const b = mate.blood; patchUp(g, mate); mate.blood = Math.max(b, 70); } else fieldAid(g, mate); if (this.fx.has('boost') && !mate.dead) mate.blood = Math.min(100, mate.blood + 20); this.stats.aids++; rec(g, this).aids++; g.award(this, mate.human ? 60 : 20, mate.human ? 60 : 20, 'Patched up ' + (mate.human ? mate.human.name : mate.fac === 'C' ? 'a bystander' : 'one of yours'), true); if (mate.human) mate.human.say(`${this.name} patched you up`, 'good'); } }
   }
   canRevive(m) { return this.fx.has('revive') && m.human && m.human.actor === m && m.human.fell && m.deadT < 25; }
   revive(m) { // back on his feet where he fell, with whatever he still has
@@ -218,7 +223,7 @@ export class Human {
   canDriveBy() { const a = this.actor; const W = WEAPONS[a.weapon]; return !a.car || (!W?.melee && !W?.rocket && (a.seat > 0 || !W?.long || this.fx.has('heavy'))); } // at the wheel you have one hand for a gun
   mine() { // private state, sent when it changes
     const a = this.actor; return { t: 'me', cash: Math.floor(this.cash), xp: this.profile.xp, mv: this.profile.mv || [], o: this.fit, c: [this.cls.c, this.cls.l, this.cls.p, this.cls.c ? classOf(this.profile, this.cls.c).x : 0], crewmax: SQUAD_MAX + this.st('crew'), hire: this.hireCost(), maxb: this.maxBand(), inv: shown(this), job: this.job?.label || '', riot: a?.riot ? 1 : 0, disg: this.disg ? 1 : 0, buff: Object.entries(this.buff).map(([k, t]) => [k, Math.max(0, Math.round((t - this.g.time) * 10) / 10)]), guns: Object.fromEntries(Object.entries(this.owned).map(([k, o]) => [k, { mag: o.mag, res: this.res(k) }])), crate: a?.crate || 0, helm: a ? Math.round(100 * (a.helm || 0) / HELM_HP) : 0, up: Object.keys(this.up), gun: a ? a.weapon : null, band: this.bandages, crew: this.squad.map((n) => [n.id, n.weapon ? WEAPONS[n.weapon].id : 0, Math.round(n.blood)]), vote: this.vote,
-      parts: a ? PART_NAMES.map((n) => (a.parts[n].state ? -a.parts[n].state : Math.round(100 * Math.max(0, a.parts[n].hp) / PARTS[n].hp))) : null, w: a ? Object.keys(a.w).filter((k) => a.w[k]).concat(a.pelvisBroken ? ['pelvis'] : []) : [], wanted: a ? Math.ceil(a.wantedT) : 0 };
+      parts: a ? PART_NAMES.map((n) => (a.parts[n].state ? -a.parts[n].state : Math.round(100 * Math.max(0, a.parts[n].hp) / PARTS[n].hp))) : null, w: a ? Object.keys(a.w).filter((k) => a.w[k]).concat(a.pelvisBroken ? ['pelvis'] : []) : [], wanted: a ? Math.ceil(a.wantedT) : 0, jail: a && a.jail ? Math.ceil(a.jail.t) : 0, cuff: a && a.cuff ? 1 : 0 };
   }
 }
 export const needsAid = (m) => m.w.lungs > 0 || m.internal > 0 || m.bleed > 0.5 || m.pelvisBroken || m.blood < 40 || PART_NAMES.some((n) => m.parts[n].state === 1);

@@ -14,6 +14,7 @@ import { stow, vanNext, vanOf } from './convoy.js';
 import { WAR, SANDBOX, BLADE } from '../shared/mode.js';
 import { aiBlade } from './blade.js';
 import { roomTarget, roomThink } from './oversee.js';
+import { inmate } from './prison.js';
 import { arrive, driving } from './front.js';
 import { mount, drive as drives, off } from './roads.js';
 const SEE = WAR ? 72 : 38;
@@ -72,7 +73,7 @@ function decideOnFloor(n) {
 }
 const _w = { x: 0, z: 0 };
 export function updateAI(g, n, dt) {
-  if (n.dead) return; if (n.held > 0) { refreshCap(n); return; } n.order.t += dt;
+  if (n.dead) return; if (n.cuff) { n.speed = 0; n.busy = false; refreshCap(n); return; } /* in cuffs: he lies where he is put */ if (n.held > 0) { refreshCap(n); return; } n.order.t += dt;
   if (n.downT <= 0) { if (n.riseT > 0) { n.riseT -= dt; if (n.riseT <= 0) { n.onFloor = false; n.floorMode = null; } } else if (n.onFloor || !bodyState(n).canStand) { n.decT -= dt; if (n.decT <= 0) { n.decT = rand(0.6, 1.1); decideOnFloor(n); } } }
   const cap = refreshCap(n); if (n.weapon && (cap === 'helpless' || cap === 'out' || (cap === 'crawl' && (n.w.lungs > 0 || n.blood < 25 || !n.rightOK)))) dropGun(g, n);
   const upright = cap === 'stand' || cap === 'hop', ground = cap === 'groundfire', riding = !!n.car, canScan = !!n.weapon && cap !== 'out' && cap !== 'helpless' && n.downT <= 0, canShoot = !!n.weapon && !n.crate && (upright || ground), canAct = !riding && (upright || cap === 'crawl');
@@ -83,9 +84,10 @@ export function updateAI(g, n, dt) {
   if (WAR && riding && !(n.boss && n.boss.car === n.car)) { const c = n.car; if (!driving(c)) { if (Math.hypot(c.vx, c.vz) < 5) { g.cars.leave(n); return; } } else if (n.seat === 0) { drives(g, n, dt); if (!n.car) return; } }
   else if (riding && !(n.boss && n.boss.car === n.car)) { const c = n.car; if (!onTrip(c)) { if (c.trip) { c.trip = null; if (c.police) c.fl &= ~2; } if (Math.hypot(c.vx, c.vz) < 6) { g.cars.leave(n); return; } } else if (n.seat === 0) { driveAI(g, n, dt); if (!n.car) return; } }
   if (WAR) { if (n.ride) { if (upright && !riding) { lift = mount(g, n, dt); if (lift === true) return; } else off(n); } if (n.crate && (n.tgt || !upright || !n.leftOK || !n.rightOK)) g.dropBag(n); }
-  else if (!riding && upright && !n.panic && !n.hang && !(n.boss && n.boss.car && d2(n, n.boss.car) < 40)) { lift = board(g, n, dt); if (lift === true) return; } else if (n.board) dropClaim(g, n);
+  else if (!riding && upright && !n.panic && !n.hang && !(n.boss && n.boss.car && d2(n, n.boss.car) < 40) && !n.drag && !n.jail) { lift = board(g, n, dt); if (lift === true) return; } else if (n.board) dropClaim(g, n);
   let want = null, face = null, ready = 0, top = 3.4, t = null, td = 0;
-  if (n.fac === 'C') {
+  if (n.jail) { if (canAct && upright) { const p = inmate(g, n, dt); if (p) { want = go(p); top = n.jail && n.jail.run ? 4.6 : 1.7; } else if (n.jail && n.jail.at) face = n.jail.at.yaw; } } // serving time: the prison says where he goes
+  else if (n.fac === 'C') {
     if (n.panic) { n.calmT -= dt; if (n.calmT <= 0 && n.bleed < 0.3) { n.panic = false; n.fleeTo = null; n.dest = null; } }
     if (canAct) {
       if (n.panic || n.bleed > 0.3 || !upright) {
@@ -104,7 +106,7 @@ export function updateAI(g, n, dt) {
     }
     t = n.tgt; if (t && (!canScan || (!fighting(t) && !(SANDBOX && t === n.atk && !t.dead)))) t = n.tgt = null; /* in the lab an order to shoot somebody holds until he is dead, armed or not */
     if (canAct) {
-      const hurt = !SANDBOX && (!n.weapon || cap === 'crawl'); if (SANDBOX) roomThink(g, n); if (hurt) n.guard = null; if (n.bag) g.bankBag(n); if (hurt && n.boss) leaveSquad(g, n, 'is out of the fight and falls back');
+      const hurt = !SANDBOX && ((!n.weapon && !n.emt) || cap === 'crawl'); /* an EMT never carried a gun */ if (SANDBOX) roomThink(g, n); if (hurt) n.guard = null; if (n.bag) g.bankBag(n); if (hurt && n.boss) leaveSquad(g, n, 'is out of the fight and falls back');
       if (hurt && n.crate) g.dropBag(n); if (hurt && n.order.type !== 'retreat' && n.order.type !== 'hold') setOrder(n, 'retreat', g.hq[n.fac]);
       if (hurt && n.order.type === 'retreat' && d2(n, home) < 8) setOrder(n, 'hold', g.hq[n.fac]);
       if (hurt) { want = go(home); top = 4.2; if (!n.weapon && upright && n.rightOK && n.blood > 55 && !n.w.gut) { const p = g.pickupNear(n.x, n.z, 1.3, 'gun'); if (p) { g.takePickup(p); n.weapon = p.type; n.mag = WEAPONS[p.type].emag; } } }
@@ -121,7 +123,7 @@ export function updateAI(g, n, dt) {
         if (t) { td = d2(t, n) || 1; ready = 1; n.react -= dt; } n.seenT += dt;
         if (n.lastPos && n.seenT < 5 && (O.type === 'capture' || O.type === 'defend' || O.type === 'respond') && Math.hypot(n.lastPos.x - O.tile.capX, n.lastPos.z - O.tile.capZ) < 40) { want = go(n.lastPos); ready = 0.5; top = 2.8; if (!want) n.lastPos = null; }
         else {
-          const T = n.order.type; if (n.guard) n.dest = n.guard; want = go(n.dest); top = (T === 'retreat' || T === 'defend') ? 4.6 : T === 'respond' ? 5.4 : T === 'capture' ? 4.6 : T === 'collect' || T === 'deliver' || T === 'stow' ? 5.4 : T === 'haul' ? 3.4 : T === 'room' ? 4.6 : WAR && T !== 'guard' ? (d2(n, n.dest) > 30 ? 4.8 : T === 'work' || T === 'gunner' ? 2.4 : 1.6) : T === 'guard' ? 3 : 1.6; if (!t) ready = (T === 'defend' || T === 'respond') ? 0.4 : 0.08;
+          const T = n.order.type; if (n.guard) n.dest = n.guard; want = go(n.dest); top = (T === 'retreat' || T === 'defend') ? 4.6 : T === 'arrest' ? (n.drag ? 2.6 : 5.2) : T === 'respond' ? 5.4 : T === 'capture' ? 4.6 : T === 'collect' || T === 'deliver' || T === 'stow' ? 5.4 : T === 'haul' ? 3.4 : T === 'room' ? 4.6 : WAR && T !== 'guard' ? (d2(n, n.dest) > 30 ? 4.8 : T === 'work' || T === 'gunner' ? 2.4 : 1.6) : T === 'guard' ? 3 : 1.6; if (!t) ready = (T === 'defend' || T === 'respond') ? 0.4 : 0.08;
           if (!want) {
             if (!n.arrived) { n.arrived = true; n.waitT = rand(5, 12); if (T === 'retreat') { setOrder(n, 'hold', g.hq[n.fac]); n.holdT = rand(8, 15); n.arrived = true; } }
             if (n.order.type === 'patrol') { n.waitT -= dt; if (n.waitT <= 0) { const o = n.order.tile, beat = WAR ? [o] : n.fac !== 'P' ? g.tiles.filter((k) => k.owner === n.fac && d2(k, o) < HEX_R * 2.9) : g.hq.P.near.map((i) => g.tiles[i]).concat(g.hq.P); setOrder(n, 'patrol', pick(beat) || g.hq[n.fac]); } }

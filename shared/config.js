@@ -1,6 +1,6 @@
 // Every number that shapes the game and is needed on both sides of the wire.
 import { WAR, BLADE } from './mode.js';
-export const VERSION = '0.6.17'; // written by tools/release.js; the server turns away any other version
+export const VERSION = '0.6.18'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -81,7 +81,7 @@ export const magOf = (w, up) => Math.round(WEAPONS[w].mag * (up?.mags && WEAPONS
 export const FAC = {
   A: { name: 'CINDERS', one: 'Cinder',      color: 0xe8402f, css: '#ff6a55', spread: 0.058 },
   B: { name: 'MAMBAS', one: 'Mamba',    color: 0x2fc66a, css: '#5fe08e', spread: 0.058 },
-  P: { name: 'POLICE', one: 'Officer',  color: 0x4d8dff, css: '#86b4ff', spread: 0.042 },
+  P: { name: 'FIRST RESPONDERS', one: 'First Responder',  color: 0x4d8dff, css: '#86b4ff', spread: 0.042 },
   C: { name: 'CIVILIANS', one: 'Civilian', color: 0xf2f2f2, css: '#e6e6e6', spread: 0.1 },
 };
 if (WAR) { Object.assign(FAC.A, { name: 'KOMMANDANT', one: 'Kommandant\'s soldier', color: 0xc22f2f, css: '#d98a7e', spread: 0.012 }); Object.assign(FAC.B, { name: 'BLOODHOUNDS', one: 'Bloodhound', color: 0x7f9a3c, css: '#b7c17c', spread: 0.012 }); }
