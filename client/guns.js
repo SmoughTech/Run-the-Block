@@ -1,6 +1,7 @@
 // Every weapon you can carry, built from side profiles with worn, bevelled edges, turned barrels, and wood, steel and polymer finishes.
 // Space: the origin is the top of the pistol grip, z runs to the muzzle, y is up and x is to the left. Where hands go is in shared/rig.js.
 import * as THREE from 'three';
+import { BOW_BRACE } from '../shared/rig.js';
 import { lit } from './world.js';
 import { WAR } from '../shared/mode.js';
 import { armyGuns } from './armyguns.js';
@@ -48,6 +49,19 @@ function auto(k, m, slide, fin) { // the pistol, plain or silenced
   m.cut(MATTE, DARK, 0.026, [[0.0, -0.0865], [-0.05, -0.0895], [-0.0515, -0.097], [0.002, -0.095]], { r: 0.002, b: 0.002 }); m.cut(STEEL, PARK, 0.019, [[-0.006, -0.06], [-0.008, -0.088], [-0.045, -0.09], [-0.04, -0.06]]);
 }
 function scope(k, y, z0, z1, big = 0.026) { k.tube(MATTE, 0x1c1e21, 0, y, [[z0, 0.0185], [z0 + 0.004, 0.0205], [z0 + 0.042, 0.0205], [z0 + 0.056, 0.0135], [z1 - 0.08, 0.0135], [z1 - 0.055, big * 0.94], [z1 - 0.004, big], [z1, big * 0.96]], 16); const lens = (z, r, f, c) => { const g = new THREE.CircleGeometry(r, 16); if (!f) g.rotateY(Math.PI); g.translate(0, y, z); k.add(g, BRIGHT, c); }; lens(z1 + 0.0004, big * 0.82, 1, 0x35506e); lens(z0 - 0.0004, 0.0155, 0, 0x26364a); const m = (z0 + z1) / 2 - 0.008; k.tube(MATTE, 0x1c1e21, 0, y, [[m - 0.012, 0.0155], [m + 0.012, 0.0155]], 14); const t = new THREE.CylinderGeometry(0.0085, 0.0085, 0.013, 12); t.translate(0, y + 0.019, m); k.add(t, STEEL, PARK, 0.6); k.pin(STEEL, PARK, 0.0085, 0.013, y, m, -0.019, 12); for (const z of [z0 + 0.068, z1 - 0.092]) { k.tube(STEEL, PARK, 0, y, [[z - 0.006, 0.0165], [z + 0.006, 0.0165]], 14); k.box(STEEL, PARK, 0.016, 0.018, 0.013, 0, y - 0.0205, z); } }
+// ---- shapes that are not turned on a lathe: a list of corners, three to a face, every face turned to look away from o, a point inside
+const solid = (p) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); return g; };
+function tri(p, a, b, c, o) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (nx * nx + ny * ny + nz * nz < 1e-18) return;
+  if (nx * ((a[0] + b[0] + c[0]) / 3 - o[0]) + ny * ((a[1] + b[1] + c[1]) / 3 - o[1]) + nz * ((a[2] + b[2] + c[2]) / 3 - o[2]) >= 0) p.push(...a, ...b, ...c); else p.push(...a, ...c, ...b);
+}
+// a round rod that bends in the plane of y and z. C: [y, z, how thick] along it; S: sides
+function pipe(C, S) {
+  const p = [], ring = C.map(([y, z, r]) => Array.from({ length: S }, (_, j) => { const a = j / S * 6.2832; return [Math.cos(a) * r * 0.86, y, z + Math.sin(a) * r]; })), mid = (i) => [0, (C[i][0] + C[i + 1][0]) / 2, (C[i][1] + C[i + 1][1]) / 2];
+  for (let i = 0; i < C.length - 1; i++) for (let j = 0; j < S; j++) { const n = (j + 1) % S; tri(p, ring[i][j], ring[i][n], ring[i + 1][n], mid(i)); tri(p, ring[i][j], ring[i + 1][n], ring[i + 1][j], mid(i)); }
+  for (const [i, o] of [[0, mid(0)], [C.length - 1, mid(C.length - 2)]]) for (let j = 1; j < S - 1; j++) tri(p, ring[i][0], ring[i][j], ring[i][j + 1], o); return p;
+}
+export const BOW_TIP = 0.84, ARROW_L = 0.76;
 const MAKE = {
   pistol(k, m) { auto(k, m, BLUE, STEEL); k.tube(BRIGHT, ALU, 0, 0.042, [[0.15, 0.0078], [0.163, 0.0078], [0.1645, 0.0068]], 12, 0.0045); },
   silenced(k, m) { auto(k, m, 0x24262a, STEEL); k.tube(STEEL, PARK, 0, 0.042, [[0.15, 0.0078], [0.168, 0.0078]], 10); k.tube(MATTE, 0x191a1d, 0, 0.042, [[0.166, 0.0125], [0.169, 0.0165], [0.196, 0.0165], [0.198, 0.0155], [0.202, 0.0155], [0.204, 0.0165], [0.326, 0.0165], [0.33, 0.0135]], 18, 0.0055); },
@@ -137,6 +151,23 @@ const MAKE = {
     k.cut(MATTE, 0x26282a, 0.07, [[-0.2, -0.012], [-0.02, -0.012], [-0.028, -0.032], [-0.06, -0.044], [-0.16, -0.048], [-0.196, -0.036]], { r: 0.008, b: 0.008, seg: 2 }); k.box(STEEL, PARK, 0.03, 0.02, 0.1, 0.055, 0.082, 0.12); k.box(MATTE, POLY, 0.034, 0.044, 0.12, 0.064, 0.112, 0.12, 0, 0, 0, 0.005); { const h = new THREE.CircleGeometry(0.013, 14); h.translate(0.064, 0.112, 0.1806); k.add(h, BRIGHT, 0x3c5f80); const e = new THREE.CircleGeometry(0.01, 14); e.rotateY(Math.PI).translate(0.064, 0.112, 0.0594); k.add(e, BRIGHT, 0x26364a); } k.cut(STEEL, PARK, 0.006, [[0.46, 0.09], [0.476, 0.09], [0.474, 0.13], [0.464, 0.13]]);
     m.tube(MATTE, G, 0, 0.04, [[0.5, 0.044], [0.612, 0.046], [0.62, 0.04]], 18); m.tube(MATTE, 0xa8382a, 0, 0.04, [[0.61, 0.0465], [0.625, 0.0475], [0.69, 0.024], [0.71, 0.011], [0.726, 0.009], [0.73, 0.005]], 18); m.tube(BRIGHT, BRASS, 0, 0.04, [[0.603, 0.0478], [0.612, 0.0478]], 18);
   },
+  // a bastard sword: a grip for a hand and a half, a straight guard, a wheel pommel and a blade a little under a metre. It lies along z, edges up and down
+  sword(k) {
+    k.tube(MATTE, 0x3b2a1d, 0, 0, [[-0.2, 0.0125], [-0.19, 0.0145], [-0.1, 0.0155], [-0.012, 0.0135], [0.0, 0.0125]], 10); for (const z of [-0.19, -0.1, -0.014]) k.tube(MATTE, 0x2a1d13, 0, 0, [[z - 0.004, 0.015], [z, 0.0166], [z + 0.004, 0.015]], 10);
+    k.tube(BRIGHT, 0x8d9299, 0, 0, [[-0.246, 0.006], [-0.243, 0.021], [-0.232, 0.026], [-0.214, 0.026], [-0.203, 0.021], [-0.2, 0.012]], 14);
+    k.box(BRIGHT, 0x8d9299, 0.02, 0.23, 0.017, 0, 0, 0.009); for (const s of [-1, 1]) k.box(BRIGHT, 0x8d9299, 0.023, 0.02, 0.021, 0, s * 0.113, 0.009);
+    const st = [[0.016, 0.026, 0.0034], [0.3, 0.0235, 0.003], [0.62, 0.0195, 0.0026], [0.86, 0.0145, 0.0021], [0.945, 0.0085, 0.0016], [0.98, 0, 0]], p = [], ring = st.map(([z, w, t]) => [[0, w, z], [t, 0, z], [0, -w, z], [-t, 0, z]]);
+    for (let i = 0; i < st.length - 1; i++) { const o = [0, 0, (st[i][0] + st[i + 1][0]) / 2]; for (let j = 0; j < 4; j++) { const n = (j + 1) % 4; tri(p, ring[i][j], ring[i][n], ring[i + 1][n], o); tri(p, ring[i][j], ring[i + 1][n], ring[i + 1][j], o); } }
+    k.add(solid(p), BRIGHT, 0xc3c8cf, 0.12); for (const s of [-1, 1]) k.box(BRIGHT, 0x969ba3, 0.0008, 0.011, 0.5, s * 0.0031, 0, 0.29, 0, 0, 0, 0); // the fuller
+  },
+  // a longbow: one stave, taller than most who draw it. It stands along y, with its back to z. m: the arrow on the string
+  bow(k, m) {
+    const N = 16, C = []; for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1; C.push([u * BOW_TIP, -BOW_BRACE * u * u, 0.0068 + 0.0082 * (1 - Math.abs(u)) ** 0.7]); }
+    k.add(solid(pipe(C, 7)), WOOD, 0x9c7b47, 0.9); k.add(solid(pipe([[-0.075, -0.0012, 0.0162], [-0.04, -0.0004, 0.017], [0.04, -0.0004, 0.017], [0.075, -0.0012, 0.0162]], 8)), MATTE, 0x3b2a1d, 0.9);
+    for (const s of [-1, 1]) k.add(solid(pipe([[s * (BOW_TIP - 0.03), -BOW_BRACE * 0.93, 0.0076], [s * (BOW_TIP - 0.012), -BOW_BRACE * 0.97, 0.008], [s * (BOW_TIP + 0.004), -BOW_BRACE, 0.005]].sort((a, b) => a[0] - b[0]), 6)), MATTE, 0xd9d2bd, 0.9); // horn at the tips, where the string sits
+    const z0 = -BOW_BRACE, L = ARROW_L, x = 0.012; m.tube(WOOD, 0xc9ad7c, x, 0, [[z0, 0.0036], [z0 + L - 0.05, 0.0036]], 6); m.tube(BRIGHT, 0x6f747b, x, 0, [[z0 + L - 0.055, 0.0044], [z0 + L - 0.044, 0.0074], [z0 + L, 0.0006]], 6);
+    m.box(MATTE, 0xd9d4c6, 0.0008, 0.026, 0.085, x, 0, z0 + 0.07, 0, 0, 0, 0); m.box(MATTE, 0xd9d4c6, 0.026, 0.0008, 0.085, x, 0, z0 + 0.07, 0, 0, 0, 0);
+  },
   bat(k) { k.tube(WOOD, 0xc08a4c, 0, 0, [[-0.075, 0.016], [-0.071, 0.023], [-0.06, 0.0235], [-0.053, 0.0165], [-0.04, 0.0142], [0.12, 0.0145], [0.24, 0.0172], [0.36, 0.0235], [0.47, 0.0305], [0.56, 0.0335], [0.66, 0.0338], [0.688, 0.031], [0.7, 0.022]], 18); k.tube(MATTE, 0x26211d, 0, 0, [[-0.05, 0.0162], [0.19, 0.0168], [0.192, 0.0158]], 14); for (let i = 0; i < 15; i++) k.tube(MATTE, 0x3a332c, 0, 0, [[-0.044 + i * 0.0155, 0.0168], [-0.041 + i * 0.0155, 0.0176], [-0.038 + i * 0.0155, 0.0168]], 12); k.tube(MATTE, 0x7e1f1a, 0, 0, [[0.352, 0.0236], [0.36, 0.0243]], 18); k.box(MATTE, 0x5c3716, 0.03, 0.001, 0.09, 0, 0.0326, 0.55, -0.02, 0, 0, 0); },
   knife(k) {
     k.cut(MATTE, 0x26221f, 0.021, [[-0.062, -0.014], [-0.066, 0.004], [-0.058, 0.016], [-0.02, 0.013], [0.03, 0.015], [0.058, 0.014], [0.058, -0.014], [0.038, -0.018], [0.016, -0.013], [-0.008, -0.018], [-0.034, -0.013]], { r: 0.005, b: 0.006, seg: 3 }); for (const x of [-1, 1]) for (const z of [-0.036, 0.034]) k.pin(BRIGHT, BRASS, 0.0034, 0.0012, 0.0, z, x * 0.0104, 10); k.cut(BRIGHT, 0x6b7078, 0.026, [[0.057, 0.022], [0.067, 0.022], [0.067, -0.026], [0.06, -0.03], [0.057, -0.026]], { r: 0.003, b: 0.003 });
@@ -164,3 +195,10 @@ export function gunModel(type) {
   if (!guns[type]) { const k = new Kit(), m = new Kit(), p = new Kit(); MAKE[type](k, m, p); guns[type] = { body: k.done(), mag: m.P.length ? m.done() : null, pump: p.P.length ? p.done() : null }; }
   const g = new THREE.Group(), D = guns[type]; g.add(new THREE.Mesh(D.body, gunMat)); if (D.mag) g.add((g.userData.mag = new THREE.Mesh(D.mag, gunMat))); if (D.pump) g.add((g.userData.pump = new THREE.Mesh(D.pump, gunMat))); for (const o of g.children) o.receiveShadow = true; g.userData.type = type; return g;
 }
+
+// ---- the bow's string: two straight lengths, from each tip to wherever his fingers have it. pull: how far back from where it rests
+export function bowString() { const k = new Kit(); k.tube(MATTE, 0xd6cfba, 0, 0, [[0, 0.0016], [1, 0.0016]], 5); const geo = k.done(), g = new THREE.Group(); for (const s of [1, -1]) { const o = new THREE.Mesh(geo, gunMat); o.userData.s = s; g.add(o); } return g; }
+const _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _sz = new THREE.Vector3(0, 0, 1);
+export function drawString(g, pull) { for (const o of g.children) { _s1.set(0, o.userData.s * BOW_TIP, -BOW_BRACE); _s2.set(pull > 0.01 ? 0.012 : 0, 0, -BOW_BRACE - pull).sub(_s1); const l = _s2.length(); o.position.copy(_s1); o.quaternion.setFromUnitVectors(_sz, _s2.divideScalar(l)); o.scale.set(1, 1, l); } }
+// an arrow by itself: it lies along z, the nock BOW_BRACE behind where it is put and the point ARROW_L ahead of that
+export function arrowModel() { gunModel('bow'); const o = new THREE.Mesh(guns.bow.mag, gunMat); o.castShadow = true; return o; }

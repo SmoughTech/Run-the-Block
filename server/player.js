@@ -23,7 +23,9 @@ import { put, takeOut, count, shown, jobTick, buffs, melee, rocket, disarm } fro
 import { leave } from './party.js';
 import { deal, setUp, useLab, nearLab } from './labs.js';
 import { jit } from './turf.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, BLADE } from '../shared/mode.js';
+import { bladeStep } from './blade.js';
+import { newBlade, bladeSlow } from '../shared/blade.js';
 import { usePlane } from './planes.js';
 import { CRATES, CRATE_OF, START_VALOR, HELM_HP } from '../shared/frontgame.js';
 import { deliver, takeStock } from './supply.js';
@@ -60,8 +62,8 @@ export class Human {
     const g = this.g, t = g.tiles[i]; if (!this.fac || this.wait > 0 || (this.actor && !this.actor.dead)) return; if (!this.canDeploy(t)) { this.say('You cannot deploy there right now', 'warn'); return; }
     if (WAR) { this.fell = false; startAt(g, t); }
     if (this.fell) { this.fell = false; const G = g.gang[this.fac], v = G ? Math.min(RESPAWN_COST, Math.floor(G.money)) : 0; if (v > 0) { G.money -= v; g.worldDirty = true; this.say(`Your return cost the ${FAC[this.fac].name} $${v}`); } } // a broke gang pays what it has, and nobody is ever locked out
-    const a = this.actor = g.addActor(this.fac, t.kind === 'hq' ? jit(t, 5) : roomSpot(t, true), 'pistol', this); a.seed = this.profile.seed; this.buff = {}; this.job = null; this.disg = this.heavy = false; this.dress(); a.yaw = Math.atan2(-a.x, -a.z); a.shield = SPAWN_SHIELD; if (WAR) a.helm = HELM_HP; a.ready = 0.5;
-    this.owned = { pistol: { mag: this.mag('pistol') } }; put(this.inv, 'a9', Math.max(0, 36 - count(this, 'a9'))); this.bandages = Math.max(this.bandages, 2); this.cmds.length = 0; this.cool = 0.3; this.act = 0; this.dirty = true; this.conn.json({ t: 'go', id: a.id, yaw: r2(a.yaw) });
+    const a = this.actor = g.addActor(this.fac, t.kind === 'hq' ? jit(t, 5) : roomSpot(t, true), 'pistol', this); a.seed = this.profile.seed; this.buff = {}; this.job = null; this.disg = this.heavy = false; this.dress(); a.yaw = Math.atan2(-a.x, -a.z); a.shield = SPAWN_SHIELD; if (WAR && !BLADE) a.helm = HELM_HP; a.ready = 0.5;
+    if (BLADE) { a.weapon = 'sword'; a.bl = newBlade(); this.owned = { sword: { mag: 1 }, bow: { mag: 1 } }; } /* a sword and a bow, and nothing else is to be had */ else { this.owned = { pistol: { mag: this.mag('pistol') } }; put(this.inv, 'a9', Math.max(0, 36 - count(this, 'a9'))); } this.bandages = Math.max(this.bandages, 2); this.cmds.length = 0; this.cool = 0.3; this.act = 0; this.dirty = true; this.conn.json({ t: 'go', id: a.id, yaw: r2(a.yaw) });
   }
   get level() { return levelOf(this.profile.xp); }
   locked(w) { const l = WEAPONS[w]?.lvl || 1; if (this.level >= l) return false; this.say(`${WEAPONS[w].name}: ${WAR ? 'from rank' : 'unlocks at level'} ${l}`, 'warn'); return true; }
@@ -118,6 +120,7 @@ export class Human {
     }
   }
   buy(item) {
+    if (BLADE) return; // nothing is sold in the valley
     if (WAR) { buyFront(this, item); return; }
     if (item.startsWith('c:')) { this.carBuy(item); return; }
     if (item.startsWith('mv:')) { learn(this, item.slice(3)); return; }
@@ -158,7 +161,7 @@ export class Human {
     if (this.fx.has('spot') && a.aim > 0.5) { const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw); for (const m of g.actors) { if (m.fac === a.fac || m.fac === 'C' || m.dead) continue; const dx = m.x - a.x, dz = m.z - a.z, d = Math.hypot(dx, dz); if (d < 90 && dx * fx + dz * fz > d * 0.985 && !m.human?.fx.has('slip') && los2D(a.x, a.z, m.x, m.z, 0, 0, a.y + 1.5, m.y + 1)) m.spotT = g.time + 8; } }
   }
   body() { const a = this.actor; return { cap: a.cap, slow: this.slow(), armed: !!a.weapon, busy: a.busy || !!a.drag || !!a.crate || a.stomp > 0 }; }
-  slow() { const a = this.actor; if (a.dragger || a.stomp > 0 || a.stomped > 0 || a.held > 0) return 0; return Math.round(100 * (a.act === 'fly' && this.fight?.done ? 0.1 : moveSlow(a.act)) * (this.up.shoes ? 1.08 : 1) * (1 + this.st('speed')) * (WEAPONS[a.weapon]?.slow || 1) * (this.heavy && a.vest > 0 && !this.fx.has('stride') ? 0.93 : 1) * (a.riot && !this.fx.has('stride') ? 0.85 : 1) * (this.buff.amph ? 1.18 : this.buff.crash ? 0.8 : 1) * (this.buff.mix ? 1.12 : 1) * (this.buff.weed ? 0.96 : 1) * (a.bag && !this.fx.has('haul') ? 0.93 : 1) * (a.crate ? 0.8 : 1) * (a.drag && !this.fx.has('rush') ? 0.48 : 1) * (a.blood < 60 && !this.buff.pain ? 0.8 : 1) * ((a.w.gut || a.w.heart) && !this.buff.pain ? 0.6 : 1) * (a.stun > 0 ? 0.6 : 1) * (a.busy ? 0.35 : 1) * (a.w.lungs ? 0.6 : 1)) / 100; }
+  slow() { const a = this.actor; if (a.dragger || a.stomp > 0 || a.stomped > 0 || a.held > 0) return 0; return Math.round(100 * (a.act === 'fly' && this.fight?.done ? 0.1 : moveSlow(a.act)) * (this.up.shoes ? 1.08 : 1) * (1 + this.st('speed')) * (WEAPONS[a.weapon]?.slow || 1) * (BLADE ? bladeSlow(a.bl) : 1) * (this.heavy && a.vest > 0 && !this.fx.has('stride') ? 0.93 : 1) * (a.riot && !this.fx.has('stride') ? 0.85 : 1) * (this.buff.amph ? 1.18 : this.buff.crash ? 0.8 : 1) * (this.buff.mix ? 1.12 : 1) * (this.buff.weed ? 0.96 : 1) * (a.bag && !this.fx.has('haul') ? 0.93 : 1) * (a.crate ? 0.8 : 1) * (a.drag && !this.fx.has('rush') ? 0.48 : 1) * (a.blood < 60 && !this.buff.pain ? 0.8 : 1) * ((a.w.gut || a.w.heart) && !this.buff.pain ? 0.6 : 1) * (a.stun > 0 ? 0.6 : 1) * (a.busy ? 0.35 : 1) * (a.w.lungs ? 0.6 : 1)) / 100; }
   command(c) {
     const g = this.g, a = this.actor, b = c.b, pressed = b & ~this.lastB; this.lastB = b; this.ack = c.seq; a.yaw = c.yaw; a.pitch = c.pitch; if (a.fly) { a.fly.in = { b, yaw: c.yaw, pitch: c.pitch }; return; } /* his plane has the rest */ if (a.car) a.crouch = false;
     const st = bodyState(a), aimDown = !!(b & BTN.AIM); if (!st.canStand) { a.floorMode = aimDown && a.weapon ? 'fire' : 'crawl'; } refreshCap(a);
@@ -174,7 +177,8 @@ export class Human {
     const rdy = a.car ? (this.canDriveBy() && (aimDown || this.hip > 0) ? 1 : 0) : (sprint && this.hip <= 0) || a.roll > 0 || a.mt > 0 ? 0 : tucked(a) && !aimDown && !(this.hip > 0) ? 0.5 : 1; a.ready += (rdy - a.ready) * Math.min(1, DT * 12);
     if (!this.job) this.workHands(b);
     if (a.reloadT > 0) { a.reloadT -= DT; const T = W ? this.reloadTime(a.weapon) : 1; a.reloadK = clamp(1 - a.reloadT / T, 0, 1); if (a.reloadT <= 0 && o) { const n = Math.min(this.mag(a.weapon) - o.mag, this.res(a.weapon)); o.mag += n; if (W.ammo) takeOut(this, W.ammo, n); else o.res -= n; this.dirty = true; } } else a.reloadK = -1;
-    if ((b & BTN.FIRE) && W && o && !a.act && !(a.held > 0) && !a.busy && !this.job && !(a.stomp > 0) && (!sprint || W.melee) && (mode === 0 || (mode > 0 && !W.rocket) || W.melee) && this.canDriveBy() && canUseGun(a.cap, a) && a.reloadT <= 0 && this.cool <= 0 && (W.auto || (pressed & BTN.FIRE))) { if (W.melee) { this.cool = W.rate; a.shield = 0; melee(this, W); } else if (o.mag <= 0) this.reload(); else this.shoot(c, W, o); }
+    if (BLADE) { if (!a.act && !this.job) bladeStep(this, b, () => { cameraAt(a.x, a.z, a.yaw, a.pitch, a.aim, eyeHeight(a.cap, a.crouch, a), cam, a.sh, undefined, a.y); return { o: { x: cam.x, y: cam.y, z: cam.z }, d: { x: cam.dx, y: cam.dy, z: cam.dz } }; }); }
+    else if ((b & BTN.FIRE) && W && o && !a.act && !(a.held > 0) && !a.busy && !this.job && !(a.stomp > 0) && (!sprint || W.melee) && (mode === 0 || (mode > 0 && !W.rocket) || W.melee) && this.canDriveBy() && canUseGun(a.cap, a) && a.reloadT <= 0 && this.cool <= 0 && (W.auto || (pressed & BTN.FIRE))) { if (W.melee) { this.cool = W.rate; a.shield = 0; melee(this, W); } else if (o.mag <= 0) this.reload(); else this.shoot(c, W, o); }
     if ((b & BTN.GIVEUP) && !st.canStand) { this.act = this.actKind === 'give' ? this.act + DT / 1.5 : 0; this.actKind = 'give'; if (this.act >= 1) { this.act = 0; kill(g, a, null, 'gave up'); } }
     else if (this.actKind === 'give') { this.actKind = null; this.act = 0; }
   }

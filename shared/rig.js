@@ -5,6 +5,7 @@ import { paved } from './city.js';
 import { WAR } from './mode.js';
 import { Group, Object3D, Vector3, Quaternion, Euler, Matrix4 } from 'three';
 import { PARTS, WEAPONS, clamp } from './config.js';
+import { SWORD as BLADE_T } from './blade.js';
 import { MOVES, GUARD, stanceAt } from './fight.js';
 import { MODELS, seatGun, rollH, PIVOT } from './carshape.js';
 import { blindGun, eyeHeight, HAND, STOMP_T, STOMP_HIT } from './move.js';
@@ -79,6 +80,7 @@ export const GUN = {
   revolver: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, 0.0, 0.03), muzzle: V(0, 0.045, 0.2) }, silenced: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, -0.11, -0.02), muzzle: V(0, 0.042, 0.33) }, taser: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, 0, 0.1), muzzle: V(0, 0.035, 0.15) },
   mpistol: { grip: V(0, -0.04, -0.012), fore: V(0.032, -0.044, 0.004), mag: V(0, -0.17, -0.045), muzzle: V(0, 0.0455, 0.165) }, sawed: { grip: V(0, -0.04, -0.03), fore: V(0, -0.005, 0.17), mag: V(0, 0.03, 0.05), muzzle: V(0, 0.04, 0.4) }, hunting: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.33), mag: V(0, -0.05, 0.1), butt: V(0, 0.0, -0.36), muzzle: V(0, 0.045, 0.86) },
   lmg: { grip: V(0, -0.045, -0.02), fore: V(0, -0.02, 0.3), mag: V(0.03, -0.12, 0.13), butt: V(0, 0.01, -0.34), muzzle: V(0, 0.05, 0.74) }, crossbow: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.26), mag: V(0, 0.05, 0.3), butt: V(0, 0.0, -0.34), muzzle: V(0, 0.055, 0.5) }, bazooka: { grip: V(0, -0.07, 0.06), fore: V(0, -0.07, 0.26), mag: V(0, 0, -0.4), butt: V(0, -0.09, -0.02), muzzle: V(0, 0.04, 0.62) },
+  sword: { grip: V(0, 0, -0.02), fore: V(0, 0, -0.14), muzzle: V(0, 0, 0.98) }, bow: { grip: V(0, 0, 0), fore: V(0, 0.02, 0.02), mag: V(0, 0, 0), butt: V(0, 0, -0.1), muzzle: V(0.012, 0, 0.2) },
   bat: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.7) }, knife: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.24) }, crowbar: { grip: V(0, 0, 0), muzzle: V(0, 0, 0.6) },
   shotgun: { grip: V(0, -0.04, -0.03), fore: V(0, -0.02, 0.36), mag: V(0, -0.03, 0.1), butt: V(0, 0.01, -0.36), muzzle: V(0, 0.045, 0.77) },
 };
@@ -112,6 +114,45 @@ function fpGun(a, rig, W, G, env, one) {
   _fm.lookAt(_fd.normalize(), ZERO, _fu.set(0.3 * env - 0.05 * (1 - k), 1, 0)); _fq.setFromRotationMatrix(_fm);
   H.position.copy(rig.j.chest.g.worldToLocal(_fp.applyQuaternion(f.q).add(_fu.set(f.x, f.y, f.z)))); H.quaternion.copy(_qi).multiply(f.q).multiply(_fq); rig.tuck = 0;
 }
+// ---- a sword and a bow. a.bs says what he is doing with it: { ph, dir, k, t, w } as in blade.js, t the seconds he has been at it and w how far
+// he has got it back (0 to 1, eased). Each pose is where the hands are, the way the blade points and the way its edge faces, in the chest's
+// space (x to his left, y up, z in front). His own view of it is the same poses pulled in to where he can see them.
+const K3 = (p, d, e) => ({ p: V(...p), d: V(...d).normalize(), e: V(...e).normalize() });
+const SW = {
+  guard: K3([-0.1, 0.02, 0.3], [0.18, 0.8, 0.55], [0, -0.4, 1]), block: K3([-0.04, 0.3, 0.36], [0.72, 0.62, 0.3], [0, -0.3, 1]), hurt: K3([-0.26, -0.12, 0.24], [-0.5, 0.1, 0.85], [0, 1, 0]),
+  back: [K3([0.22, 0.36, 0.1], [0.55, 0.62, -0.55], [-1, 0, 0.2]), K3([-0.26, 0.36, 0.1], [-0.55, 0.62, -0.55], [1, 0, 0.2]), K3([-0.04, 0.52, 0.08], [0, 0.55, -0.83], [0, 0.83, 0.55]), K3([-0.26, 0.2, -0.02], [0.12, 0.02, 1], [0, 1, 0])],
+  mid: [K3([0.2, 0.22, 0.36], [0.8, 0.15, 0.58], [-1, 0, 0.3]), K3([-0.22, 0.22, 0.36], [-0.8, 0.15, 0.58], [1, 0, 0.3]), K3([-0.03, 0.42, 0.36], [0, 0.92, 0.38], [0, -0.38, 0.92]), K3([-0.16, 0.18, 0.3], [0.06, 0, 1], [0, 1, 0])],
+  end: [K3([-0.18, 0.05, 0.42], [-0.8, -0.12, 0.58], [-1, 0, -0.3]), K3([0.16, 0.05, 0.42], [0.8, -0.12, 0.58], [1, 0, -0.3]), K3([-0.03, -0.06, 0.48], [0, -0.42, 0.9], [0, -0.9, -0.42]), K3([-0.06, 0.16, 0.62], [0.02, -0.02, 1], [0, 1, 0])],
+};
+const BOWP = { low: K3([0.2, -0.02, 0.3], [0.35, -0.25, 0.9], [-0.5, 1, 0]), lowFp: K3([-0.22, -0.3, -0.5], [-0.3, -0.15, -1], [-0.6, 1, 0]), upFp: K3([-0.06, -0.1, -0.62], [0.02, 0.02, -1], [0.22, 1, 0]) };
+const _bp = V(), _bd = V(), _be = V(), _bq = new Quaternion(), mixK = (A, B, k) => { _bp.lerpVectors(A.p, B.p, k); _bd.lerpVectors(A.d, B.d, k); _be.lerpVectors(A.e, B.e, k); };
+const IDLE_BS = { ph: 0, dir: 1, k: 0, t: 0, w: 0 };
+function holdBlade(a, rig, W, G, dt, snap) {
+  const H = rig.holder, s = a.bs || IDLE_BS, f = a.fp, T = BLADE_T; let quick = 16;
+  if (W.bow) {
+    const w = s.ph === 6 ? Math.max(s.w || 0, 0.001) : s.w || 0;
+    if (f) mixK(BOWP.lowFp, BOWP.upFp, smooth(0, 1, w)); else { _bp.copy(_aim).sub(_t1.set(0.1, 0.28, 0)).normalize(); _bd.copy(_bp); _bp.multiplyScalar(0.5).add(_t1.set(0.14, 0.26, 0.02)); _be.set(0.2, 1, 0); const k = smooth(0, 1, w); _bp.lerpVectors(BOWP.low.p, _t1.copy(_bp), k); _bd.lerpVectors(BOWP.low.d, _t1.copy(_bd), k); _be.lerpVectors(BOWP.low.e, _t1.set(0.2, 1, 0), k); }
+  } else {
+    const d = s.dir & 3;
+    if (s.ph === 1) { mixK(SW.guard, SW.back[d], smooth(0, 1, s.w || 0)); _bp.addScaledVector(_bd, -0.05 * s.k); } // drawn back, and further back the longer it is held
+    else if (s.ph === 2) { const q = clamp(s.t / T.swing, 0, 1); if (q < 0.5) mixK(SW.back[d], SW.mid[d], smooth(0, 0.5, q)); else mixK(SW.mid[d], SW.end[d], smooth(0.5, 1, q)); quick = 60; }
+    else if (s.ph === 3) mixK(SW.end[d], SW.guard, smooth(0, 1, s.t / T.recover));
+    else if (s.ph === 4) { mixK(SW.block, SW.block, 0); _bp.z += 0.09 * (1 - smooth(0, T.parry, s.t)); quick = 30; } // a guard just put up is pushed out to meet what is coming
+    else if (s.ph === 5) mixK(SW.hurt, SW.hurt, 0); else mixK(SW.guard, SW.guard, 0);
+    if (f) { _bp.set(-_bp.x * 0.9, _bp.y * 0.6 - 0.22, -(_bp.z * 0.8 + 0.2)); _bd.set(-_bd.x, _bd.y, -_bd.z); _be.set(-_be.x, _be.y, -_be.z); } // as he sees it: turned round, and drawn in to where it stays in sight
+    if (!a.rightOK && !f) _bp.x *= -1;
+  }
+  // it does not jump from one to the next: it is carried there
+  const B = (rig.blade ||= { p: V().copy(_bp), d: V().copy(_bd), e: V().copy(_be), fp: !!f }), e = snap || B.fp !== !!f ? 1 : Math.min(1, dt * quick); B.fp = !!f; B.p.lerp(_bp, e); B.d.lerp(_bd, e).normalize(); B.e.lerp(_be, e);
+  if (f) { const go = smooth(0.15, 4, a.speed); _fp.copy(B.p); _fp.x += f.lx + Math.sin(a.ph) * 0.012 * go; _fp.y += f.ly - Math.abs(Math.cos(a.ph)) * 0.012 * go; _fm.lookAt(_fd.copy(B.d), ZERO, B.e); _fq.setFromRotationMatrix(_fm); H.position.copy(rig.j.chest.g.worldToLocal(_fp.applyQuaternion(f.q).add(_fu.set(f.x, f.y, f.z)))); H.quaternion.copy(_qi).multiply(f.q).multiply(_fq); }
+  else { _m4.lookAt(B.d, ZERO, B.e); H.quaternion.setFromRotationMatrix(_m4); H.position.copy(B.p); }
+  rig.tuck = 0;
+  // a fist round it, turned the way the forearm comes in. The sword's handle lies along it; the bow's stands up
+  const hand = (k, at) => { const F = _t1.copy(H.position).sub(rig.j['sh' + k].g.position).applyQuaternion(_bq.copy(H.quaternion).invert()); let P; if (W.bow) { F.y = 0; if (F.lengthSq() < 0.01) F.set(0, 0, -1); P = k === 'L' ? V(F.z, 0, -F.x) : V(-F.z, 0, F.x); } else { F.z = 0; if (F.lengthSq() < 0.01) F.set(0, -1, 0); P = k === 'L' ? V(F.y, -F.x, 0) : V(-F.y, F.x, 0); } gunHand(rig, k, at, lay(k, F, P), k === 'L' ? POLE_L : POLE_R, dt, snap, 'fist'); };
+  if (W.bow) { if (a.leftOK) hand('L', G.grip); const w = s.ph === 6 ? 1 : 0; if (a.rightOK && (w || (s.w || 0) > 0.05)) gunHand(rig, 'R', _t2.set(0.012, 0, -(BOW_BRACE + BOW_PULL * (s.ph === 6 ? s.k : 0))), ON.grip, POLE_R, dt, snap, 'fist'); } // the right hand is on the string only while it is being drawn
+  else if (a.rightOK) { hand('R', G.grip); if (a.leftOK) hand('L', G.fore); } else if (a.leftOK) hand('L', G.grip);
+}
+export const BOW_BRACE = 0.15, BOW_PULL = 0.52; // how far behind the grip the string is at rest, and how much further at full draw
 const TUCK = V(0.2, -0.9, 0.3), TUCK_LONG = V(0.78, 0.5, 0.2), _h0 = V(), _hq0 = new Quaternion();
 const HANG = V(-0.02, -0.97, 0.2), ACROSS = V(0.55, -0.72, 0.42), ACROSS_LOW = V(0.7, 0.04, 0.72), SIDE = V(-0.29, -0.31, 0.13), PORT = V(0.62, 0.5, 0.52), CHESTUP = V(0.1, 0.62, 0.78), POLE_RUN = V(-0.45, -0.25, -0.9), CRAWL_AIM = V(0.12, 1, -0.03), OUT = V(0, 0, -1);
 export const running = (v) => smooth(2.3, 4, v);
@@ -145,6 +186,7 @@ function holdGun(a, rig, dt, snap, gunUp = 0, at = null, one = null) {
   if (a.cap === 'crawl') { // dragged along in his fist
     const s = a.rightOK ? 'R' : a.leftOK ? 'L' : null; if (!s) return; crawlHand(a, s, H.position); H.position.z -= 0.035; _m4.lookAt(CRAWL_AIM, ZERO, OUT); H.quaternion.setFromRotationMatrix(_m4); gunHand(rig, s, G.grip, s === 'R' ? ON.grip : ON.gripL, _t2.set(s === 'R' ? -1 : 1, -0.5, -0.25), dt, snap, W.melee ? 'fist' : 'grip'); return;
   }
+  if (W.blade || W.bow) { holdBlade(a, rig, W, G, dt, snap); return; }
   if (W.melee) { // held upright by the right hip; a swing goes back over the shoulder and then down across him
     const k = a.swingK >= 0 ? a.swingK : -1, back = k < 0 ? 0 : smooth(0, 0.3, k) * (1 - smooth(0.3, 0.55, k)), hit = k < 0 ? 0 : smooth(0.3, 0.55, k) * (1 - smooth(0.62, 1, k)); _dl.set(0.12, 0.86, 0.5); if (W.stab) { _dl.set(0.1, 0.15, 1); } _dl.lerp(_t1.set(-0.25, 0.75, -0.6), W.stab ? 0 : back).lerp(_t1.set(0.55, -0.35, 0.75), W.stab ? 0 : hit).normalize();
     _m4.lookAt(_dl, ZERO, Math.abs(_dl.y) > 0.9 ? _t2.set(0, 0, 1) : _upl); H.quaternion.setFromRotationMatrix(_m4); H.position.set(-0.24 + hit * 0.3, -0.02 + back * 0.36 + hit * 0.06, 0.3 - back * 0.2 + hit * (W.stab ? 0.36 : 0.16)); const s = a.rightOK ? 'R' : 'L'; if (!a.rightOK) H.position.x *= -1; if (a.fp) fpGun(a, rig, W, G, env, a.rightOK ? null : 'L'); else ease(); if (one ? a[one === 'L' ? 'leftOK' : 'rightOK'] : a.rightOK || a.leftOK) { // a fist round the handle, turned the way the forearm comes in

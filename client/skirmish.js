@@ -6,8 +6,8 @@ import { Person } from './people.js';
 import { gunModel } from './guns.js';
 import { take, putBack, live, carHit } from './cars.js';
 import { WEAPONS, SPEED, PART_NAMES, angDiff, clamp } from '../shared/config.js';
-import { TILES, cars, collide, castBoxes, cast3D, paved, faceOf, CAR_COVER } from '../shared/city.js';
-import { WAR } from '../shared/mode.js';
+import { TILES, cars, collide, castBoxes, cast3D, paved, faceOf, CAR_COVER, land } from '../shared/city.js';
+import { WAR, BLADE } from '../shared/mode.js';
 import { LOOK } from '../shared/classes.js';
 import { shapeOf } from '../shared/car.js';
 import { phaseStep } from '../shared/rig.js';
@@ -96,6 +96,7 @@ function act(p, dt) {
 }
 // hush: how loud it is, 0 to 1
 export function fight(dt, camera, hush = 1) {
+  if (BLADE) return; // nobody with a rifle belongs in the valley: the title looks down it instead
   loud = hush; if (begun && ![1, -1].every((s) => present(crew[s]))) clearFight(); // somebody else needed the cars
   if (!begun) { arrive(1); arrive(-1); if (!crew[1] || !crew[-1]) { clearFight(); return; } begun = true; for (const s of [1, -1]) for (let i = 0; i < 3; i++) join(s, i, true); }
   for (const s of [1, -1]) steer(crew[s], dt);
@@ -107,6 +108,7 @@ export function fight(dt, camera, hush = 1) {
 export function clearFight() { for (const p of men) p.dispose(); men.length = 0; for (const q of guns) scene.remove(q.o); guns.length = 0; for (const s of [1, -1]) { if (mine(crew[s])) putBack(crew[s].L.i); delete crew[s]; } due = []; begun = false; }
 // from above the far side of the street. aside: 0 with the shop in the middle, 1 with it over to the right, clear of the menu
 export function overlook(t, camera, aside) {
+  if (BLADE) { const x = -38 + Math.sin(t * 0.11) * 0.8, z = -24 + aside * 5 + Math.sin(t * 0.17) * 0.6; camera.position.set(x, land.at(x, z) + 15, z); camera.lookAt(72, land.at(72, 6) + 3, 6); return; } // from over the ridge, toward the Stags' keep
   const [x, z] = at(17.2 + Math.sin(t * 0.11) * 0.5, OUT * aside * 4.7 + Math.sin(t * 0.17) * 0.9), [lx, lz] = at(3.9, OUT * aside * 4.7 + Math.sin(t * 0.13) * 0.4); camera.position.set(x, 12.6, z); camera.lookAt(lx, 0.6, lz);
 }
 export const fighters = () => men, dropped = () => guns;

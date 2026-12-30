@@ -13,7 +13,8 @@ import { use, drop, make, wire, scan, count } from './items.js';
 import { meet, trade } from './party.js';
 import { newMove } from '../shared/move.js';
 import { carSpeed, shapeOf } from '../shared/car.js';
-import { WAR, SANDBOX } from '../shared/mode.js';
+import { WAR, SANDBOX, BLADE } from '../shared/mode.js';
+import { bladeCode } from '../shared/blade.js';
 import { oversee } from './oversee.js';
 import { GUN } from '../shared/frontgame.js';
 import { shell } from './front.js';
@@ -64,7 +65,7 @@ export function attach(server, game, store, admin) {
   function broadcast() {
     if (game.tickN % SNAP_EVERY) return; snapN++; const ev = game.events; game.events = []; const second = snapN % 15 === 0, maps = {}; let world = null, roster = null;
     if (game.worldDirty) { game.worldDirty = false; world = JSON.stringify(game.world()); } if (second && ++slowN % 2 === 0) roster = JSON.stringify(game.roster());
-    const recs = new Map(), rec = (a) => { let r = recs.get(a); if (!r) recs.set(a, (r = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, speed: a.speed, ph: a.ph, cap: a.cap, wid: a.weapon && !a.crate ? WEAPONS[a.weapon].id : 0, sl: !a.human && a.crate ? 128 : a.human ? stowCode(a.human.owned, a.weapon, a.crate) : 0, flags: flagsOf(a), xf: xfOf(a), reloadK: a.reloadK, y: a.y, md: a.md, ch: a.mt > 0 ? a.mh : a.blind && a.top || a.ch, mk: a.mt > 0 ? a.mk : 0, blind: a.blind, cov: x3(a) ? 3 : a.cov, sd: a.sd, roll: a.roll, air: a.vy !== 0, ca: x3(a) ? a.hd : a.ca, car: a.car ? a.car.i + 1 : 0, seat: a.car ? a.seat : 0 })); return r; };
+    const recs = new Map(), rec = (a) => { let r = recs.get(a); if (!r) recs.set(a, (r = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pitch: a.pitch, speed: a.speed, ph: a.ph, cap: a.cap, wid: a.weapon && !a.crate ? WEAPONS[a.weapon].id : 0, sl: !a.human && a.crate ? 128 : a.human ? stowCode(a.human.owned, a.weapon, a.crate) : 0, flags: flagsOf(a), xf: xfOf(a), reloadK: a.reloadK, y: a.y, md: a.md, ch: a.mt > 0 ? a.mh : a.blind && a.top || a.ch, mk: a.mt > 0 ? a.mk : 0, blind: a.blind, cov: x3(a) ? 3 : a.cov, sd: a.sd, roll: a.roll, air: a.vy !== 0, ca: x3(a) ? a.hd : a.ca, car: a.car ? a.car.i + 1 : 0, seat: a.car ? a.seat : 0, bl: BLADE && !a.dead ? bladeCode(a.bl) : 0 })); return r; };
     for (const h of game.humans.values()) {
       const ws = h.conn.ws; if (ws.readyState !== 1) continue; const send = (d) => { stats.bytes += d.length ?? d.byteLength; ws.send(d); }, me = h.actor, eye = (SANDBOX && h.eyeP) || me || (h.fac ? { x: game.hq[h.fac].capX, z: game.hq[h.fac].capZ } : { x: 0, z: 0 });
       if (ws.bufferedAmount > 4e6) { ws.close(); continue; } const slow = ws.bufferedAmount > 200000; // a drowning connection gets no more pictures until it catches up
@@ -75,7 +76,7 @@ export function attach(server, game, store, admin) {
       if (add.length || drop.length || E.length) send(JSON.stringify({ t: 'e', a: add, d: drop, e: E })); if (h.dirty) { h.dirty = false; h.conn.json(h.mine()); } if (world) send(world); if (roster) send(roster);
       if (second && h.fac) send(maps[h.fac] ||= JSON.stringify(game.mapFor(h.fac))); if (second && h.fac && h.fac !== 'P' && count(h, 'scanner')) h.conn.json({ t: 'sc', u: scan(game) });
       if (slow) continue; let o = 0, n = 0; buf.setUint8(0, M_SNAP); buf.setUint32(1, game.ms); buf.setUint16(5, me ? me.id : 0); const gun = me && h.owned[me.weapon];
-      if (!me) { REST.x = eye.x; REST.z = eye.z; } writeSelf(buf, 7, { ack: h.ack, m: me || REST, drive: me && me.seat === 0 ? me.car : null, car: me && me.car ? me.car.i + 1 : 0, seat: me && me.car ? me.seat : 0, bag: me ? me.bag : 0, carHp: me && me.car ? me.car.hp / shapeOf(me.car).hp : 0, blood: me ? me.blood : 0, bleed: me ? me.bleed : 0, act: Math.min(1, h.act), ammo: gun ? gun.mag : 0, reserve: gun ? h.res(me.weapon) : 0, vest: me ? me.vest : 0, wait: h.wait, slow: me && !me.dead ? h.slow() : 1 });
+      if (!me) { REST.x = eye.x; REST.z = eye.z; } writeSelf(buf, 7, { ack: h.ack, m: me || REST, drive: me && me.seat === 0 ? me.car : null, car: me && me.car ? me.car.i + 1 : 0, seat: me && me.car ? me.seat : 0, bag: me ? me.bag : 0, carHp: me && me.car ? me.car.hp / shapeOf(me.car).hp : 0, blood: me ? me.blood : 0, bleed: me ? me.bleed : 0, act: Math.min(1, h.act), ammo: gun ? gun.mag : 0, reserve: gun ? h.res(me.weapon) : 0, vest: me ? me.vest : 0, wait: h.wait, slow: me && !me.dead ? h.slow() : 1, stam: me && me.bl ? me.bl.st : 100 });
       o = 7 + SELF_BYTES + 2; for (let i = 0; i < seen.length && n < 400; i += 2) { const a = seen[i], d = seen[i + 1]; if (a.capWas !== a.cap) { a.capWas = a.cap; a.capAt = game.tickN; } if (d > (WAR ? 100 : 70) && a !== me && !fresh.has(a.id) && (a.id + snapN) % 3 && game.tickN - a.capAt > 60) continue; writeEnt(buf, o, rec(a)); o += ENT_BYTES; n++; } // far people update a third as often
       buf.setUint16(7 + SELF_BYTES, n); let cn = 0; const co = o; o += 1; for (const c of game.cars.live.values()) if (Math.hypot(c.x - eye.x, c.z - eye.z) < VIEW_OUT + 20) { writeCar(buf, o, c, carSpeed(c)); o += CAR_BYTES; cn++; } buf.setUint8(co, cn);
       send(new Uint8Array(buf.buffer, 0, o).slice());

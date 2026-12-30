@@ -26,7 +26,8 @@ import { supplyReset } from './supply.js';
 import { partyTick, endTrade, leave, mates } from './party.js';
 import { Cars } from './cars.js';
 import { Casino } from './casino.js';
-import { WAR, SANDBOX } from '../shared/mode.js';
+import { WAR, SANDBOX, BLADE } from '../shared/mode.js';
+import { bladeReset, bladeTick, bladeWar, bladeDeath, GOAL } from './blade.js';
 import { roomReset } from './oversee.js';
 import { START_VALOR, VALOR_K, WIN_HOLD_F, CRATES } from '../shared/frontgame.js';
 import { planesReset, planesTick } from './planes.js';
@@ -91,6 +92,7 @@ export class Game {
   }
   onDeath(a, why) {
     const k = a.lastHitBy && this.time - a.lastHitT < 40 && why !== 'changed sides' ? a.lastHitBy : null, t = this.tileOf(a); if (t.kind !== 'hq') t.heat = Math.min(40, t.heat + (a.fac === 'C' ? 4 : 2)); if (a.boss) leaveSquad(this, a, 'from your crew is dead');
+    if (BLADE && why !== 'changed sides') bladeDeath(this, a);
     const kh = k && k.human, bad = a.fac === 'C' || (kh && kh.fac === 'P' && a.crimT <= 0 && a.wantedT <= 0);
     if (kh) { if (bad) this.award(kh, -40, -100, a.fac === 'C' ? 'Civilian killed' : 'Unlawful killing'); else { kh.stats.kills++; rec(this, kh).kills++; this.award(kh, a.human ? 60 : 25, a.human ? 75 : 25, 'Killed ' + (a.human ? a.human.name : FAC[a.fac].one), true, false, tradeOf(k, a)); const o = kh.owned[k.weapon]; if (kh.fx.has('feed') && o && !WEAPONS[k.weapon].melee && !WEAPONS[k.weapon].rocket) o.mag = Math.min(kh.mag(k.weapon), o.mag + 10); if (kh.fx.has('flow') && tradeOf(k, a).includes('enforcer') && !k.dead) k.blood = Math.min(100, k.blood + 25); } }
     else if (k && k.boss?.human && !bad) this.award(k.boss.human, a.human ? 40 : 20, 0, 'Your crew took one down');
@@ -104,6 +106,7 @@ export class Game {
   reset() {
     for (const t of this.things) this.all(['tx', t.id]); this.things = []; this.zones = []; clearLabs(this);
     this.cars.reset(); resetGates(this); for (const a of this.actors) a.gone = true; this.actors.length = 0; this.byId.clear(); for (const p of [...this.pickups]) this.takePickup(p); this.gang = { A: { money: 150, last: -99, lastBuy: -99, taken: 0 }, B: { money: 150, last: -99, lastBuy: -99, taken: 0 } }; this.lastCop = -99; this.tileT = 0; this.cmdT = 1; this.civT = 0; this.wageT = 60;
+    if (BLADE) { frontReset(this); this.planes = []; this.bombs = []; this.planeT = 0; bladeReset(this); return; } /* nothing flies or drives in the valley */
     if (WAR) { frontReset(this); planesReset(this); if (SANDBOX) roomReset(this); return; }
     for (const t of this.biz) { Object.assign(t, { prog: 0, lockT: 0, heat: 0, calmT: 0, called: false, warned: false, contested: false, present: null, men: null, safe: 0, bagT: rand(20, 60) }); setOwner(this, t, null); } if (!WAR) { heistReset(this); supplyReset(this); } for (const f of ['A', 'B', 'P']) Object.assign(this.hq[f], { owner: f, lockT: 0, heat: 0, prog: 0 });
     for (const f of ['A', 'B']) for (let i = 0; i < CREW_MIN; i++) setOrder(this.spawnAI(f, jit(this.hq[f], 6), 'pistol'), 'patrol', this.hq[f]); for (let i = 0; i < 6; i++) setOrder(this.spawnAI('P', jit(this.hq.P, 6), i < 5 ? 'pistol' : 'shotgun'), 'patrol', this.hq.P); this.hangAt = { A: 0, B: 0 }; hangStart(this);
@@ -118,13 +121,13 @@ export class Game {
     this.time += DT; this.tickN++; const A = this.actors; for (const h of this.humans.values()) h.tick();
     for (const a of A) { hurtTimers(this, a, DT); if (!a.human) updateAI(this, a, DT); else refreshCap(a); }
     for (let i = 0; i < A.length; i++) { const a = A[i]; if (a.dead || a.car || a.y > 0.5 || a.cap === 'crawl') continue; for (let k = i + 1; k < A.length; k++) { const b = A[k], dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.7 || dx < -0.7 || dz > 0.7 || dz < -0.7 || b.dead || b.car || b.y > 0.5 || (!a.human && !b.human && (a.slip > this.time || b.slip > this.time))) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 0.001) { const s = (0.7 - d) / d * 0.5; if (!a.human) { a.x -= dx * s; a.z -= dz * s; } if (!b.human) { b.x += dx * s; b.z += dz * s; } } } }
-    this.cars.tick(); gatesTick(this, DT); dragTick(this); fightTick(this); flingTick(this); if (WAR) { shellTick(this); planesTick(this, DT); } itemsTick(this); tossTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
+    this.cars.tick(); gatesTick(this, DT); dragTick(this); fightTick(this); flingTick(this); if (BLADE) bladeTick(this); else if (WAR) { shellTick(this); planesTick(this, DT); } itemsTick(this); tossTick(this); if (this.tickN % 15 === 0) { partyTick(this); labsTick(this); } this.casino.tick(); this.director();
     for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (a.gone) { dropClaim(this, a); if (a.car) { const c = a.car; this.cars.leave(a); if (a.fac === 'C') c.idle = 1e3; } if (a.bag || a.crate) this.dropBag(a); if (a.boss) leaveSquad(this, a); A.splice(i, 1); this.byId.delete(a.id); continue; } const s = snapshotPose(a); s.ms = this.ms; a.hist.push(s); if (a.hist.length > 18) a.hist.shift(); }
   }
   director() {
-    this.tileT -= DT; this.cmdT -= DT; this.civT -= DT; this.wageT -= DT; if (this.tileT <= 0) { this.tileT += 0.5; if (!(this.war.over > 0)) clockIn(this, 0.5); if (SANDBOX) { /* nothing is taken or won in the lab */ } else if (WAR) frontTick(this); else tileTick(this); laterTick(this); this.worldDirty = true; } if (this.war.over > 0) return;
+    this.tileT -= DT; this.cmdT -= DT; this.civT -= DT; this.wageT -= DT; if (this.tileT <= 0) { this.tileT += 0.5; if (!(this.war.over > 0)) clockIn(this, 0.5); if (SANDBOX) { /* nothing is taken or won in the lab */ } else if (BLADE) bladeWar(this); else if (WAR) frontTick(this); else tileTick(this); laterTick(this); this.worldDirty = true; } if (this.war.over > 0) return;
     if (this.cmdT <= 0) {
-      this.cmdT = 2; if (SANDBOX) { /* nobody is in command */ } else if (WAR) { army(this, 'A'); army(this, 'B'); } else { gangCommander(this, 'A'); gangCommander(this, 'B'); policeCommander(this); } for (const h of this.humans.values()) { const a = h.actor; if (a) for (const m of [a.threats, a.marks]) for (const [k, t] of m) if (t < this.time || k.dead) m.delete(k); if (h.squad.length) h.dirty = true; }
+      this.cmdT = 2; if (SANDBOX || BLADE) { /* nobody is in command */ } else if (WAR) { army(this, 'A'); army(this, 'B'); } else { gangCommander(this, 'A'); gangCommander(this, 'B'); policeCommander(this); } for (const h of this.humans.values()) { const a = h.actor; if (a) for (const m of [a.threats, a.marks]) for (const [k, t] of m) if (t < this.time || k.dead) m.delete(k); if (h.squad.length) h.dirty = true; }
       let dead = this.actors.filter((n) => n.dead); for (const n of dead) if (n.deadT > 45 || (dead.length > 40 && n.deadT > 15)) n.gone = true; for (const p of [...this.pickups]) if (p.tile < 0 && this.time - p.t > (p.type === 'cash' ? 240 : 120)) this.takePickup(p);
     }
     if (this.wageT <= 0) { this.wageT = 60; for (const h of this.humans.values()) if (h.actor && !h.actor.dead) this.award(h, 5, Math.round((h.fac === 'P' ? 60 : 20 + own(this, h.fac) * (WAR ? 3 : 5)) * (1 + h.st('wage'))), WAR ? 'For holding on' : 'Wages'); }
@@ -135,7 +138,7 @@ export class Game {
   }
   world() {
     const cnt = (f) => this.actors.reduce((c, n) => c + (n.fac === f && fighting(n) ? 1 : 0), 0), inc = (f) => this.biz.reduce((c, t) => c + (t.owner === f && t.lockT <= 0 ? t.income : 0), 0);
-    return { t: 'w', tiles: this.tiles.map((t) => [t.owner || 0, Math.floor(t.prog || 0), t.progFac || 0, Math.ceil((t.bank ? t.vaultT : t.lockT) || 0), /* for a bank: how long until its vault can be opened again */ t.heat >= 6 ? 1 : 0, t.contested ? 1 : 0, WAR ? storeWire(this, t) : t.lab ? [t.lab.k, t.lab.sup, t.lab.out, Math.round(t.lab.prog * 100)] : 0]), g: Object.fromEntries(['A', 'B'].map((f) => [f, { m: Math.floor(this.gang[f].money), i: inc(f), n: cnt(f), h: own(this, f) }])), p: cnt('P'), war: { no: this.war.no, lead: this.war.leader, left: Math.ceil((WAR ? WIN_HOLD_F : WIN_HOLD) - this.war.hold), over: Math.ceil(this.war.over), win: this.war.winner, how: this.war.how || 0, need: WAR ? needF(this) : needToWin(this), last: this.war.last }, focus: this.focus, want: this.want || '', pot: Math.floor(this.casino.pot) };
+    return { t: 'w', tiles: this.tiles.map((t) => [t.owner || 0, Math.floor(t.prog || 0), t.progFac || 0, Math.ceil((t.bank ? t.vaultT : t.lockT) || 0), /* for a bank: how long until its vault can be opened again */ t.heat >= 6 ? 1 : 0, t.contested ? 1 : 0, WAR ? storeWire(this, t) : t.lab ? [t.lab.k, t.lab.sup, t.lab.out, Math.round(t.lab.prog * 100)] : 0]), g: Object.fromEntries(['A', 'B'].map((f) => [f, { m: Math.floor(this.gang[f].money), i: inc(f), n: cnt(f), h: own(this, f) }])), p: cnt('P'), war: { no: this.war.no, lead: this.war.leader, left: Math.ceil((WAR ? WIN_HOLD_F : WIN_HOLD) - this.war.hold), over: Math.ceil(this.war.over), win: this.war.winner, how: this.war.how || 0, need: WAR ? needF(this) : needToWin(this), last: this.war.last }, focus: this.focus, want: this.want || '', pot: Math.floor(this.casino.pot), ...(BLADE ? { sc: [this.score.A, this.score.B, GOAL] } : null) };
   }
   roster() { return { t: 'ro', p: [...this.humans.values()].map((h) => [h.name, h.fac, h.rank, h.stats.kills, h.stats.deaths, h.stats.caps, h.stats.aids, h.conn.ping | 0, levelOf(h.profile.xp), h.fit]) }; }
   mapFor(f) { const u = []; for (const n of this.actors) { if (n.dead || n.fac === 'C') continue; const mine = n.fac === f; if (!mine && !n.bag && !(n.spotT > this.time) && (n.hotT <= 0 || (n.human && (n.human.fx.has('ghost') || n.human.disg)))) continue; /* whoever has the money is known to everyone */ u.push([Math.round(n.x), Math.round(n.z), n.fac, n.human ? 1 : 0, mine && n.human && !bodyOK(n) ? 1 : n.bag ? 2 : 0]); } return { t: 'mp', u }; }

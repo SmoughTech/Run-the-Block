@@ -34,7 +34,7 @@ export function me(S) {
 export function war(S) { if (WAR) { W_.war(S); return; }
   const w = S.world; if (!w) return; const n = w.tiles.length - 3, a = w.g.A.h, b = w.g.B.h; set($('wa'), String(a)); set($('wb'), String(b)); set($('wam'), `${money(w.g.A.m)} of ${money(TEAM_GOAL)}`); set($('wbm'), `${money(w.g.B.m)} of ${money(TEAM_GOAL)}`);
   let h = ''; for (let i = 0; i < n; i++) h += `<i class="${i < a ? 'A' : i >= n - b ? 'B' : ''}${i === w.war.need - 1 || i === n - w.war.need ? ' m' : ''}"></i>`; set($('bar'), h);
-  set($('clock'), w.war.over > 0 ? `${FAC[w.war.win].name} won the war${w.war.how === 'cash' ? ' on money' : ''}. A new one starts in <b>${w.war.over}s</b>` : w.war.lead ? `${FAC[w.war.lead].name} win in <b>${mmss(w.war.left)}</b> unless they drop below ${w.war.need}` : `War ${w.war.no}: hold ${w.war.need} of ${n} businesses for 15 minutes, or bank ${money(TEAM_GOAL)}, to win`);
+  set($('clock'), w.war.over > 0 ? `${FAC[w.war.win].name} won the war${w.war.how === 'cash' ? ' on money' : ''}. A new one starts in <b>${w.war.over}s</b>` : w.war.lead ? `${FAC[w.war.lead].name} win in <b>${mmss(w.war.left)}</b> unless they drop below ${w.war.need}` : w.sc ? `War ${w.war.no}: the first side to ${w.sc[2]} kills wins` : `War ${w.war.no}: hold ${w.war.need} of ${n} businesses for 15 minutes, or bank ${money(TEAM_GOAL)}, to win`);
 }
 export function where(S) { if (WAR) { if (S.world && S.pos) W_.where(S, tileAt(S.pos.x, S.pos.z)); return; }
   const w = S.world; if (!w || !S.pos) return; const i = tileAt(S.pos.x, S.pos.z), t = TILES[i], q = w.tiles[i], d = Math.round(Math.hypot(S.pos.x - t.capX, S.pos.z - t.capZ)), [own, prog, pf, lock, heat, con] = q; let s = `<b>${esc(t.name)}</b><br>`;

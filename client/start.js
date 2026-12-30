@@ -5,12 +5,12 @@ import { Person } from './people.js';
 import { fight, clearFight, overlook } from './skirmish.js';
 import { FAC, rankName, rankOf } from '../shared/config.js';
 import { aveX, stZ, AVE_W } from '../shared/city.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, BLADE } from '../shared/mode.js';
 import { LOOK, levelOf, xpFor, worn, fitName, winTier, WIN_TIERS } from '../shared/classes.js';
 import * as cls from './classes.js';
 let seen = null; // whose ladder is already scrolled to his place on it
 import { play, unlock } from './audio.js';
-const X = aveX(5) + AVE_W / 2 + 1.5, Z = (stZ(8) + stZ(9)) / 2, STAND = WAR ? [357, 283] : [X, Z + 4]; let send, P = null, tab = 'play', fac = 'A', doll = null, t = 0, aside = 0, spin = 0, drag = null, inCity = () => false;
+const X = aveX(5) + AVE_W / 2 + 1.5, Z = (stZ(8) + stZ(9)) / 2, STAND = BLADE ? [143, -9] /* in the yard of a keep */ : WAR ? [357, 283] : [X, Z + 4]; let send, P = null, tab = 'play', fac = 'A', doll = null, t = 0, aside = 0, spin = 0, drag = null, inCity = () => false;
 export const profile = () => P;
 const hex = (c) => '#' + c.toString(16).padStart(6, '0'), desc = (f) => ({ i: 0, f, s: 3, n: 'you', r: 0, p: '0'.repeat(14), e: [], d: 0, b: 0, h: 0, o: P ? (tab === 'skills' ? cls.lookAt(P) : worn(P).fit) : '', l: P?.l || [2, 0, 0, 0, 0, 0, 0], w: winTier(P?.wins), m: 0 });
 const drop = (p) => { if (p) p.dispose(); return null; };

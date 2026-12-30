@@ -11,7 +11,7 @@ import { boom, put, count, job } from './items.js';
 import { load, roomFor } from './trunk.js';
 import { payWar } from './progress.js';
 import { send, driving } from './roads.js';
-import { SANDBOX } from '../shared/mode.js';
+import { SANDBOX, BARE } from '../shared/mode.js';
 
 const F2 = ['A', 'B'], dist = (n, t) => Math.hypot(n.x - t.capX, n.z - t.capZ), blankStore = () => ({ sup: 0, shells: 0, ak47: 0, lmg: 0, bazooka: 0 });
 export const held = (g, f) => g.biz.reduce((c, t) => c + (t.owner === f ? 1 : 0), 0), needF = (g) => Math.ceil(g.biz.length * WIN_SHARE_F);
@@ -23,7 +23,7 @@ export const crateRoom = (t, c) => t.store[CRATES[c].k] < STORE_MAX[CRATES[c].k]
 export function frontReset(g) {
   g.shells = []; g.guns = {}; g.plan = { A: {}, B: {} };
   for (const t of g.tiles) { Object.assign(t, { owner: t.home, prog: 0, progFac: null, lockT: 0, heat: 0, contested: false, present: null, men: null, store: blankStore(), making: null, dumpT: rand(3, DUMP_T) }); if (t.home) t.store.sup = t.type === 'hq' ? 60 : t.type === 'factory' ? 50 : t.type === 'dump' ? 40 : 20; if (t.type === 'guns') t.store.shells = 12; if (t.type === 'hq') Object.assign(t.store, { ak47: 2, lmg: 1, bazooka: 1 }); }
-  if (!SANDBOX) for (const f of F2) for (let i = 0; i < 24; i++) recruitTo(g, f);
+  if (!BARE) for (const f of F2) for (let i = 0; i < 24; i++) recruitTo(g, f);
 }
 const GUNS_AI = [['hunting', 0.5], ['smg', 0.34], ['shotgun', 0.16]], basic = () => { let r = Math.random(); for (const [w, p] of GUNS_AI) if ((r -= p) < 0) return w; return 'hunting'; };
 function recruitTo(g, f, at = g.hq[f]) { const n = g.spawnAI(f, (() => { const p = { x: at.outX + rand(-8, 8), z: at.outZ + rand(-8, 8) }; collide(p, 0.6); return p; })(), basic()); n.helm = HELM_HP; setOrder(n, 'patrol', at); return n; }

@@ -5,7 +5,7 @@ import { newLane, collide, groundAt, land } from '../shared/city.js';
 import { newMove, ROLL_T } from '../shared/move.js';
 import { dressed } from './progress.js';
 import { rand, pick, r2, r3 } from './util.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, BLADE } from '../shared/mode.js';
 
 const freshParts = () => Object.fromEntries(PART_NAMES.map((n) => [n, { name: n, hp: PARTS[n].hp, max: PARTS[n].hp, state: 0 }])); // 0 ok, 1 broken, 2 gone
 export function makeActor(g, fac, pos, weapon, human = null) {
@@ -55,7 +55,7 @@ export function addBleed(g, a, rate, part, lp, ld, spurt, internal) {
   a.bleed += rate; if (internal) a.internal += rate;
   const e = [partIdx[part], r3(lp.x), r3(lp.y), r3(lp.z), r2(-ld.x), r2(-ld.y), r2(-ld.z), r2(rate), spurt ? 1 : 0]; if (a.emit.length < 10) { a.emit.push(e); g.near(a, ['em', a.id, e]); }
 }
-export function dropGun(g, a) { if (!a.weapon) return; g.addPickup(a.weapon, a.x, a.z, a.human && a.human.owned[a.weapon] ? a.human.owned[a.weapon].mag + 1 : 0, -1, a.y); if (a.human) a.human.lostGun(a.weapon); a.weapon = null; a.reloadT = 0; }
+export function dropGun(g, a) { if (!a.weapon || BLADE) return; /* a sword stays in the hand that held it */ g.addPickup(a.weapon, a.x, a.z, a.human && a.human.owned[a.weapon] ? a.human.owned[a.weapon].mag + 1 : 0, -1, a.y); if (a.human) a.human.lostGun(a.weapon); a.weapon = null; a.reloadT = 0; }
 export const xfOf = (a) => WAR ? (a.helm > 0 && a.parts.head.state < 2 ? 2 : 0) | (a.human && a.human.inv.some((s) => s.i === 'pack') ? 4 : 0) : (a.riot ? 1 : 0) | (a.human && a.human.inv.some((s) => s.i === 'mask') ? 2 : 0) | (a.human && a.human.inv.some((s) => s.i === 'pack') ? 4 : 0) | (a.human && a.human.buff.sick ? 8 : 0);
 export const rollK = (a) => (a.roll > 0 ? 1 - a.roll / ROLL_T : -1);
 // Thrown through the air: a player's own movement carries him, everybody else and every body is carried here

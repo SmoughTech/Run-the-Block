@@ -5,7 +5,8 @@ import { PARTS, PART_NAMES, FAC, WEAPONS, WEAPON_BY_ID, stowRead, clamp, angDiff
 import { MOVES } from '../shared/fight.js';
 import { fistGeo, handColor } from './fists.js';
 import { SIGHT } from './armyguns.js';
-import { buildSkeleton, pose, boardAt, limbOK, giveFeet, giveHands, GUN } from '../shared/rig.js';
+import { buildSkeleton, pose, boardAt, limbOK, giveFeet, giveHands, GUN, BOW_PULL } from '../shared/rig.js';
+import { bladeRead } from '../shared/blade.js';
 import { ROLL_T, mantleT, STOMP_T, cameraAt, eyeHeight } from '../shared/move.js';
 import { cast3D, paved, ledge, shift } from '../shared/city.js';
 import { seatPos, seatView, shapeOf, MODELS } from '../shared/car.js';
@@ -20,11 +21,11 @@ import { rand, V, particle, spray, chunks, splat, gib, flash, COL, warmFX } from
 import { play } from './audio.js';
 import { man, without, INV, FEET, HAND_OF, vestGeo } from './man.js';
 import { woundMat, wound, closeUp, gibMat, rawMat, STUMP, MOUTH, SKULL, NECK, SPIKE } from './gore.js';
-import { gunModel } from './guns.js';
+import { gunModel, bowString, drawString } from './guns.js';
 import { dressMine, undressMine, forgetMine, tiltMine, slopeQ } from './mine.js';
 const _tq = new THREE.Quaternion();
 import { groundY } from './lift.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, BLADE } from '../shared/mode.js';
 import { helmet, knock, dent } from './helmets.js';
 import { Ragdoll, trenchYaw } from './ragdoll.js';
 export { gunModel };
@@ -66,6 +67,12 @@ export class Person {
   }
   cut(i) { const n = PART_NAMES[i], m = this.rig.parts[n].mesh; if (m.geometry === NOTHING) m.geometry = this.look.geo[n]; return m; }
   own(i) { this.mine ??= new Set(); const m = this.cut(i); if (!this.mine.has(i)) { this.mine.add(i); this.skin(); } m.material = gibMat; m.visible = true; } // this part comes away
+  // what he is doing with his sword or his bow, kept moving between one word from the server and the next. His own is set from his own hands (blade.js)
+  bladeNow(dt) {
+    const s = (this.bs ||= { ph: 0, dir: 1, k: 0, t: 0, w: 0 }); if (!this.me) { const c = bladeRead(this.blc || 0); if (c.ph !== s.ph) { if (s.ph === 6 && c.ph !== 4) this.nkT = 0.6; s.ph = c.ph; s.t = 0; } s.dir = c.dir; s.k += (c.k - s.k) * Math.min(1, dt * 14); s.t += dt; this.nkT = Math.max(0, (this.nkT || 0) - dt); }
+    const up = s.ph === 1 || s.ph === 6 ? 1 : 0; s.w += (up - s.w) * Math.min(1, dt * (up ? 9 : 6)); const g = this.gun; if (!g || this.weapon !== 'bow') return;
+    let str = g.userData.str; if (!str) g.add((str = g.userData.str = bowString())); const pull = s.ph === 6 ? BOW_PULL * s.k : 0; drawString(str, pull); const a = g.userData.mag; if (a) { a.visible = !(this.nkT > 0); a.position.z = -pull; }
+  }
   fists() { // closed ones, in place of his open hands
     for (const s of ['L', 'R']) { const H = this.rig.hand[s], on = H.tuck > 0.5, F = (this.fist ||= {}); if (!on && !F[s]) continue; if (!F[s]) { F[s] = new THREE.Mesh(fistGeo(s, handColor(this.look.body, this.body.skeleton.bones.indexOf(H.b[0]))), cleanMat); F[s].castShadow = true; H.w.parent.add(F[s]); } F[s].visible = on && this.rig.limbs['arm' + s].lower.state !== 'gone'; F[s].position.copy(H.w.position); F[s].quaternion.copy(H.w.quaternion); }
   }
@@ -106,14 +113,14 @@ export class Person {
     if (this.eyeT <= 0 || !this.eyeP) { this.eyeT = 0.1; const c = L ? seatView(L, this.seat, this.yaw, this.pitch, 1, _cam) : cameraAt(x, z, this.yaw, this.pitch, 1, eyeHeight(this.cap, this.crouch, { y: 0, roll: 0, cov: this.cov, aim: 1 }) + this.y, _cam, this.cov && this.sd < 0 ? -1 : 1, undefined, this.y); this.eyeP = { x: c.px - x, y: c.py, z: c.pz - z, d: Math.max(1.4, Math.min(120, cast3D(c, _dir.set(c.dx, c.dy, c.dz), 120, L && L.m).t - c.dist)) }; }
     const E = this.eyeP, c = Math.cos(this.pitch) * E.d; (this.aimAt ||= V()).set(x + E.x + Math.sin(this.yaw) * c, E.y + Math.sin(this.pitch) * E.d, z + E.z + Math.cos(this.yaw) * c); this.aimAt.y += shift(x + E.x, z + E.z, this.aimAt.x, this.aimAt.z);
   }
-  apply(N) { this.xf = N.xf; this.cov = N.cov; this.sd = N.sd; this.air = N.air; this.ch = N.ch; this.blind = N.blind; this.rolling = N.rolling; this.mk = N.mk; this.x3 = N.x3; this.hd = N.ca; this.car = N.car; this.seat = N.car ? N.seat : -1; this.cap = N.cap; this.flags = N.flags; this.wid = N.wid; this.sl = N.sl || 0; if (this.reloadK < 0 && N.reloadK >= 0 && !this.me && this.shown) play('reload', this, 1, WEAPON_BY_ID[N.wid]); this.reloadK = N.reloadK; }
+  apply(N) { this.xf = N.xf; this.cov = N.cov; this.sd = N.sd; this.air = N.air; this.ch = N.ch; this.blind = N.blind; this.rolling = N.rolling; this.mk = N.mk; this.x3 = N.x3; this.hd = N.ca; this.car = N.car; this.seat = N.car ? N.seat : -1; this.cap = N.cap; this.flags = N.flags; this.wid = N.wid; this.sl = N.sl || 0; this.blc = N.bl || 0; if (this.reloadK < 0 && N.reloadK >= 0 && !this.me && this.shown) play('reload', this, 1, WEAPON_BY_ID[N.wid]); this.reloadK = N.reloadK; }
   // a riot shield on the left arm, a pack on the back
   helmHit(on) { const h = this.rig.parts.head.node; if (!this.shown) return; h.getWorldPosition(_w); _w.y += 0.12; dent(_w); if (!on) knock(h, this.fac); }
   gear() { const x = this.xf & (WAR ? 7 : 5); if (x === this.xfWas) return; this.xfWas = x; for (const o of this.kit || []) o.removeFromParent(); this.kit = []; const P = this.rig.parts; if (WAR && x & 2) { const m = helmet(this.fac); P.head.node.add(m); this.kit.push(m); } if (x & 1) { const m = new THREE.Mesh(shieldGeo, vcMat), g = new THREE.Mesh(shieldWin, shieldMat); m.castShadow = true; for (const o of [m, g]) { P.chest.node.add(o); this.kit.push(o); } } if (x & 4) { const m = new THREE.Mesh(packGeo, vcMat); m.castShadow = true; P.chest.node.add(m); this.kit.push(m); } }
   // the gun he is not using: a long one slung across his back, a sidearm on his right hip
   hang() {
     const s = stowRead(this.sl), H = { long: this.weapon === s.long ? null : s.long, side: this.weapon === s.side ? null : s.side }; this.crate = s.crate; this.box.visible = s.crate && this.cap === 'stand'; if (s.crate) this.box.position.set(0, this.fp ? 0.12 : -0.02, this.fp ? 0.46 : 0.36); /* where he can see it */
-    for (const k of ['long', 'side']) { const w = this.worn[k]; if (w?.userData.type !== (H[k] || undefined)) { w?.removeFromParent(); const m = (this.worn[k] = H[k] ? gunModel(H[k]) : null); if (m) { const d = k === 'long' ? SLING : HOLSTER; m.quaternion.setFromRotationMatrix(d.m); m.position.copy(d.p).addScaledVector(d.z, -(GUN[H[k]].muzzle.z + (GUN[H[k]].butt?.z || 0)) * (k === 'long' ? 0.5 : 0.35)); m.children[0].castShadow = true; (k === 'long' ? this.rig.j.chest.g : this.rig.body).add(m); } } if (this.worn[k]) this.worn[k].visible = this.seat < 0; }
+    for (const k of ['long', 'side']) { const w = this.worn[k]; if (w?.userData.type !== (H[k] || undefined)) { w?.removeFromParent(); const m = (this.worn[k] = H[k] ? gunModel(H[k]) : null); if (m) { if (BLADE && m.userData.mag) m.userData.mag.visible = false; /* no arrow on a bow that is on his back */ const d = k === 'long' ? SLING : HOLSTER; m.quaternion.setFromRotationMatrix(d.m); m.position.copy(d.p).addScaledVector(d.z, -(GUN[H[k]].muzzle.z + (GUN[H[k]].butt?.z || 0)) * (k === 'long' ? 0.5 : 0.35)); m.children[0].castShadow = true; (k === 'long' ? this.rig.j.chest.g : this.rig.body).add(m); } } if (this.worn[k]) this.worn[k].visible = this.seat < 0; }
   }
   setGun(w) { if (w === this.weapon) return; const H = this.rig.holder; if (this.gun) H.remove(this.gun); this.weapon = w; this.gun = w ? gunModel(w) : null; if (this.gun) { const g = this.gun.children[0].geometry; if (!g.boundingBox) g.computeBoundingBox(); const q = WAR && SIGHT[w]; this.sx = q ? q[0] : 0; this.sy = q ? q[1] : g.boundingBox.max.y + 0.012; /* the line through its sights, or over the top of it */ this.gun.children[0].castShadow = true; H.add(this.gun); } }
   muzzle(out) { if (!this.shown || !this.gun) return out.set(this.x + Math.sin(this.yaw) * 0.6, (this.cap === 'stand' ? 1.4 : 0.4) + this.y, this.z + Math.cos(this.yaw) * 0.6); this.rig.holder.localToWorld(out.copy(GUN[this.weapon].muzzle)); if (this.fp || this.sheet) { const g = this.sheet?.g.value; out.y += groundY(this.x, this.z) + (g ? g.x * (out.x - this.x) + g.y * (out.z - this.z) : 0) - groundY(out.x, out.z); } return out; }
@@ -138,7 +145,7 @@ export class Person {
     this.crouch = !!(f & F.CROUCH); this.gut = !!(f & F.GUT); this.dazed = !!(f & F.DAZED); this.weak = !!(f & F.WEAK); this.lungs = f & F.LUNGS ? 1 : 0; this.panic = !!(f & F.PANIC); this.legsDead = !!(f & F.LEGSDEAD); this.floorDir = f & F.FACEDOWN ? 1 : -1; this.busy = !!(f & F.BUSY); this.leftOK = limbOK(rig.limbs.armL); this.rightOK = limbOK(rig.limbs.armR); this.vest.visible = !!(f & F.VEST) && !this.look.vested; this.sack.visible = !!(f & F.CARRY);
     if (this.hurtPart && !this.weapon) { this.clutch = this.clutch || V(); this.clutch.copy(this.hurtPart.lp); this.hurtPart.node.localToWorld(this.clutch); rig.j.chest.g.worldToLocal(this.clutch); this.clutch.z += 0.03; } else this.clutch = null;
     if (this.guardT > 0) this.guardT -= dt; if (this.fk) { const M = MOVES[this.fk], at = Math.max(0.001, M.hit - 0.2), was = this.fT; this.fT += dt; if (!M.grab && was < at && this.fT >= at && dist < 36) play(/K|low|run/.test(M.how) ? 'kick' : 'swing', this); if (this.fT >= MOVES[this.fk].T || this.cap !== 'stand') { this.fk = null; this.fh = null; this.fdone = false; } }
-    this.lookAlong(dt); const on = this.board(dt, dist); if (!rig.gait) giveFeet(rig, this.x, this.z, this.yaw); pose(on || this, rig, Math.min(dt, 1 / 30), false); this.fists(); this.fall(dt); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && !this.ent && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
+    this.lookAlong(dt); const on = this.board(dt, dist); if (!rig.gait) giveFeet(rig, this.x, this.z, this.yaw); if (BLADE) this.bladeNow(dt); pose(on || this, rig, Math.min(dt, 1 / 30), false); this.fists(); this.fall(dt); if (this.gun) { this.gun.visible = !(this.mant >= 0 && this.mk === 2) && this.stompK < 0 && !this.ent && (this.seat < 0 || this.ready > 0.35); /* both hands are busy while he climbs */ if (this.gun.userData.mag && !BLADE) this.gun.userData.mag.visible = !(this.reloadK > 0.3 && this.reloadK < 0.7); if (this.gun.userData.pump) this.gun.userData.pump.position.z = this.pumpK > 0 ? -Math.sin(Math.PI * this.pumpK) * 0.1 : 0; }
     this.ring.visible = !WAR && this.fac !== 'C' && this.cap !== 'dead' && !this.me && this.seat < 0; this.ring.position.y = 0.1 - this.y - (rig.lift || 0); if (rig.gait.tap) { rig.gait.tap = false; if (dist < 12 && !this.fly) play('step', this, 0.16); }
     if (this.plate) { this.plate.visible = this.cap !== 'dead'; this.plate.position.y = rig.height.p + 1.18; }
     if (this.cap === 'stand' && this.speed > 1.2 && !this.air && !this.fly && this.seat < 0 && this.rollK < 0 && this.mant < 0) { const s = Math.floor(this.ph / Math.PI); if (s !== this.stepPh) { this.stepPh = s; if (dist < 26) play('step', this, (this.crouch ? 0.25 : 1) * (this.quiet ? 0.2 : 1) * Math.min(1.2, this.speed / 5)); } } this.bleed(dt, dist);

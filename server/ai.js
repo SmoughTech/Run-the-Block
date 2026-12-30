@@ -11,7 +11,8 @@ import { aiShoot } from './combat.js';
 import { smoked } from './items.js';
 import { walk, headway, mind } from './path.js';
 import { stow, vanNext, vanOf } from './convoy.js';
-import { WAR, SANDBOX } from '../shared/mode.js';
+import { WAR, SANDBOX, BLADE } from '../shared/mode.js';
+import { aiBlade } from './blade.js';
 import { roomTarget, roomThink } from './oversee.js';
 import { arrive, driving } from './front.js';
 import { mount, drive as drives, off } from './roads.js';
@@ -109,9 +110,9 @@ export function updateAI(g, n, dt) {
       if (hurt) { want = go(home); top = 4.2; if (!n.weapon && upright && n.rightOK && n.blood > 55 && !n.w.gut) { const p = g.pickupNear(n.x, n.z, 1.3, 'gun'); if (p) { g.takePickup(p); n.weapon = p.type; n.mag = WEAPONS[p.type].emag; } } }
       else if (t && n.order.type !== 'retreat' && !(n.order.type === 'deliver' && d2(t, n) > 9)) {
         const dx = t.x - n.x, dz = t.z - n.z; td = Math.hypot(dx, dz) || 1; face = Math.atan2(dx, dz); ready = 1; n.react -= dt; n.seenT = 0; n.lastPos = { x: t.x, z: t.z };
-        const pref = WEAPONS[n.weapon].pref; n.strafeT -= dt; if (n.strafeT <= 0) { n.strafeT = rand(1, 2.6); n.strafe = pick([-1, 0, 0, 1]); }
+        const pref = n.pref || WEAPONS[n.weapon].pref; n.strafeT -= dt; if (n.strafeT <= 0) { n.strafeT = rand(1, 2.6); n.strafe = pick([-1, 0, 0, 1]); }
         const set = (x, z, s) => { _w.x = x; _w.z = z; want = _w; top = s; };
-        if (n.guard && d2(n, n.guard) > 5) { want = go(n.guard); top = 3; face = null; } else if (n.guard) { if (n.strafe) set(dz / td * n.strafe, -dx / td * n.strafe, 1); } else if (n.boss && d2(n, n.boss) > 28) { want = go(n.boss); top = 4.6; face = null; } else if (n.react > 0) { if (td > pref) set(dx / td, dz / td, 1.1); } else if (td > pref) set(dx / td, dz / td, 2.6); else if (td < pref * 0.35) set(-dx / td, -dz / td, 1.8); else if (n.strafe) set(dz / td * n.strafe, -dx / td * n.strafe, 1.5);
+        if (n.guard && d2(n, n.guard) > 5) { want = go(n.guard); top = 3; face = null; } else if (n.guard) { if (n.strafe) set(dz / td * n.strafe, -dx / td * n.strafe, 1); } else if (n.boss && d2(n, n.boss) > 28) { want = go(n.boss); top = 4.6; face = null; } else if (n.react > 0) { if (td > pref) set(dx / td, dz / td, 1.1); } else if (td > pref) set(dx / td, dz / td, BLADE ? (td > 6 ? 4.8 : 3) : 2.6); else if (td < pref * 0.35) set(-dx / td, -dz / td, 1.8); else if (n.strafe) set(dz / td * n.strafe, -dx / td * n.strafe, 1.5);
       } else if (n.boss) {
         const B = n.boss, i = B.human.squad.indexOf(n), a = B.yaw + Math.PI + (i % 2 ? 1 : -1) * (0.55 + (i >> 1) * 0.4), r = 2.6 + (i >> 1) * 1.5; n.dest = { x: B.x + Math.sin(a) * r, z: B.z + Math.cos(a) * r }; const dd = d2(n, n.dest);
         if (B.car) n.dest = { x: B.car.x, z: B.car.z };
@@ -149,6 +150,7 @@ export function updateAI(g, n, dt) {
   if (want && v > 1 && Math.abs(dy) < 0.5 && n.dodgeT <= 0) { n.stuckT = Math.hypot(n.x - ox, n.z - oz) < v * dt * 0.25 ? n.stuckT + dt : 0; if (n.stuckT > 0.6) { n.stuckT = 0; n.dodgeT = 0.8; n.dodge = pick([-1, 1]); } }
   if (WAR) n.crouch = cap === 'stand' && n.speed < 0.4 && !n.crate && (n.reloadT > 0 || (n.guard && !t));
   // ---- trigger
+  if (BLADE) { if (!riding) aiBlade(g, n, t && !t.dead && n.order.type !== 'retreat' ? t : null, td || 99, dt); return; }
   if (canShoot && !(riding && n.seat === 0) && t && n.react <= 0 && n.reloadT <= 0 && n.ready > 0.85 && n.stun <= 0 && Math.abs(angDiff(Math.atan2(t.x - n.x, t.z - n.z), n.yaw)) < 0.35) {
     n.fireT -= dt; if (n.fireT > 0) return; const W = WEAPONS[n.weapon]; if (allyInLine(g, n, t, td || 1)) { n.fireT = 0.25; return; }
     aiShoot(g, n, t); n.burst--; n.mag--; if (n.mag <= 0) { n.mag = W.emag; n.reloadT = 2.3; n.burst = 0; }

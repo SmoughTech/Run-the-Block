@@ -2,7 +2,7 @@
 // rectangle. Anybody down there is below the ground: his height is less than nothing. The walls are wherever the digging stops.
 import { clamp } from './config.js';
 import { warp, levelPad } from './land.js';
-import { SANDBOX } from './mode.js';
+import { BARE } from './mode.js';
 export const DEEP = 1.55, STEP_UP = 0.95, lanes = [], rooms = [], pits = [], posts = [], nests = [], dugouts = [], covers = []; // posts: places on the firing step
 let seed = 1917; const sr = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, srr = (a, b) => a + sr() * (b - a);
 const dig = []; // one side's, as [u0, v0, u1, v1, half width, depth, depth at the far end, firing step on the side toward the enemy]
@@ -14,7 +14,7 @@ const nest = (u, v, from) => { roomsU.push([u, v, 2.3, 2.1, 1.0]); nestU.push([u
 const dugout = (u, v, from) => { roomsU.push([u, v, 2.4, 3.0, 2.15]); dugU.push([u, v]); lane(from, [u - 1.8, v], 1.05, DEEP, 2.15); };
 const ramp = (a, b) => lane(a, b, 1.2, DEEP, 0);
 // ---- the front line in lengths between the roads, a support line behind it, and ways from one to the other
-const F = 172, B = 208, LENGTHS = SANDBOX ? [] : [[-374, -313], [-287, -158], [-142, -11], [11, 142], [158, 287], [313, 374]];
+const F = 172, B = 208, LENGTHS = BARE ? [] : [[-374, -313], [-287, -158], [-142, -11], [11, 142], [158, 287], [313, 374]];
 for (const [v0, v1] of LENGTHS) {
   const P = [[F + 3, v0 + 2]], back = [], long = v1 - v0 > 90; let v = v0 + 2; P.push([F, v += 3]);
   while (v < v1 - 21) { const n = srr(8.5, 12); P.push([F, v + n]); postU.push([F - 0.95, v + n * 0.3], [F - 0.95, v + n * 0.72]); v += n; P.push([F + 4.6, v + 1.8], [F + 4.6, v + 6.2]); back.push([F + 4.6, v + 4]); P.push([F, v + 8]); v += 8; } // fire bays, and the traverses that stop one shell from clearing the lot
@@ -25,13 +25,13 @@ for (const [v0, v1] of LENGTHS) {
   for (const k of long ? [2, S.length - 3] : [2]) { const q = S[k]; dugout(q[0] + 6.6, q[1], q); } if (long) { const q = S[Math.floor(S.length / 2)]; ramp(q, [q[0] + 7.5, q[1] + 1.5]); }
 }
 // ---- the strongpoints further back: two bunkers, a crooked trench between them, a dugout behind
-for (const c of SANDBOX ? [] : [150, -150]) for (const e of [-1, 1]) { const u = 246, P = [[u, c + e * 7], [u + 3.4, c + e * 11], [u, c + e * 15], [u, c + e * 24], [u + 4, c + e * 28]]; line(P, 1.35, (a, b) => a[0] === u && b[0] === u && Math.abs(b[1] - a[1]) > 5); ramp(P[0], [u + 7, c + e * 5.4]); ramp(P[4], [u + 11, c + e * 29]); nest(u - 6.4, c + e * 19.5, [u, c + e * 19.5]); postU.push([u - 0.95, c + e * 17], [u - 0.95, c + e * 22]); dugout(u + 10, c + e * 15, [u, c + e * 15]); }
+for (const c of BARE ? [] : [150, -150]) for (const e of [-1, 1]) { const u = 246, P = [[u, c + e * 7], [u + 3.4, c + e * 11], [u, c + e * 15], [u, c + e * 24], [u + 4, c + e * 28]]; line(P, 1.35, (a, b) => a[0] === u && b[0] === u && Math.abs(b[1] - a[1]) > 5); ramp(P[0], [u + 7, c + e * 5.4]); ramp(P[4], [u + 11, c + e * 29]); nest(u - 6.4, c + e * 19.5, [u, c + e * 19.5]); postU.push([u - 0.95, c + e * 17], [u - 0.95, c + e * 22]); dugout(u + 10, c + e * 15, [u, c + e * 15]); }
 
 // ---- one network, from the rear to the wire. The support line runs under every road, with timber decks to drive over
 for (let i = 1; i < supports.length; i++) { const a = supports[i - 1].at(-1), b = supports[i][0], v = [-300, -150, 0, 150, 300][i - 1]; lane(a, b, 1.2); coverU.push([B, v, 1.9, v % 300 ? 3.6 : 5.2]); }
 // and long crooked trenches come up to it: headquarters, the factory and the guns each have a way to the front that is never in the open
 const zig = (P, amp = 3) => { const out = [P[0]]; let k = 0; for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], [c, d] = P[i], l = Math.hypot(c - a, d - b), n = Math.max(2, Math.round(l / 9)); for (let j = 1; j < n; j++) { const e = k++ % 2 ? amp : -amp; out.push([a + (c - a) * j / n - (d - b) / l * e, b + (d - b) * j / n + (c - a) / l * e]); } out.push([c, d]); } return out; };
-const allS = supports.flat(); for (const c of SANDBOX ? [] : [150, -150]) for (const e of [-1, 1]) {
+const allS = supports.flat(); for (const c of BARE ? [] : [150, -150]) for (const e of [-1, 1]) {
   const v = c + e * 24, to = allS.reduce((m, q) => (Math.abs(q[1] - v) < Math.abs(m[1] - v) ? q : m)); line(zig([to, [246, v]]), 1.15);
   const from = [250, c + e * 28], way = c * e > 0 ? [[from[0] + 20, c + e * 48], [322, c + e * 112]] : c > 0 ? [[264, 62], [334, 27]] : [[262, -60], [334, -27]], Z = zig([from, ...way]); line(Z, 1.15); ramp(way[1], [way[1][0] + 7, way[1][1]]); const m = Z[Math.floor(Z.length / 2)]; ramp(m, [m[0] + 6, m[1] + e * 4]);
 }
