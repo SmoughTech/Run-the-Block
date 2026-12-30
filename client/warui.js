@@ -4,6 +4,7 @@ import { landAt, waterD, townU, roads } from '../shared/land.js';
 import { digAt } from '../shared/trench.js';
 import { FAC, WEAPONS, PRICE, VEST_HP } from '../shared/config.js';
 import { ITEMS } from '../shared/items.js';
+import { SANDBOX } from '../shared/mode.js';
 import { levelOf } from '../shared/classes.js';
 import { CRATES, MAKES, WHEELS_, REPAIR_SUP, FLAG_R, STORE_R, STORE_MAX, DEPLOY_SUP, FIELD } from '../shared/frontgame.js';
 const $ = (id) => document.getElementById(id), set = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } }, esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -11,7 +12,7 @@ const NEED = (w) => w.war.need, title = (s) => s[0] + s.slice(1).toLowerCase(), 
 export function war(S) {
   const w = S.world; if (!w) return; const n = TILES.filter((t) => t.kind !== 'hq').length, a = w.g.A.h, b = w.g.B.h; set($('wa'), String(a)); set($('wb'), String(b)); set($('wam'), FAC.A.name); set($('wbm'), FAC.B.name);
   let h = ''; for (let i = 0; i < n; i++) h += `<i class="${i < a ? 'A' : i >= n - b ? 'B' : ''}${i === NEED(w) - 1 || i === n - NEED(w) ? ' m' : ''}"></i>`; set($('bar'), h);
-  set($('clock'), w.war.over > 0 ? `${FAC[w.war.win].name} won the war. A new one starts in <b>${w.war.over}s</b>` : w.war.lead ? `Victory for ${FAC[w.war.lead].name} in <b>${mmss(w.war.left)}</b> unless they drop below ${NEED(w)}` : `War ${w.war.no}: take all ${n} flags, or hold ${NEED(w)} for 10 minutes`);
+  set($('clock'), SANDBOX ? '' : w.war.over > 0 ? `${FAC[w.war.win].name} won the war. A new one starts in <b>${w.war.over}s</b>` : w.war.lead ? `Victory for ${FAC[w.war.lead].name} in <b>${mmss(w.war.left)}</b> unless they drop below ${NEED(w)}` : `War ${w.war.no}: take all ${n} flags, or hold ${NEED(w)} for 10 minutes`);
 }
 export function where(S, i) {
   const w = S.world, t = TILES[i], q = w.tiles[i], [own, prog, pf, , , con] = q, d = Math.round(Math.hypot(S.pos.x - t.capX, S.pos.z - t.capZ)); let s = `<b>${esc(t.name)}</b><br>${WHAT[t.type]}, ${own ? `<span class="${own}">${FAC[own].name}</span>` : 'nobody\'s'}, flag ${d} m<br>`;

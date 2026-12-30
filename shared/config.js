@@ -1,6 +1,6 @@
 // Every number that shapes the game and is needed on both sides of the wire.
-import { WAR, BLADE } from './mode.js';
-export const VERSION = '0.6.20'; // written by tools/release.js; the server turns away any other version
+import { WAR, BLADE, SANDBOX } from './mode.js';
+export const VERSION = '0.6.21'; // written by tools/release.js; the server turns away any other version
 export const TICK = 30, DT = 1 / TICK, SNAP_EVERY = 2, INTERP_MS = 130, REWIND_MAX_MS = 400;
 export const MAX_PLAYERS = 64, MAX_POLICE = 12, TEAM_GAP = 3;
 export const VIEW_IN = 170, VIEW_OUT = 190; // metres: when another person starts and stops being sent to you
@@ -85,6 +85,7 @@ export const FAC = {
   C: { name: 'CIVILIANS', one: 'Civilian', color: 0xf2f2f2, css: '#e6e6e6', spread: 0.1 },
 };
 if (WAR) { Object.assign(FAC.A, { name: 'KOMMANDANT', one: 'Kommandant\'s soldier', color: 0xc22f2f, css: '#d98a7e', spread: 0.012 }); Object.assign(FAC.B, { name: 'BLOODHOUNDS', one: 'Bloodhound', color: 0x7f9a3c, css: '#b7c17c', spread: 0.012 }); }
+if (SANDBOX) { Object.assign(FAC.A, { name: 'THE PARTY', one: 'Party member', color: 0x4d8dff, css: '#86b4ff' }); Object.assign(FAC.B, { name: 'STRANGERS', one: 'Stranger', color: 0xc9a227, css: '#e6c75a' }); } /* the Base: the players, and whoever is not with them */
 if (BLADE) { Object.assign(FAC.A, { name: 'RAVENS', one: 'Raven', color: 0x3d4f7a, css: '#93a6d8', spread: 0.02 }); Object.assign(FAC.B, { name: 'STAGS', one: 'Stag', color: 0x9a4a2a, css: '#dba07e', spread: 0.02 }); }
 export const rivalOf = (f) => (f === 'A' ? 'B' : f === 'B' ? 'A' : null);
 
@@ -94,7 +95,7 @@ export const RANKS = {
   gang: ['Corner Kid', 'Runner', 'Soldier', 'Enforcer', 'Lieutenant', 'Underboss', 'Boss'],
   P: ['Cadet', 'Patrolman', 'Detective', 'Sergeant', 'Lieutenant', 'Captain', 'Commissioner'],
 };
-if (WAR) Object.assign(RANKS, { A: ['Boot Polisher', 'Goose Stepper', 'Shouter', 'Senior Shouter', 'Medal Collector', 'Mustache Inspector', 'Supreme Overdoer'], B: ['Pup', 'Potato Peeler', 'Corporal', 'Sarge', 'Lieutenant', 'The Old Man', 'Brass Hat'] });
+if (WAR && !SANDBOX) Object.assign(RANKS, { A: ['Boot Polisher', 'Goose Stepper', 'Shouter', 'Senior Shouter', 'Medal Collector', 'Mustache Inspector', 'Supreme Overdoer'], B: ['Pup', 'Potato Peeler', 'Corporal', 'Sarge', 'Lieutenant', 'The Old Man', 'Brass Hat'] });
 if (BLADE) { const R = ['Levy', 'Footman', 'Man-at-arms', 'Sergeant', 'Knight', 'Captain', 'Marshal']; Object.assign(RANKS, { A: R, B: R }); }
 export const rankOf = (xp) => { let r = 0; for (let i = 0; i < RANK_XP.length; i++) if (xp >= RANK_XP[i]) r = i; return r; };
 export const rankName = (fac, r) => (RANKS[fac] || RANKS.gang)[r];

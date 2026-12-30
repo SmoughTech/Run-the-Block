@@ -25,14 +25,14 @@ import { put, takeOut, count, shown, jobTick, buffs, melee, rocket, disarm } fro
 import { leave } from './party.js';
 import { deal, setUp, useLab, nearLab } from './labs.js';
 import { jit } from './turf.js';
-import { WAR, BLADE } from '../shared/mode.js';
+import { WAR, BLADE, THIRD, SANDBOX } from '../shared/mode.js';
 import { bladeStep } from './blade.js';
 import { newBlade, bladeSlow } from '../shared/blade.js';
 import { usePlane } from './planes.js';
 import { CRATES, CRATE_OF, START_VALOR, HELM_HP } from '../shared/frontgame.js';
 import { deliver, takeStock } from './supply.js';
 import { buyFront, deposit, canStart, startAt, storeAt } from './front.js';
-const cam = BLADE ? { third: true } : {}; // Sword and Bow is played from over the shoulder
+const cam = THIRD ? { third: true } : {}; // Sword and Bow is played from over the shoulder
 
 export class Human {
   constructor(g, conn, name, profile, key) {
@@ -66,7 +66,7 @@ export class Human {
   }
   join(fac) {
     if (!WAR && this.actor && !this.actor.dead) { this.enlist(fac); return; } const g = this.g; if (!(WAR ? ['A', 'B'] : ['A', 'B', 'P', 'C']).includes(fac) || fac === this.fac || this.inCustody()) return; const n = (f) => [...g.humans.values()].filter((h) => h !== this && h.fac === f).length;
-    if (fac === 'P' ? n('P') >= MAX_POLICE : WAR && n(fac) >= n(rivalOf(fac)) + TEAM_GAP) { this.conn.json({ t: 'full', f: fac }); return; }
+    if (fac === 'P' ? n('P') >= MAX_POLICE : WAR && !SANDBOX && n(fac) >= n(rivalOf(fac)) + TEAM_GAP) { this.conn.json({ t: 'full', f: fac }); return; }
     if (this.actor && !this.actor.dead) kill(g, this.actor, null, 'changed sides'); leave(this); g.casino.gone(this); this.fell = false; this.fac = fac; if (!WAR) this.profile.fac = fac; this.vote = -1; this.wait = this.actor ? RESPAWN : 0; this.actor = null; this.dirty = true; this.conn.json({ t: 'side', f: fac }); g.tallyVotes(); g.worldDirty = true;
   }
   canDeploy(t) {
@@ -78,7 +78,7 @@ export class Human {
     const g = this.g, civ = !WAR && this.fac === 'C', open = civ ? g.biz.filter((q) => !(q.lockT > 0) && !q.contested) : null, t = civ ? (open.length ? open : g.biz)[Math.floor(Math.random() * (open.length || g.biz.length))] : g.tiles[i]; /* a civilian starts on the street outside some shop */ if (!this.fac || this.wait > 0 || (this.actor && !this.actor.dead)) return; if (!this.canDeploy(t)) { this.say('You cannot deploy there right now', 'warn'); return; }
     if (WAR) { this.fell = false; startAt(g, t); }
     if (this.fell) { this.fell = false; const G = g.gang[this.fac], v = G ? Math.min(RESPAWN_COST, Math.floor(G.money)) : 0; if (v > 0) { G.money -= v; g.worldDirty = true; this.say(`Your return cost the ${FAC[this.fac].name} $${v}`); } } // a broke gang pays what it has, and nobody is ever locked out
-    const a = this.actor = g.addActor(this.fac, t.kind === 'hq' || civ ? jit(t, 5) : roomSpot(t, true), 'pistol', this); a.seed = this.profile.seed; this.buff = {}; this.job = null; this.disg = this.heavy = false; this.dress(); a.yaw = Math.atan2(-a.x, -a.z); a.shield = SPAWN_SHIELD; if (WAR && !BLADE) a.helm = HELM_HP; a.ready = 0.5;
+    const a = this.actor = g.addActor(this.fac, t.kind === 'hq' || civ ? jit(t, 5) : roomSpot(t, true), 'pistol', this); a.seed = this.profile.seed; this.buff = {}; this.job = null; this.disg = this.heavy = false; this.dress(); a.yaw = Math.atan2(-a.x, -a.z); a.shield = SPAWN_SHIELD; if (WAR && !THIRD) a.helm = HELM_HP; a.ready = 0.5;
     if (BLADE) { a.weapon = 'sword'; a.bl = newBlade(); this.owned = { sword: { mag: 1 }, bow: { mag: 1 } }; } /* a sword and a bow, and nothing else is to be had */ else { const G = this.profile.guns, mine = G && typeof G === 'object' ? Object.fromEntries(Object.entries(G).filter(([k, o]) => WEAPONS[k] && k !== 'sword' && k !== 'bow' && o && typeof o === 'object')) : null; this.profile.guns = null; /* the guns they left with, once */ this.owned = mine && Object.keys(mine).length ? mine : civ ? {} : { pistol: { mag: this.mag('pistol') } }; /* a civilian has no gun but one he came by */ if (!this.owned[a.weapon]) a.weapon = null; put(this.inv, 'a9', Math.max(0, 36 - count(this, 'a9'))); } this.bandages = Math.max(this.bandages, 2); if (!WAR && this.fac === 'P') dutyKit(this); this.cmds.length = 0; this.cool = 0.3; this.act = 0; this.dirty = true; this.conn.json({ t: 'go', id: a.id, yaw: r2(a.yaw) });
   }
   get level() { return levelOf(this.profile.xp); }

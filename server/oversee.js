@@ -25,7 +25,7 @@ export function oversee(g, h, m) {
     case 'eye': h.eyeP = m.on ? { x: num(m.x), z: num(m.z) } : null; break;
     case 'man': { // soldiers, in a block round where they were asked for
       const f = m.f === 'B' ? 'B' : 'A', w = GUNS.includes(m.w) && !WEAPONS[m.w].rocket ? m.w : null, n = Math.max(1, Math.min(20, m.n | 0)), side = Math.ceil(Math.sqrt(n));
-      for (let i = 0; i < n; i++) { if (g.actors.length >= CROWD) { say(`The room is full at ${CROWD}`); break; } const p = spot(m.x + (i % side - (side - 1) / 2) * 1.6, m.z + (Math.floor(i / side) - (side - 1) / 2) * 1.6), a = g.spawnAI(f, p, w); a.helm = m.helm === 0 ? 0 : HELM_HP; a.yaw = num(m.yaw); a.order = { type: 'room', tile: g.hq[f], t: 0 }; a.dest = { x: p.x, z: p.z }; a.mag = w ? WEAPONS[w].emag || WEAPONS[w].mag : 0; }
+      for (let i = 0; i < n; i++) { if (g.actors.length >= CROWD) { say(`The room is full at ${CROWD}`); break; } const p = spot(m.x + (i % side - (side - 1) / 2) * 1.6, m.z + (Math.floor(i / side) - (side - 1) / 2) * 1.6), a = g.spawnAI(f, p, w); a.helm = 0; /* nobody in the Base is a soldier */ a.yaw = num(m.yaw); a.order = { type: 'room', tile: g.hq[f], t: 0 }; a.dest = { x: p.x, z: p.z }; a.mag = w ? WEAPONS[w].emag || WEAPONS[w].mag : 0; }
       break; }
     case 'gun': if (GUNS.includes(m.w)) { const p = spot(m.x, m.z); g.addPickup(m.w, p.x, p.z, 0, -1, groundAt(p.x, p.z, 0)); } break;
     case 'item': if (Object.hasOwn(ITEMS, m.i)) { const p = spot(m.x, m.z); g.addPickup('i:' + m.i, p.x, p.z, 1, -1, groundAt(p.x, p.z, 0)); } break;
@@ -36,7 +36,7 @@ export function oversee(g, h, m) {
     case 'stop': for (const n of mine(g, m.ids)) stay(n); break;
     case 'del': for (const n of mine(g, m.ids)) n.gone = true; break;
     case 'kill': for (const n of mine(g, m.ids)) if (!n.dead) kill(g, n, { x: 0, y: 0, z: 1 }, 'struck down'); break;
-    case 'heal': for (const n of mine(g, m.ids)) if (!n.dead) { patchUp(g, n); n.helm = HELM_HP; } break;
+    case 'heal': for (const n of mine(g, m.ids)) if (!n.dead) { patchUp(g, n); } break;
     case 'fight': g.room.fight = !!m.on; if (!m.on) for (const n of g.actors) if (!n.human) { n.tgt = null; } g.all(['fd', m.on ? 'The two sides are fighting' : 'Everybody holds fire', 'warn']); break;
     case 'clear': for (const a of g.actors) if (!a.human) a.gone = true; for (const p of [...g.pickups]) g.takePickup(p); for (const c of [...g.cars.live.values()]) if (!c.seats.some((a) => a && a.human)) { c.hold = []; g.cars.home(c); } break;
     case 'body': { // step into the room yourself, where the camera is

@@ -6,14 +6,14 @@ import { MODELS, STOCK, KIND, fixCost } from '../shared/car.js';
 import { chopPrice } from '../shared/chop.js';
 import { TEAM_GOAL, UPGRADES, FAC, WEAPONS, PRICE, PARTS, PART_NAMES, MAX_BANDAGES, VEST_HP, RANK_XP, rankOf, rankName, WEAPON_BY_ID, clamp } from '../shared/config.js';
 import { roomOf, TILES, HEX_R, NX, NZ, BW, BD, blockX0, blockZ0, PARK, tileAt, alleys, lots } from '../shared/city.js';
-import { WAR } from '../shared/mode.js';
+import { WAR, SANDBOX } from '../shared/mode.js';
 import * as W_ from './warui.js';
 export const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const set = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } }, money = (n) => (WAR ? `${Math.floor(n)} valor` : '$' + Math.floor(n).toLocaleString('en-US')), mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const set = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } }, money = (n) => (WAR && !SANDBOX ? `${Math.floor(n)} valor` : '$' + Math.floor(n).toLocaleString('en-US')), mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const line = (box, html, cls, max, ms) => { const d = document.createElement('div'); d.className = cls || ''; d.innerHTML = html; box.append(d); while (box.children.length > max) box.firstChild.remove(); setTimeout(() => { d.style.opacity = 0; }, ms); setTimeout(() => d.remove(), ms + 900); };
 export const log = (text, cls) => line($('log'), esc(text), cls, 9, 7500), chatLine = (n, f, s, all) => line($('log'), `<span class="${f || 'C'}">${esc(n)}${all ? ' (all)' : ''}:</span> ${esc(s)}`, '', 9, 12000);
 export const killLine = (k, kf, v, vf, w) => line($('kills'), `${k ? `<span class="${kf}">${esc(k)}</span>` : ''}<s>${esc(w)}</s><span class="${vf}">${esc(v)}</span>`, '', 7, 7000);
-export const award = (why, xp, cash, theirs) => line($('aw'), `${esc(why)}${cash ? ` <b>${cash > 0 ? '+' : '−'}${WAR ? `${Math.abs(cash)} valor` : `$${Math.abs(cash)}`}</b>` : ''}${theirs ? ` and $${theirs} to the gang` : ''}${xp ? ` ${xp > 0 ? '+' : '−'}${Math.abs(xp)} XP` : ''}`, '', 4, 2400);
+export const award = (why, xp, cash, theirs) => line($('aw'), `${esc(why)}${cash ? ` <b>${cash > 0 ? '+' : '−'}${WAR && !SANDBOX ? `${Math.abs(cash)} valor` : `$${Math.abs(cash)}`}</b>` : ''}${theirs ? ` and $${theirs} to the gang` : ''}${xp ? ` ${xp > 0 ? '+' : '−'}${Math.abs(xp)} XP` : ''}`, '', 4, 2400);
 let hitT; export function hitmark() { const c = $('cross'); c.classList.add('hit'); clearTimeout(hitT); hitT = setTimeout(() => c.classList.remove('hit'), 90); }
 export function damageFrom(a, yaw) { const i = document.createElement('i'), r = yaw - a; i.style.transform = `rotate(${r}rad) translateY(-120px)`; $('dmg').append(i); requestAnimationFrame(() => { i.style.opacity = 0; }); setTimeout(() => i.remove(), 1000); }
 // ---- body doll -------------------------------------------------------------

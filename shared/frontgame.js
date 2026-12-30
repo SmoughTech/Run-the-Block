@@ -8,7 +8,8 @@ export const FLAG_R = 15, STORE_R = 11; // how close to a flag counts as standin
 export const CRATES = [null,
   { item: 'supplies', k: 'sup', n: 10, name: 'Supplies' }, { item: 'shells', k: 'shells', n: 6, name: 'Artillery shells' },
   { item: 'crifle', k: 'ak47', n: 3, name: 'Storm rifles' }, { item: 'cmg', k: 'lmg', n: 2, name: 'Machine guns' }, { item: 'ctube', k: 'bazooka', n: 2, name: 'Rocket tubes' },
-  { item: 'liquor', k: 'liquor', n: 1, name: 'Case of liquor', turf: true }]; /* turf: carried in the city only, and no flag has stores of it */
+  { item: 'liquor', k: 'liquor', n: 1, name: 'Case of liquor', turf: true },
+  { item: 'flour', k: 'flour', n: 1, name: 'Sack of flour', turf: true, room: true }, { item: 'water', k: 'water', n: 1, name: 'Barrel of water', turf: true, room: true }]; /* room: goods that mean nothing yet, for the Base */ /* turf: carried in the city only, and no flag has stores of it */
 export const CRATE_OF = Object.fromEntries(CRATES.map((c, i) => c && ['i:' + c.item, i]).filter(Boolean)), isCrate = (type) => type in CRATE_OF;
 export const STORE_K = ['sup', 'shells', 'ak47', 'lmg', 'bazooka'], STORE_MAX = { sup: 100, shells: 36, ak47: 12, lmg: 8, bazooka: 8 };
 // ---- the factory: what it can make, how many supplies one crate of it takes and how long

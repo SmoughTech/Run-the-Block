@@ -19,9 +19,9 @@ function drawPanel() {
   const side = (f) => FAC[f].name[0] + FAC[f].name.slice(1).toLowerCase(), on = 'outline:1px solid #fff;';
   const pickBtn = (label, k, v) => `<button data-p="${k}:${v}" style="margin:2px 4px 2px 0;padding:4px 9px;font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:3px;cursor:pointer;${String(pickState[k]) === String(v) ? on : ''}">${label}</button>`;
   panel.innerHTML = `<b>Side</b><br>${pickBtn(side('A'), 'f', 'A')}${pickBtn(side('B'), 'f', 'B')} &nbsp; <b>How many</b> ${[1, 5, 10, 20].map((n) => pickBtn(n, 'n', n)).join('')}
-  <p style="margin:10px 0 2px"><b>Soldiers</b></p>${btn('Unarmed', { a: 'man', w: '' })}${GUNS.filter((w) => !WEAPONS[w].rocket).map((w) => btn(WEAPONS[w].name, { a: 'man', w })).join('')}
+  <p style="margin:10px 0 2px"><b>People</b></p>${btn('Unarmed', { a: 'man', w: '' })}${GUNS.filter((w) => !WEAPONS[w].rocket).map((w) => btn(WEAPONS[w].name, { a: 'man', w })).join('')}
   <p style="margin:10px 0 2px"><b>Guns on the ground</b></p>${GUNS.map((w) => btn(WEAPONS[w].name, { a: 'gun', w })).join('')}
-  <p style="margin:10px 0 2px"><b>Crates</b></p>${CRATES.filter((c) => c && !c.turf).map((c) => btn(c.name, { a: 'item', i: c.item })).join('')}
+  <p style="margin:10px 0 2px"><b>Goods to carry</b></p>${CRATES.filter((c) => c && (!c.turf || c.room)).map((c) => btn(c.name, { a: 'item', i: c.item })).join('')}
   <p style="margin:10px 0 2px"><b>Vehicles</b></p>${CARS.map((k) => btn(shapeOf({ mod: k }).name, { a: 'car', k })).join('')}
   <p style="margin:12px 0 0">${btn('Clear the room', { a: 'clear' })}${btn('Close', { a: 'close' })}</p>`;
 }
@@ -82,7 +82,7 @@ export function frame(dt) {
     G.h = Math.max(groundAt(G.x, G.z, Math.max(h, G.h) + 0.3) + 0.5, Math.min(45, h)); }
   look(); const y = land.at(G.x, G.z) + G.h; cam.position.set(G.x, y, G.z); cam.up.set(0, 1, 0); cam.lookAt(G.x + dir.x, y + dir.y, G.z + dir.z); if (cam.fov !== 64 || cam.near !== 0.07) { cam.fov = 64; cam.near = 0.07; cam.updateProjectionMatrix(); }
   if ((sendT -= dt) <= 0) { sendT = 0.25; api.send({ t: 'ov', a: 'eye', on: 1, x: G.x, z: G.z }); }
-  showMarks(); const n = ids().length; info.innerHTML = `<b>The Lab</b><br>Selected: ${n}<br>Placing: ${armed ? label(armed) : 'nothing'}<br>Fighting: ${fight ? 'on' : 'off'}`;
+  showMarks(); const n = ids().length; info.innerHTML = `<b>Base</b><br>Selected: ${n}<br>Placing: ${armed ? label(armed) : 'nothing'}<br>Fighting: ${fight ? 'on' : 'off'}`;
   help.textContent = armed ? 'Click  Put it down      Right click  Stop placing      Q  Spawn list' : 'Q  Spawn list      Click  Select      Shift click  Add      Z  Select all      Right click  Move, attack or pick up      X  Stop      H  Heal      K  Kill      Del  Remove      F  Fighting      P  Step in      WASD Space C  Fly';
   return true;
 }
