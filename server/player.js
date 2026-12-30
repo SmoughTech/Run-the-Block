@@ -30,7 +30,7 @@ import { usePlane } from './planes.js';
 import { CRATES, CRATE_OF, START_VALOR, HELM_HP } from '../shared/frontgame.js';
 import { deliver, takeStock } from './supply.js';
 import { buyFront, deposit, canStart, startAt, storeAt } from './front.js';
-const cam = {};
+const cam = BLADE ? { third: true } : {}; // Sword and Bow is played from over the shoulder
 
 export class Human {
   constructor(g, conn, name, profile, key) {

@@ -100,7 +100,10 @@ export function bladeTick(g) {
 // eye: gives { o, d }, where he is looking from and which way, when an arrow goes
 export function bladeStep(h, b, eye) {
   const g = h.g, a = h.actor, B = (a.bl ||= newBlade()), ev = stepBlade(B, DT, b, a.weapon, able(a));
-  if (ev === 'swing' || ev === 'loose') { a.shield = 0; h.expose(); } if (ev === 'hit') strike(g, a); else if (ev === 'loose') { const E = eye(); loose(g, a, B.rel, E.o, E.d, B.ov); }
+  if (ev === 'swing' || ev === 'loose') { a.shield = 0; h.expose(); } if (ev === 'hit') strike(g, a); else if (ev === 'loose') { // it leaves his bow, not the camera behind him, for whatever the middle of his screen is on
+    const E = eye(), T = clamp(cast3D(_o.set(E.o.x, E.o.y, E.o.z), _d.set(E.d.x, E.d.y, E.d.z), 160).t, 8, 160), px = E.o.x + E.d.x * T, pz = E.o.z + E.d.z * T, py = E.o.y + E.d.y * T + shift(E.o.x, E.o.z, a.x, a.z), oy = (a.y || 0) + (a.crouch ? 1.15 : 1.5), l = Math.hypot(px - a.x, py - oy, pz - a.z) || 1;
+    loose(g, a, B.rel, { x: a.x, y: oy, z: a.z }, { x: (px - a.x) / l, y: (py - oy) / l, z: (pz - a.z) / l }, B.ov);
+  }
 }
 
 // ---- the soldiers -----------------------------------------------------------------------------------------------------
