@@ -12,5 +12,5 @@ export class Store {
   profile(token) { const k = createHash('sha256').update(token).digest('hex').slice(0, 32); const p = Object.hasOwn(this.profiles, k) ? this.profiles[k] : (this.profiles[k] = { xp: 0, seed: (Math.random() * 1e6) | 0 }); p.seen = Date.now(); return { key: k, profile: p }; }
   backup() { const f = `profiles-before-wipe-${new Date().toISOString().replace(/[:.]/g, '-')}.json`; this.write(f, this.profiles); return f; }
   touch() { this.dirty = true; }
-  flush(game) { if (!this.dirty) return; this.dirty = false; try { this.write(PEOPLE, this.profiles); this.write(WARFILE, game.save()); } catch (e) { this.dirty = true; console.error('Could not save:', e.message); } }
+  flush(game) { if (!this.dirty) return; this.dirty = false; try { const w = game.save(); /* first: it writes down what everybody is carrying */ this.write(PEOPLE, this.profiles); this.write(WARFILE, w); } catch (e) { this.dirty = true; console.error('Could not save:', e.message); } }
 }

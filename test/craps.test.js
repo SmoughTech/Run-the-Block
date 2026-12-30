@@ -40,8 +40,8 @@ test('a night at the machine: money moves only when it should', () => {
 test('the jackpot grows with losses, pays the player and is saved', () => {
   const g = new Game(), h = player(g, 'A'); quiet(g); const t = atTable(g, h); g.casino.pot = 8000; h.cash = 5; g.casino.bet(h, 'jack', 5); t.T.made = [4, 5, 6, 8, 9]; t.T.point = 10; t.roll = { dice: [5, 5] }; g.casino.pay(t); assert.equal(h.cash, 8000); assert.equal(g.casino.pot, JACK_SEED); h.cash = 1000; g.casino.bet(h, 'any7', 100); t.roll = { dice: [1, 1] }; g.casino.pay(t); assert.equal(g.casino.pot, JACK_SEED + 5); assert.equal(new Game({ war: g.save(), touch() {} }).casino.pot, JACK_SEED + 5);
 });
-test('pay is split with the gang, coming back costs it, and enough in the bank wins', () => {
+test('pay is split with the gang, coming back costs it, and no amount in the bank wins', () => {
   const g = new Game(), h = player(g, 'A'), p = player(g, 'P'); quiet(g); let m = g.gang.A.money, c = h.cash; g.award(h, 0, 100, 'x', true); assert.equal(h.cash - c, 100 * JOB_CUT); assert.equal(g.gang.A.money - m, 100 - 100 * JOB_CUT); c = p.cash; g.award(p, 0, 100, 'x', true); assert.equal(p.cash - c, 100);
   const die = () => { h.actor.shield = 0; kill(g, h.actor, null, 'test'); for (let i = 0; i < 30 * (RESPAWN + 1); i++) g.step(); }; m = g.gang.A.money = 500; die(); h.deploy(g.hq.A.i); assert.equal(g.gang.A.money, 500 - RESPAWN_COST); g.gang.A.money = 20; die(); h.deploy(g.hq.A.i); assert.equal(g.gang.A.money, 0); assert.ok(!h.actor.dead, 'a broke gang still gets its people back');
-  g.bank('B', TEAM_GOAL); for (let i = 0; i < 20; i++) g.step(); assert.equal(g.war.winner, 'B'); assert.equal(g.war.how, 'cash'); assert.ok(BETS.pass);
+  g.bank('B', TEAM_GOAL); for (let i = 0; i < 20; i++) g.step(); assert.equal(g.war.winner, null); assert.ok(BETS.pass);
 });

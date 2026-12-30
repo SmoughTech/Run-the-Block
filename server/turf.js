@@ -21,7 +21,7 @@ function bagUp(g, t) {
 }
 export function tileTick(g) { // twice a second
   fleetTick(g, 0.5);
-  for (const t of g.biz) { t.present = { A: 0, B: 0, P: 0 }; t.men = { A: [], B: [], P: [] }; t.heat = Math.max(0, t.heat - 0.35); }
+  for (const t of g.biz) { t.present = { A: 0, B: 0, P: 0, C: 0 }; t.men = { A: [], B: [], P: [], C: [] }; t.heat = Math.max(0, t.heat - 0.35); }
   for (const n of g.actors) { if (n.fac === 'C' || !fit(n) || n.y > 3) continue; /* the ground floor is what counts */ const rm = roomOf(n.x, n.z), t = rm && g.tiles[rm.i]; if (t && t.kind !== 'hq') { /* you have to be inside */ t.present[n.fac]++; if (n.human) t.men[n.fac].push(n.human); } }
   for (const t of g.biz) {
     if (t.bank) { bankTick(g, t); continue; } supplyTick(g, t);
@@ -44,6 +44,7 @@ export function tileTick(g) { // twice a second
 }
 function checkWin(g) {
   const W = g.war; if (W.over > 0) { W.over -= 0.5; if (W.over <= 0) g.newWar(); return; }
+  return; /* nobody wins the city any more: it goes on, and what follows is the old race for it */
   const rich = ['A', 'B'].filter((q) => g.gang[q].money >= TEAM_GOAL).sort((a, b) => g.gang[b].money - g.gang[a].money)[0]; if (rich) { won(g, rich, 'cash'); return; }
   const need = needToWin(g), f = own(g, 'A') >= need ? 'A' : own(g, 'B') >= need ? 'B' : null;
   if (f !== W.leader) { if (f) g.all(['fd', `${FAC[f].name} control the city. Break them within ${Math.round(WIN_HOLD / 60)} minutes or they win the war`, f]); else if (W.leader) g.all(['fd', `${FAC[W.leader].name} have lost their grip on the city`, 'dead']); W.leader = f; W.hold = 0; }

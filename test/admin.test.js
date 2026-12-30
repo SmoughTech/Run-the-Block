@@ -42,7 +42,7 @@ test('the real server refuses a banned player, and a restart saves, tells everyo
 });
 test('a war keeps its place over a restart, a won one is not replayed, and an admin can start a new one', () => {
   const T = setup(), a = T.join('Boss', '1.1.1.1'), g = T.g, fresh = g.tiles.map((t) => t.owner), again = () => { T.store.touch(); T.store.flush(g); return new Game(new Store(T.dir)); };
-  for (const t of g.biz) t.owner = 'A'; g.gang.A.money = 90000; g.war.leader = 'A'; g.war.hold = 600; let r = again(); assert.equal(r.war.hold, 600); assert.equal(r.war.leader, 'A'); assert.equal(r.gang.A.money, 90000); assert.ok(r.biz.every((t) => t.owner === 'A'));
+  for (const t of g.biz) t.owner = 'A'; g.gang.A.money = 90000; g.war.leader = 'A'; g.war.hold = 600; let r = again(); assert.equal(r.war.hold, 600); assert.equal(r.war.leader, 'A'); assert.equal(r.gang.A.money, 90000); assert.ok(r.biz.every((t) => t.bank || t.owner === 'A'));
   g.war.over = 30; g.war.winner = 'A'; r = again(); assert.equal(r.war.no, 2); assert.equal(r.war.last, 'A'); assert.equal(r.war.hold, 0); assert.ok(r.gang.A.money < 1000); assert.deepEqual(r.tiles.map((t) => t.owner), fresh); g.war.over = 0; g.war.winner = null;
   a.h.cash = 9999; a.h.profile.xp = 500; assert.equal(a.ask({ a: 'war' }).in, 0); assert.equal(g.war.no, 1); a.ask({ a: 'in', p: PW }); a.ask({ a: 'war' }); assert.equal(g.war.no, 2); assert.deepEqual(g.tiles.map((t) => t.owner), fresh); assert.ok(g.gang.A.money < 1000); assert.equal(a.h.cash, 200); assert.equal(a.h.profile.xp, 500); r = again(); assert.equal(r.war.no, 2); assert.ok(r.gang.A.money < 1000); T.end();
 });

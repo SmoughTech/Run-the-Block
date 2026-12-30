@@ -20,7 +20,9 @@ const nameOf = (m) => (m.human ? m.human.name : `One of the ${FAC[m.fac].name}`)
 const safe = (fn, or) => (g, ...a) => { try { return fn(g, ...a); } catch (e) { if (!g.picErr) { g.picErr = true; console.error('prison:', e); } return or; } };
 export const inJail = (p, m = 0) => !!J && p.x > J.x0 - m && p.x < J.x1 + m && p.z > J.z0 - m && p.z < J.z1 + m;
 // who can be taken in: one of a gang, alive, on the ground and out of the fight
-export const arrestable = (m) => !!J && gang(m) && !m.dead && !m.gone && !m.cuff && !m.jail && !m.car && DOWN.has(m.cap) && !fighting(m);
+// who the law wants: anybody of a gang, and a civilian player for three minutes after he started something
+const crook = (m) => gang(m) || (m.fac === 'C' && !!m.human && m.perpT > 0);
+export const arrestable = (m) => !!J && crook(m) && !m.dead && !m.gone && !m.cuff && !m.jail && !m.car && DOWN.has(m.cap) && !fighting(m);
 const staff = (n) => n.fac === 'P' && !n.dead && !n.gone && (n.cap === 'stand' || n.cap === 'hop');
 // a first responder near enough, with nothing taller than a man in the way, to see what somebody is doing
 const watched = (g, a) => g.actors.some((n) => staff(n) && Math.abs(n.x - a.x) < 18 && Math.abs(n.z - a.z) < 18 && los2D(n.x, n.z, a.x, a.z, 1.4));
@@ -45,7 +47,7 @@ export function book(g, m, by) {
   if (m.dragger) release(m.dragger); if (m.car) g.cars.leave(m); m.cuff = false; m.loaded = false; patchUp(g, m);
   const P = g.pic, c = J.cells[P.cell = (P.cell + 1) % J.cells.length], T = (m.human ? TERM_HUMAN : TERM) + (m.ran ? 60 : 0);
   const at = m.human ? c : c.out; m.x = at.x + rand(-0.6, 0.6); m.z = at.z + rand(-0.6, 0.6); m.y = 0; m.vx = m.vz = m.kx = m.kz = m.speed = 0;
-  m.jail = { t: T, home: { x: m.x, z: m.z }, at: null, k: 0, idle: rand(3, 9), wait: 0, run: 0, walk: 0, pry: 0, seen: 0, told: false }; m.wantedT = m.hotT = m.crimT = 0; m.ran = false; m.tgt = null; m.claim = null; m.weapon = null; again(g, m);
+  m.jail = { t: T, home: { x: m.x, z: m.z }, at: null, k: 0, idle: rand(3, 9), wait: 0, run: 0, walk: 0, pry: 0, seen: 0, told: false }; m.wantedT = m.hotT = m.perpT = 0; m.ran = false; m.tgt = null; m.claim = null; m.weapon = null; again(g, m);
   if (m.human) { const h = m.human; h.cmds.length = 0; h.job = null; h.dirty = true; h.say(`You are in prison for ${T} seconds. Work shortens it`, 'gone'); }
   else { m.order = { type: 'inmate', tile: g.hq.P, t: 0 }; m.dest = { x: m.x, z: m.z }; m.guard = null; m.way = null; m.near = null; m.panic = false; }
   g.team('P', ['fd', `${nameOf(m)} has been booked into the prison`, 'P']); if (gang(m)) g.team(m.fac, ['fd', `${nameOf(m)} has been locked up`, 'gone']);
@@ -118,7 +120,7 @@ export const inmate = safe((g, n, dt) => {
 
 // ---- the ones who go and get them ----
 // what somebody needs from a first responder: 'cuff', 'haul' to the door, 'heal' where he lies, or nothing
-const need = (m) => (m.dead || m.gone ? null : m.jail ? (DOWN.has(m.cap) ? 'heal' : null) : m.cuff ? (m.car && m.car.seats[0] ? null : 'haul') : gang(m) ? (arrestable(m) ? 'cuff' : null) : !m.car && DOWN.has(m.cap) ? 'heal' : null);
+const need = (m) => (m.dead || m.gone ? null : m.jail ? (DOWN.has(m.cap) ? 'heal' : null) : m.cuff ? (m.car && m.car.seats[0] ? null : 'haul') : crook(m) ? (arrestable(m) ? 'cuff' : null) : !m.car && DOWN.has(m.cap) ? 'heal' : null);
 const idle = (n) => !n.human && staff(n) && !n.car && !n.boss && !n.guard && !n.tgt && (n.order.type === 'patrol' || n.order.type === 'hold');
 const back = (g, n) => { if (n.emt) { n.order = { type: 'hold', tile: g.hq.P, t: 0 }; n.arrived = false; n.dest = { x: J.release.x + rand(-1, 1), z: J.release.z + rand(-2, 2) }; } else setOrder(n, 'patrol', g.hq.P); };
 // every two seconds: the EMTs go to anybody; an officer only to somebody of a gang who is down close by
@@ -149,7 +151,7 @@ function respond(g, n) {
   if (!staff(n) || n.tgt) { if (n.drag) release(n); n.busy = false; O.k = 0; return; } // knocked down, or in a fight: that comes first
   if (m.jail && !DOWN.has(m.cap)) return done();
   if (!m.cuff) { // get to him, and a few seconds of work
-    const heal = !gang(m) || !!m.jail; if (heal ? !DOWN.has(m.cap) || m.car : !arrestable(m)) return done();
+    const heal = !crook(m) || !!m.jail; if (heal ? !DOWN.has(m.cap) || m.car : !arrestable(m)) return done();
     n.dest.x = m.x; n.dest.z = m.z; if (d2(n, m) > 1.9) { n.busy = false; O.k = 0; return; }
     n.busy = true; if ((O.k += DT) < CUFF_T) return; n.busy = false; O.k = 0;
     if (heal) { fieldAid(g, m); if (m.human) m.human.say('A first responder patched you up', 'good'); return done(); }
@@ -184,7 +186,7 @@ function crew(g) {
 // every step
 export const prisonTick = safe((g) => {
   const P = g.pic; if (!J || !P) return;
-  for (const n of g.actors) { if (n.dead) continue; if (n.cuff) n.downT = Math.max(n.downT, 0.5); if (n.human || !n.order) continue; if (n.order.type === 'arrest') respond(g, n); else if (n.drag && n.drag.cuff) release(n); }
+  for (const n of g.actors) { if (n.dead) continue; if (n.cuff) n.downT = Math.max(n.downT, 0.5); if (n.human && n.fac === 'C') n.perpT = n.hotT > 0 || n.wantedT > 0 ? 180 : Math.max(0, (n.perpT || 0) - DT); if (n.human || !n.order) continue; if (n.order.type === 'arrest') respond(g, n); else if (n.drag && n.drag.cuff) release(n); }
   if ((P.t -= DT) <= 0) { P.t += 0.5; custody(g); }
 });
 // every two seconds, with the other commanders

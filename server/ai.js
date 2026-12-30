@@ -31,7 +31,7 @@ export function leaveSquad(g, n, why) {
 // police shoot at whoever has just fired, and a crew backs its boss.
 export { roomOf, BASE_R };
 export function willShoot(g, n, m, d) {
-  if (m.fac === n.fac || m.fac === 'C' || !fighting(m) || m.shield > 0 || m.human?.disg) return false;
+  if (m.fac === n.fac || (m.fac === 'C' && !(m.human && (m.hotT > 0 || m.wantedT > 0 || m === n.lastHitBy))) /* a civilian is left alone, until one of the players among them starts something */ || !fighting(m) || m.shield > 0 || m.human?.disg) return false;
   if (m.emt && !m.weapon && !(m.hotT > 0)) return false; // nobody goes for an EMT who carries no gun and has hurt nobody
   if (WAR) return true;
   const B = n.boss; if (B && (live(B.threats, m, g.time) || live(B.marks, m, g.time) || m.tgt === B)) return true;
