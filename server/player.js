@@ -18,7 +18,7 @@ import { d2, r2 } from './util.js';
 import { refreshCap, bandage, fieldAid, patchUp, kill, fit, bodyState, dropGun, knockdown, damagePart } from './actor.js';
 import { fire, sight, seatMuzzle } from './combat.js';
 import { leaveSquad } from './ai.js';
-import { arrestable, stabilize, prisonUse, dutyKit } from './prison.js';
+import { arrestable, stabilize, prisonUse, dutyKit, gateUse } from './prison.js';
 import { DUTIES } from '../shared/prison.js';
 import { ITEMS } from '../shared/items.js';
 import { put, takeOut, count, shown, jobTick, buffs, melee, rocket, disarm } from './items.js';
@@ -102,7 +102,7 @@ export class Human {
   grab() { const a = this.actor; if (a?.crate) { this.setDown(); return; } if (!a || a.dead || a.car || this.g.time - (this.grabAt || -9) < 0.3) return; this.grabAt = this.g.time; const had = !!a.drag, why = grab(this.g, a) || (!had && !a.drag ? grapple(this, this.lastB) : null); if (why) this.say(why, 'warn'); }
   car() { const a = this.actor; if (!a || a.dead || a.crate || a.cuff || this.g.time - (this.carAt || -9) < 0.5) return; this.carAt = this.g.time; if (WAR && usePlane(this)) return; if (!a.car && a.bag && a.fac === 'P') return; const why = this.g.cars.use(a); if (why) this.say(why, 'warn'); }
   take() {
-    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } if (a.jail && prisonUse(this)) return; const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!useLab(this) && !(!WAR && takeStock(this))) pickPocket(this); return; } this.collect(p);
+    const g = this.g, a = this.actor; if (!a || a.dead || a.car || !(a.cap === 'stand' || a.cap === 'hop' || a.cap === 'crawl')) return; if (a.crate) { this.stow(); return; } if (a.jail && prisonUse(this)) return; if (a.fac === 'P' && !WAR && gateUse(this)) return; const p = g.pickupNear(a.x, a.z, 2.2, 'cash', a.y) || g.pickupNear(a.x, a.z, 2, 'loot', a.y); if (disarm(this)) return; if (!p) { if (!useLab(this) && !(!WAR && takeStock(this))) pickPocket(this); return; } this.collect(p);
   }
   // take one thing, off the ground or out of a trunk
   collect(p) {
@@ -191,10 +191,10 @@ export class Human {
     const g = this.g, a = this.actor, hands = a.leftOK || a.rightOK, free = hands && !a.crate && !a.drag && !(a.stomp > 0) && !a.car && a.roll <= 0 && !(a.mt > 0) && !a.vy && a.cap !== 'floored' && a.cap !== 'rising' && a.cap !== 'out' && !(b & BTN.FIRE);
     let kind = null, mate = null;
     if (free && (b & BTN.BANDAGE) && this.bandages > 0 && (a.bleed - a.internal > 0.15 || (a.w.gut && !a.w.heart))) kind = 'band';
-    else if (free && (b & BTN.USE) && (a.cap === 'stand' || a.cap === 'hop')) { let bd = 2.4; for (const m of g.actors) if (m !== a && (m.fac === a.fac ? (m.dead ? this.canRevive(m) : needsAid(m) || (this.fx.has('limbs') && maimed(m))) : a.fac === 'P' && (arrestable(m) || (this.duty === 'emt' && m.fac === 'C' && !m.dead && !m.car && needsAid(m))))) { const d = d2(m, a); if (d < bd) { bd = d; mate = m; } } if (mate) kind = a.fac === 'P' && (mate.fac === 'A' || mate.fac === 'B') ? 'cuff' : 'aid'; }
+    else if (free && (b & BTN.USE) && (a.cap === 'stand' || a.cap === 'hop')) { let bd = 2.4; for (const m of g.actors) if (m !== a && (m.fac === a.fac ? (m.dead ? this.canRevive(m) : needsAid(m) || (this.fx.has('limbs') && maimed(m))) : a.fac === 'P' && (this.duty === 'emt' ? !m.dead && !m.car && !m.cuff && !m.jail && needsAid(m) : arrestable(m)))) { const d = d2(m, a); if (d < bd) { bd = d; mate = m; } } if (mate) kind = a.fac === 'P' && this.duty !== 'emt' && (mate.fac === 'A' || mate.fac === 'B') ? 'cuff' : 'aid'; }
     if (kind !== this.actKind && this.actKind !== 'give') { this.act = 0; this.actKind = kind; } a.busy = !!kind; if (!kind) return;
     this.act += DT / (kind === 'band' ? BANDAGE_TIME : AID_TIME) * (kind === 'aid' && this.fx.has('rush') ? 4.5 : Math.max(this.up.medic ? 2 : 1, 1 + this.st(kind === 'aid' ? 'aidT' : 'bandT'))) * (this.fac === 'P' && this.duty === 'emt' && kind !== 'band' ? 2 : 1);
-    if (this.act >= 1) { this.act = 0; if (kind === 'band') { this.bandages--; bandage(g, a); this.dirty = true; } else if (kind === 'cuff') { if (arrestable(mate)) { stabilize(g, mate, a); g.award(this, 30, 40, 'Stabilized ' + (mate.human ? mate.human.name : 'a suspect')); } } else { if (mate.dead) this.revive(mate); else if (this.fx.has('limbs') || (this.fac === 'P' && this.duty === 'emt')) { const b = mate.blood; patchUp(g, mate); mate.blood = Math.max(b, 70); } else fieldAid(g, mate); if (this.fx.has('boost') && !mate.dead) mate.blood = Math.min(100, mate.blood + 20); this.stats.aids++; rec(g, this).aids++; g.award(this, mate.human ? 60 : 20, mate.human ? 60 : 20, 'Patched up ' + (mate.human ? mate.human.name : mate.fac === 'C' ? 'a bystander' : 'one of yours'), true); if (mate.human) mate.human.say(`${this.name} patched you up`, 'good'); } }
+    if (this.act >= 1) { this.act = 0; if (kind === 'band') { this.bandages--; bandage(g, a); this.dirty = true; } else if (kind === 'cuff') { if (arrestable(mate)) { stabilize(g, mate, a); g.award(this, 30, 40, 'Stabilized ' + (mate.human ? mate.human.name : 'a suspect')); } } else { if (mate.dead) this.revive(mate); else if (this.fx.has('limbs') || (this.fac === 'P' && this.duty === 'emt')) { const b = mate.blood; patchUp(g, mate); mate.blood = Math.max(b, 70); } else fieldAid(g, mate); if (this.fx.has('boost') && !mate.dead) mate.blood = Math.min(100, mate.blood + 20); this.stats.aids++; rec(g, this).aids++; g.award(this, mate.human ? 60 : 20, mate.human ? 60 : 20, 'Patched up ' + (mate.human ? mate.human.name : mate.fac === 'C' ? 'a bystander' : mate.fac === a.fac ? 'one of yours' : 'a casualty'), true); if (mate.human) mate.human.say(`${this.name} patched you up`, 'good'); } }
   }
   canRevive(m) { return this.fx.has('revive') && m.human && m.human.actor === m && m.human.fell && m.deadT < 25; }
   revive(m) { // back on his feet where he fell, with whatever he still has

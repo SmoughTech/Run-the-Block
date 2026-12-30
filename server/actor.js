@@ -47,7 +47,7 @@ export function flagsOf(a) {
 // everything a client needs when it first meets this person
 export function describe(a, g = a.human && a.human.g) {
   if (a.human?.disg) return { i: a.id, f: 'C', s: a.seed, n: '', r: 0, p: PART_NAMES.map((n) => a.parts[n].state).join(''), e: a.emit, d: a.dead ? 1 : 0, b: 0, h: 0 };
-  return { i: a.id, f: a.fac, s: a.seed, n: a.human ? a.human.name : '', r: a.human ? a.human.rank : 0, p: PART_NAMES.map((n) => a.parts[n].state).join(''), e: a.emit, d: a.dead ? 1 : 0, b: a.boss ? a.boss.id : 0, h: a.hang || 0, ...(a.human ? dressed(g, a.human.profile, a.human.fit) : null) };
+  return { i: a.id, f: a.fac, s: a.seed, n: a.human ? a.human.name : '', r: a.human ? a.human.rank : 0, p: PART_NAMES.map((n) => a.parts[n].state).join(''), e: a.emit, d: a.dead ? 1 : 0, b: a.boss ? a.boss.id : 0, h: a.hang || 0, ...(a.human ? dressed(g, a.human.profile, a.human.fit) : null), ...(a.jail ? { u: 'j' } : a.emt ? { u: 'e' } : a.ward ? { u: 'g' } : null) }; /* u: the uniform that shows what he is */
 }
 
 // ---------------------------------------------------------------- wounds -----

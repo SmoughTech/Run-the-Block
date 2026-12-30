@@ -1,7 +1,7 @@
 // The Complex: who can be taken in, how they get there, what they do inside, and how they get out again.
 // Anybody from a gang who is on the ground and out of the fight can be stabilized and cuffed by a first responder, brought
 // to the door, and given a sentence. Inside they work it off, wait it out, or go down the drain behind the shed.
-import { jail as J, cars as PARKED, los2D } from '../shared/city.js';
+import { jail as J, cars as PARKED, los2D, gates } from '../shared/city.js';
 import { DT, WEAPONS, FAC } from '../shared/config.js';
 import { ITEMS } from '../shared/items.js';
 import { SANDBOX } from '../shared/mode.js';
@@ -14,6 +14,7 @@ import { job, put } from './items.js';
 import { rand, d2 } from './util.js';
 
 const DOWN = new Set(['crawl', 'helpless', 'out']), MAX_IN = 16, gang = (m) => m.fac === 'A' || m.fac === 'B';
+const again = (g, m) => { for (const h of g.humans.values()) h.known.delete(m.id); }; // everybody is shown him afresh, in what he now wears
 const nameOf = (m) => (m.human ? m.human.name : `One of the ${FAC[m.fac].name}`);
 // one mistake in here must never stop the city: it is reported once and that step of the prison is skipped
 const safe = (fn, or) => (g, ...a) => { try { return fn(g, ...a); } catch (e) { if (!g.picErr) { g.picErr = true; console.error('prison:', e); } return or; } };
@@ -44,19 +45,19 @@ export function book(g, m, by) {
   if (m.dragger) release(m.dragger); if (m.car) g.cars.leave(m); m.cuff = false; m.loaded = false; patchUp(g, m);
   const P = g.pic, c = J.cells[P.cell = (P.cell + 1) % J.cells.length], T = (m.human ? TERM_HUMAN : TERM) + (m.ran ? 60 : 0);
   const at = m.human ? c : c.out; m.x = at.x + rand(-0.6, 0.6); m.z = at.z + rand(-0.6, 0.6); m.y = 0; m.vx = m.vz = m.kx = m.kz = m.speed = 0;
-  m.jail = { t: T, home: { x: m.x, z: m.z }, at: null, k: 0, idle: rand(3, 9), wait: 0, run: 0, walk: 0, pry: 0, seen: 0, told: false }; m.wantedT = m.hotT = m.crimT = 0; m.ran = false; m.tgt = null; m.claim = null; m.weapon = null;
-  if (m.human) { const h = m.human; h.cmds.length = 0; h.job = null; h.dirty = true; h.say(`You are in the Complex for ${T} seconds. Work shortens it`, 'gone'); }
+  m.jail = { t: T, home: { x: m.x, z: m.z }, at: null, k: 0, idle: rand(3, 9), wait: 0, run: 0, walk: 0, pry: 0, seen: 0, told: false }; m.wantedT = m.hotT = m.crimT = 0; m.ran = false; m.tgt = null; m.claim = null; m.weapon = null; again(g, m);
+  if (m.human) { const h = m.human; h.cmds.length = 0; h.job = null; h.dirty = true; h.say(`You are in prison for ${T} seconds. Work shortens it`, 'gone'); }
   else { m.order = { type: 'inmate', tile: g.hq.P, t: 0 }; m.dest = { x: m.x, z: m.z }; m.guard = null; m.way = null; m.near = null; m.panic = false; }
-  g.team('P', ['fd', `${nameOf(m)} has been booked into the Complex`, 'P']); if (gang(m)) g.team(m.fac, ['fd', `${nameOf(m)} has been locked up`, 'gone']);
+  g.team('P', ['fd', `${nameOf(m)} has been booked into the prison`, 'P']); if (gang(m)) g.team(m.fac, ['fd', `${nameOf(m)} has been locked up`, 'gone']);
   if (by && by.human) g.award(by.human, 60, 150, 'Booked ' + (m.human ? m.human.name : 'a suspect'));
   const all = g.actors.filter((q) => q.jail && !q.dead && !q.gone); if (all.length > MAX_IN) free(g, all.reduce((a, b) => (b.jail.t < a.jail.t ? b : a)), 'served'); // full: whoever has least left to serve goes home early
 }
 // out again. how: 'served', and he is put outside the door with what was taken from him; anything else is an escape
 export function free(g, m, how) {
-  const j = m.jail; if (!j) return; if (j.at) j.at.by = null; m.jail = null; m.busy = false; const h = m.human, out = how === 'served';
-  if (out) { m.x = J.release.x + rand(-0.8, 0.8); m.z = J.release.z + rand(-1.5, 1.5); m.vx = m.vz = m.speed = 0; } else { m.wantedT = 90; m.ran = true; g.team('P', ['fd', `${nameOf(m)} has escaped from the Complex`, 'gone']); }
+  const j = m.jail; if (!j) return; if (j.at) j.at.by = null; m.jail = null; m.busy = false; again(g, m); const h = m.human, out = how === 'served';
+  if (out) { m.x = J.release.x + rand(-0.8, 0.8); m.z = J.release.z + rand(-1.5, 1.5); m.vx = m.vz = m.speed = 0; } else { m.wantedT = 90; m.ran = true; g.team('P', ['fd', `${nameOf(m)} has escaped from the prison`, 'gone']); }
   if (h) {
-    h.job = null; if (out) { h.owned = m.kit && Object.keys(m.kit).length ? m.kit : { pistol: { mag: h.mag('pistol') } }; h.say('You have served your time. Your guns have been given back', 'good'); } else g.award(h, 80, 0, 'Escaped from the Complex');
+    h.job = null; if (out) { h.owned = m.kit && Object.keys(m.kit).length ? m.kit : { pistol: { mag: h.mag('pistol') } }; h.say('You have served your time. Your guns have been given back', 'good'); } else g.award(h, 80, 0, 'Escaped from prison');
     m.kit = null; h.cmds.length = 0; h.dirty = true; return;
   }
   m.weapon = 'pistol'; m.mag = WEAPONS.pistol.emag; m.way = null; m.near = null; setOrder(m, out ? 'patrol' : 'retreat', g.hq[m.fac]);
@@ -84,6 +85,8 @@ function custody(g) {
   for (const h of g.humans.values()) if (h.fac === 'P' && h.duty === 'guard' && h.actor && !h.actor.dead && inJail(h.actor, 8)) g.award(h, 10, pay, 'Prison labor');
 }
 
+// a prison guard at one of the gates opens it for half a minute, or shuts it again. Nobody else can
+export const gateUse = safe((h) => { const g = h.g, a = h.actor; if (!J || h.duty !== 'guard' || !g.gateT) return false; const q = gates.find((k) => k.jail && d2(a, k) < 2.6); if (!q) return false; g.gateT[q.i] = q.open ? 0 : 30; return true; }, false);
 // ---- inside: what a player can do with E. False when there was nothing of the prison's to do where he stands ----
 export const prisonUse = safe((h) => {
   const g = h.g, a = h.actor, j = a.jail; if (!J || !j || a.cap !== 'stand') return false; if (h.job) return true;
@@ -171,7 +174,7 @@ function respond(g, n) {
 function wardens(g) {
   const P = g.pic; J.posts.forEach((p, i) => {
     if (g.actors.some((m) => m.guard === p && !m.dead && !m.gone)) { P.post[i] = g.time; return; } if (g.time - (P.post[i] ?? -99) < 25) return; P.post[i] = g.time;
-    const m = g.spawnAI('P', { x: p.x, z: p.z }, 'shotgun'); m.yaw = p.yaw; m.guard = p; m.order = { type: 'guard', tile: g.hq.P, t: 0 }; m.dest = { x: p.x, z: p.z }; m.grit = 0.95;
+    const m = g.spawnAI('P', { x: p.x, z: p.z }, 'shotgun'); m.yaw = p.yaw; m.guard = p; m.ward = true; m.order = { type: 'guard', tile: g.hq.P, t: 0 }; m.dest = { x: p.x, z: p.z }; m.grit = 0.95;
   });
 }
 function crew(g) {
@@ -189,7 +192,7 @@ export const prisonDuty = safe((g) => { if (!J || !g.pic || SANDBOX) return; van
 
 // ---- what a first responder starts a shift with ----
 export function dutyKit(h) {
-  const a = h.actor, d = Object.hasOwn(DUTIES, h.duty) ? h.duty : 'cop'; if (d === 'emt') { h.bandages = Math.max(h.bandages, 6); return; } if (d !== 'guard' || !J) return;
-  const W = WEAPONS.shotgun; h.owned.shotgun = { mag: h.mag('shotgun') }; if (W.ammo && ITEMS[W.ammo]) put(h.inv, W.ammo, 18);
+  const a = h.actor, d = Object.hasOwn(DUTIES, h.duty) ? h.duty : 'cop'; if (d === 'emt') { h.bandages = Math.max(h.bandages, 6); h.owned = {}; a.weapon = null; a.emt = true; if (!J) return; const c = [...h.g.cars.live.values()].find((k) => PARKED[k.i].amb && !k.seats[0] && !k.trip && k.hp > 0 && d2(k, PARKED[k.i]) < 6); if (c) h.g.cars.sit(a, c, 0); else { a.x = J.release.x + rand(-1, 1); a.z = J.release.z + rand(-2, 2); } return; } if (d !== 'guard' || !J) return;
+  a.ward = true; const W = WEAPONS.shotgun; h.owned.shotgun = { mag: h.mag('shotgun') }; if (W.ammo && ITEMS[W.ammo]) put(h.inv, W.ammo, 18);
   a.x = J.staff.x + rand(-0.8, 0.8); a.z = J.staff.z + rand(-0.8, 0.8); a.yaw = J.staffYaw;
 }

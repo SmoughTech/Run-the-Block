@@ -89,7 +89,7 @@ const aloft = (b, fy, min) => !b.level && b.h >= fy + min && (!b.y0 || (b.up && 
 export function castBoxes(ax, az, dx, dz, maxT, minH = 0, skipLow = true, fy = 0) {
   let best = maxT; stamp++;
   for (let s = 0; s <= best + 12; s += 12) for (const b of cellAt(ax + dx * s, az + dz * s)) {
-    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || b.ramp || (b.low && skipLow) || (fy > 3 ? !aloft(b, fy, minH || 0.3) : b.y0 || b.h < minH)) continue;
+    if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || b.ramp || (b.low && skipLow) || (b.wire && minH < 2) /* a wire fence is seen through, but nobody plans a walk through it */ || (fy > 3 ? !aloft(b, fy, minH || 0.3) : b.y0 || b.h < minH)) continue;
     if (slab(ax, dx, b.minX, b.maxX, az, dz, b.minZ, b.maxZ, best)) best = H.t;
   }
   if (minH < 1.49 && fy < 3) for (const m of movers) { const rx = m.x - ax, rz = m.z - az, al = rx * dx + rz * dz; if (al < -3 || al > best + 3 || Math.abs(rx * dz - rz * dx) > 3) continue; const s = Math.sin(m.yaw), c = Math.cos(m.yaw); if (slab(-rx * c + rz * s, dx * c - dz * s, -m.hw, m.hw, -rx * s - rz * c, dx * s + dz * c, -m.hl, m.hl, best)) best = H.t; }
@@ -139,7 +139,7 @@ export function cast3D(o, d, maxT, skip = null, at = null) {
   for (let s = 0; s <= best * hl + 12; s += 12) {
     const k = hl > 1e-6 ? s / hl : 0;
     for (const b of cellAt(o.x + d.x * k, o.z + d.z * k)) {
-      if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off) continue;
+      if (b.stamp === stamp) continue; b.stamp = stamp; if (b.off || b.wire) continue; /* a bullet goes through wire */
       if (b.husk !== undefined) { burnt(b); continue; }
       _mn[0] = b.minX; _mn[1] = b.y0 + b.g - (land.on && !b.y0 ? 1.5 : 0); _mn[2] = b.minZ; _mx[0] = b.maxX; _mx[1] = b.h + b.g; _mx[2] = b.maxZ;
       if (b.car !== undefined) { if (cube(O, D)) shell(cars[b.car], b.car, null); continue; }
